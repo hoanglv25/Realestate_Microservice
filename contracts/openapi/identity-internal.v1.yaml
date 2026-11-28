@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: identity-service, API nội bộ
-  version: 1.0.0
+  version: 1.1.0
   description: |
     API chỉ dành cho service khác gọi (không qua api-gateway, không có prefix /api/v1).
     Response theo khung chung của template: thành công `{ data, meta }`, lỗi `{ error, meta }`.
@@ -16,6 +16,8 @@ servers:
     description: identity chạy trên laptop
   - url: http://identity:3001
     description: identity chạy trong Docker
+security:
+  - InternalToken: []
 paths:
   /internal/users/{id}/bank-account:
     get:
@@ -67,7 +69,21 @@ paths:
                 meta:
                   correlationId: 5e0c7f3a-2b1d-4c9e-8f6a-1b2c3d4e5f60
                   timestamp: '2026-11-23T09:00:00Z'
+        '401':
+          $ref: '#/components/responses/InternalAuthInvalid'
+        '403':
+          $ref: '#/components/responses/InternalCallerForbidden'
+        '503':
+          $ref: '#/components/responses/InternalAuthNotConfigured'
 components:
+  securitySchemes:
+    InternalToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: |
+        Token của service gọi (`INTERNAL_AUTH_TOKEN`, InternalHttpService tự gắn). Service nhận so với
+        `INTERNAL_CALLER_TOKENS`; chỉ **payment** được gọi các route trong file này (ADR-0017).
   parameters:
     UserId:
       name: id
@@ -84,6 +100,48 @@ components:
       schema:
         type: string
         pattern: '^[\w.:-]{1,128}$'
+  responses:
+    InternalAuthInvalid:
+      description: Thiếu hoặc sai header `X-Internal-Token` (ADR-0017)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: INTERNAL_AUTH_INVALID
+              message: Thiếu hoặc sai token xác thực nội bộ
+            meta:
+              correlationId: 5e0c7f3a-2b1d-4c9e-8f6a-1b2c3d4e5f60
+              timestamp: '2026-11-28T08:00:00Z'
+    InternalCallerForbidden:
+      description: Token hợp lệ nhưng service gọi không được phép dùng route này (ADR-0017)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: INTERNAL_CALLER_FORBIDDEN
+              message: Service gọi không được phép dùng API nội bộ này
+              details:
+                caller: listing
+            meta:
+              correlationId: 5e0c7f3a-2b1d-4c9e-8f6a-1b2c3d4e5f60
+              timestamp: '2026-11-28T08:00:00Z'
+    InternalAuthNotConfigured:
+      description: Service đích chưa cấu hình `INTERNAL_CALLER_TOKENS` (ADR-0017)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: INTERNAL_AUTH_NOT_CONFIGURED
+              message: Service chưa cấu hình xác thực API nội bộ
+            meta:
+              correlationId: 5e0c7f3a-2b1d-4c9e-8f6a-1b2c3d4e5f60
+              timestamp: '2026-11-28T08:00:00Z'
   schemas:
     BankAccount:
       type: object
