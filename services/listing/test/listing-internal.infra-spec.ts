@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { DataSource } from 'typeorm';
 import { expectResponseMatchesOpenApi } from './helpers/contracts';
+import { internalAuth, OTHER_INTERNAL_TOKEN } from './helpers/internal-auth';
 import type { TestApp } from './helpers/create-test-app';
 import { INFRA_TEST_SCHEMA } from './helpers/infra';
 import { FixtureListing, insertListing } from './helpers/listing-fixtures';
@@ -26,14 +27,14 @@ describe('API nội bộ giữ chỗ, đổi trạng thái với hạ tầng th�
   let ds: DataSource;
   const queries: string[] = [];
 
-  const snapshot = (id: string) => t.http().get(`/internal/listings/${id}`);
+  const snapshot = (id: string) => t.http().get(`/internal/listings/${id}`).set(internalAuth());
   const hold = (id: string, depositId: string, heldUntil: Date = inMinutes(10)) =>
     t
       .http()
-      .post(`/internal/listings/${id}/holds`)
+      .post(`/internal/listings/${id}/holds`).set(internalAuth())
       .send({ depositId, heldUntil: heldUntil.toISOString() });
   const changeStatus = (id: string, depositId: string, status: string) =>
-    t.http().put(`/internal/listings/${id}/status`).send({ depositId, status });
+    t.http().put(`/internal/listings/${id}/status`).set(internalAuth()).send({ depositId, status });
   const row = async (id: string) =>
     (await pg.query(`SELECT * FROM listings WHERE id = $1`, [id])).rows[0];
   const matches = (path: string, method: 'GET' | 'POST' | 'PUT', status: number, body: unknown) =>
@@ -276,7 +277,7 @@ describe('API nội bộ giữ chỗ, đổi trạng thái với hạ tầng th�
         { depositId: randomUUID(), heldUntil: inMinutes(10).toISOString(), status: 'HELD' }, // trường lạ
       ];
       for (const body of bodies) {
-        const res = await t.http().post(`/internal/listings/${id}/holds`).send(body);
+        const res = await t.http().post(`/internal/listings/${id}/holds`).set(internalAuth()).send(body);
         expect(res.status).toBe(400);
         expect(res.body.error.code).toBe('VALIDATION_FAILED');
         matches(HOLD_PATH, 'POST', 400, res.body);
@@ -401,7 +402,7 @@ describe('API nội bộ giữ chỗ, đổi trạng thái với hạ tầng th�
         expect(res.body.error.code).toBe('VALIDATION_FAILED');
         matches(STATUS_PATH, 'PUT', 400, res.body);
       }
-      const missing = await t.http().put(`/internal/listings/${id}/status`).send({});
+      const missing = await t.http().put(`/internal/listings/${id}/status`).set(internalAuth()).send({});
       expect(missing.status).toBe(400);
       const bad = await changeStatus('khong-phai-uuid', randomUUID(), 'AVAILABLE');
       expect(bad.status).toBe(400);
@@ -454,6 +455,25 @@ describe('API nội bộ giữ chỗ, đổi trạng thái với hạ tầng th�
       expect(await countQueries(() => changeStatus(id, depositId, 'DEPOSITED'))).toBe(1);
       expect(await countQueries(() => changeStatus(id, depositId, 'DEPOSITED'))).toBe(2); // idempotent
       expect(await countQueries(() => changeStatus(id, randomUUID(), 'RENTED'))).toBe(2); // 409
+    });
+  });
+
+  describe('xác thực API nội bộ (ADR-0017)', () => {
+    it('không có X-Internal-Token -> 401 INTERNAL_AUTH_INVALID, khớp hợp đồng', async () => {
+      const res = await t.http().get(`/internal/listings/${randomUUID()}`);
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe('INTERNAL_AUTH_INVALID');
+      expectResponseMatchesOpenApi(SPEC, 'GET', SNAPSHOT_PATH, 401, res.body);
+    });
+
+    it('token của service khác (không phải rental) -> 403 INTERNAL_CALLER_FORBIDDEN, khớp hợp đồng', async () => {
+      const res = await t
+        .http()
+        .get(`/internal/listings/${randomUUID()}`)
+        .set(internalAuth(OTHER_INTERNAL_TOKEN));
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('INTERNAL_CALLER_FORBIDDEN');
+      expectResponseMatchesOpenApi(SPEC, 'GET', SNAPSHOT_PATH, 403, res.body);
     });
   });
 });

@@ -1,6 +1,8 @@
 import { checkListingEnv, LISTING_IMAGES_BUCKET } from './listing.env';
 
 const full = {
+  // API nội bộ (ADR-0017): checkXxxEnv chỉ kiểm có mặt, dạng kiểm ở env.validation.ts
+  INTERNAL_CALLER_TOKENS: 'caller:ttttttttttttttttttttttttttttttttttttttttttt',
   DATABASE_URL: 'postgres://listing_user:x@localhost:5433/listing_db',
   S3_ENDPOINT: 'http://localhost:9000',
   S3_ACCESS_KEY: 'k',
@@ -60,5 +62,13 @@ describe('checkListingEnv', () => {
   it('không in giá trị của biến sai (có thể là khóa thật)', () => {
     const errors = checkListingEnv({ ...full, S3_BUCKETS: 'bi-mat-khong-duoc-lo' });
     expect(errors.join('\n')).not.toContain('bi-mat-khong-duoc-lo');
+  });
+
+  it.each(['INTERNAL_CALLER_TOKENS'])('thiếu %s (API nội bộ, ADR-0017): báo đúng tên biến', (name) => {
+    const env: Record<string, unknown> = { ...full };
+    delete env[name];
+    const errors = checkListingEnv(env);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain(name);
   });
 });

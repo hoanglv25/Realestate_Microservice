@@ -36,6 +36,47 @@ describe('validateEnv', () => {
     expect(env.REDIS_URL).toBeUndefined();
   });
 
+  describe('API nội bộ (ADR-0017)', () => {
+    const TOKEN = 'k'.repeat(43);
+
+    it('INTERNAL_AUTH_TOKEN, INTERNAL_CALLER_TOKENS tùy chọn; để trống coi như không đặt', () => {
+      const env = validateEnv({
+        SERVICE_NAME: 'x',
+        INTERNAL_AUTH_TOKEN: '',
+        INTERNAL_CALLER_TOKENS: ' ',
+      });
+      expect(env.INTERNAL_AUTH_TOKEN).toBeUndefined();
+      expect(env.INTERNAL_CALLER_TOKENS).toBeUndefined();
+    });
+
+    it('nhận giá trị đúng dạng', () => {
+      const env = validateEnv({
+        SERVICE_NAME: 'x',
+        INTERNAL_AUTH_TOKEN: TOKEN,
+        INTERNAL_CALLER_TOKENS: `rental:${TOKEN}`,
+      });
+      expect(env.INTERNAL_AUTH_TOKEN).toBe(TOKEN);
+      expect(env.INTERNAL_CALLER_TOKENS).toBe(`rental:${TOKEN}`);
+    });
+
+    it.each([
+      ['INTERNAL_AUTH_TOKEN', 'ngan'],
+      ['INTERNAL_AUTH_TOKEN', 'k'.repeat(40) + ' !'],
+      ['INTERNAL_CALLER_TOKENS', 'rental'],
+      ['INTERNAL_CALLER_TOKENS', `Rental:${'k'.repeat(43)}`],
+      ['INTERNAL_CALLER_TOKENS', `a:${'k'.repeat(43)},b:${'k'.repeat(43)}`],
+    ])('%s sai dạng -> lỗi nêu tên biến, không in token', (name, value) => {
+      let message = '';
+      try {
+        validateEnv({ SERVICE_NAME: 'x', [name]: value });
+      } catch (e) {
+        message = (e as Error).message;
+      }
+      expect(message).toContain(name);
+      expect(message).not.toContain('k'.repeat(32));
+    });
+  });
+
   it('chấp nhận URL hợp lệ và từ chối sai scheme', () => {
     const ok = validateEnv({
       SERVICE_NAME: 'x',

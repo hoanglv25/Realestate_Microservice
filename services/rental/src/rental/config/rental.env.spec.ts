@@ -1,6 +1,9 @@
 import { checkRentalEnv } from './rental.env';
 
 const full = {
+  // API nội bộ (ADR-0017): checkXxxEnv chỉ kiểm có mặt, dạng kiểm ở env.validation.ts
+  INTERNAL_CALLER_TOKENS: 'caller:ttttttttttttttttttttttttttttttttttttttttttt',
+  INTERNAL_AUTH_TOKEN: 'ttttttttttttttttttttttttttttttttttttttttttt',
   DATABASE_URL: 'postgres://rental_user:x@localhost:5433/rental_db',
   REDIS_URL: 'redis://:x@localhost:6379',
   RABBITMQ_URL: 'amqp://u:p@localhost:5672/',
@@ -43,5 +46,13 @@ describe('checkRentalEnv', () => {
   it('không in giá trị biến (URL có mật khẩu)', () => {
     const errors = checkRentalEnv({ REDIS_URL: 'redis://:bi-mat-xyz@localhost:6379' });
     expect(errors.join('\n')).not.toContain('bi-mat-xyz');
+  });
+
+  it.each(['INTERNAL_CALLER_TOKENS', 'INTERNAL_AUTH_TOKEN'])('thiếu %s (API nội bộ, ADR-0017): báo đúng tên biến', (name) => {
+    const env: Record<string, unknown> = { ...full };
+    delete env[name];
+    const errors = checkRentalEnv(env);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain(name);
   });
 });

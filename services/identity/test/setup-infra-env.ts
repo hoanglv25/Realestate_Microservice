@@ -4,6 +4,7 @@
 // Đọc mật khẩu từ .env GỐC repo (không hard-code). Test dùng identity_db nhưng trong schema riêng
 // INFRA_TEST_SCHEMA (search_path), tạo mới đầu test và xóa ở cuối, không đụng bảng của identity.
 import { INFRA_TEST_SCHEMA, readRootEnv } from './helpers/infra';
+import { OTHER_CALLER, OTHER_INTERNAL_TOKEN, TEST_INTERNAL_TOKEN } from './helpers/internal-auth';
 
 // Chỉ ĐỌC .env gốc, không nạp vào process.env (tránh biến lạ lọt vào service đang test)
 const root = readRootEnv();
@@ -22,6 +23,10 @@ const rabbitUrl =
   `@localhost:${need('RABBITMQ_PORT')}/${encodeURIComponent(root.RABBITMQ_VHOST ?? '/')}`;
 
 Object.assign(process.env, {
+  // API nội bộ (ADR-0017): test gọi /internal/* với vai payment (TEST_INTERNAL_TOKEN); OTHER_CALLER để thử 403.
+  // Gọi ra service khác (client) cũng gửi TEST_INTERNAL_TOKEN; service giả trong test không kiểm.
+  INTERNAL_AUTH_TOKEN: TEST_INTERNAL_TOKEN,
+  INTERNAL_CALLER_TOKENS: `payment:${TEST_INTERNAL_TOKEN},${OTHER_CALLER}:${OTHER_INTERNAL_TOKEN}`,
   NODE_ENV: 'test',
   SERVICE_NAME: 'template-nest-test',
   LOG_LEVEL: 'info',

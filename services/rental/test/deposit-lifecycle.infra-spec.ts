@@ -11,6 +11,7 @@ import { DeadlineJob } from '../src/rental/jobs/deadline.job';
 import { SagaReconcileJob } from '../src/rental/jobs/saga-reconcile.job';
 import { DepositLifecycleService } from '../src/rental/services/deposit-lifecycle.service';
 import { expectEventMatchesContract, expectResponseMatchesOpenApi } from './helpers/contracts';
+import { internalAuth, OTHER_INTERNAL_TOKEN } from './helpers/internal-auth';
 import type { TestApp } from './helpers/create-test-app';
 import { INFRA_TEST_SCHEMA, readRootEnv } from './helpers/infra';
 
@@ -677,7 +678,7 @@ describe('T3.5 vòng đời đơn (hạ tầng thật, listing/payment giả)', 
   });
 
   describe('withdrawal-eligibility (payment hỏi, BR-15 sửa)', () => {
-    const get = (id: string) => t.http().get(`/internal/deposits/${id}/withdrawal-eligibility`);
+    const get = (id: string) => t.http().get(`/internal/deposits/${id}/withdrawal-eligibility`).set(internalAuth());
     const PATH = '/internal/deposits/{id}/withdrawal-eligibility';
 
     it('test 13: RELEASED thiếu từng mốc -> missing đúng; đủ hai mốc -> eligible; khớp rental-internal.v1.yaml; 1 truy vấn', async () => {
@@ -744,6 +745,25 @@ describe('T3.5 vòng đời đơn (hạ tầng thật, listing/payment giả)', 
 
       await job.runOnce();
       expect(await outbox('rental.release-reminder', soon.id)).toHaveLength(1);
+    });
+  });
+
+  describe('xác thực API nội bộ (ADR-0017)', () => {
+    it('không có X-Internal-Token -> 401 INTERNAL_AUTH_INVALID, khớp hợp đồng', async () => {
+      const res = await t.http().get(`/internal/deposits/${randomUUID()}/withdrawal-eligibility`);
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe('INTERNAL_AUTH_INVALID');
+      expectResponseMatchesOpenApi('rental-internal.v1.yaml', 'GET', '/internal/deposits/{id}/withdrawal-eligibility', 401, res.body);
+    });
+
+    it('token của service khác (không phải payment) -> 403 INTERNAL_CALLER_FORBIDDEN, khớp hợp đồng', async () => {
+      const res = await t
+        .http()
+        .get(`/internal/deposits/${randomUUID()}/withdrawal-eligibility`)
+        .set(internalAuth(OTHER_INTERNAL_TOKEN));
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('INTERNAL_CALLER_FORBIDDEN');
+      expectResponseMatchesOpenApi('rental-internal.v1.yaml', 'GET', '/internal/deposits/{id}/withdrawal-eligibility', 403, res.body);
     });
   });
 });

@@ -1,7 +1,7 @@
 import { Body, Controller, Post, Res } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { Public } from '../../common/auth/public.decorator';
+import { InternalApi } from '../../common/auth/internal-api.decorator';
 import { CreateRefundRequestDto } from '../dto/payout.dto';
 import type { InternalRefundDto } from '../dto/payout.dto';
 import { RefundService } from '../services/refund.service';
@@ -9,10 +9,10 @@ import { RefundService } from '../services/refund.service';
 /**
  * API NỘI BỘ: rental tạo yêu cầu hoàn 70% cho đơn người thuê tự hủy (`RE.PAYOUT/API_Spec.md §2`, BR-12). Hợp đồng:
  * `contracts/openapi/payment-internal.v1.yaml` (`createRefundRequest`). Không prefix /api/v1, không Swagger công khai;
- * gateway trả 404 cho /internal/* từ bên ngoài. `@Public()`: tin mạng Docker như các API nội bộ khác.
+ * gateway trả 404 cho /internal/* từ bên ngoài. `@InternalApi('rental')`: chỉ rental gọi được, xác thực bằng header X-Internal-Token (ADR-0017).
  */
 @ApiExcludeController()
-@Public()
+@InternalApi('rental')
 @Controller('internal/refund-requests')
 export class RefundRequestsInternalController {
   constructor(private readonly refunds: RefundService) {}

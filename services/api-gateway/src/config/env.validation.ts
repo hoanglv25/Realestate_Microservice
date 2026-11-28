@@ -1,4 +1,8 @@
 import Joi from 'joi';
+import {
+  INTERNAL_TOKEN_PATTERN,
+  parseInternalCallerTokens,
+} from '../common/auth/internal-auth.config';
 
 /** Kiểu biến môi trường sau khi validate (đã áp mặc định). */
 export interface EnvVars {
@@ -38,6 +42,10 @@ export interface EnvVars {
   JWT_PUBLIC_KEY_PATH?: string;
   JWT_SECRET?: string;
   JWT_ISSUER?: string;
+  /** Token gửi trong X-Internal-Token khi gọi service khác (ADR-0017). */
+  INTERNAL_AUTH_TOKEN?: string;
+  /** Bên được gọi API nội bộ của service này: `<tên>:<token>,...` (ADR-0017). */
+  INTERNAL_CALLER_TOKENS?: string;
   // api-gateway (RE.GATEWAY/API_Spec.md §5)
   /** Timeout chuyển tiếp tới service đích (ms); phải lớn hơn ngân sách đặt cọc 8 giây (NFR07). */
   GATEWAY_PROXY_TIMEOUT_MS: number;
@@ -101,6 +109,20 @@ export const envSchema = Joi.object<EnvVars>({
   JWT_PUBLIC_KEY_PATH: optionalString,
   JWT_SECRET: optionalString.min(16),
   JWT_ISSUER: optionalString,
+
+  // --- API nội bộ (ADR-0017). Service có route /internal hoặc gọi ra bắt buộc ở config/<miền>.env.ts ---
+  INTERNAL_AUTH_TOKEN: optionalString
+    .pattern(INTERNAL_TOKEN_PATTERN)
+    .messages({ 'string.pattern.base': 'phải có ít nhất 32 ký tự A-Z a-z 0-9 _ -' }),
+  INTERNAL_CALLER_TOKENS: optionalString.custom((value: string, helpers) => {
+    try {
+      parseInternalCallerTokens(value);
+      return value;
+    } catch (e) {
+      // Thông báo của parser không chứa token
+      return helpers.message({ custom: (e as Error).message });
+    }
+  }),
 
   // --- Messaging (RabbitMQ + outbox/inbox), chỉ có tác dụng khi có RABBITMQ_URL ---
   RABBITMQ_EXCHANGE: Joi.string().trim().min(1).default('domain.events'),

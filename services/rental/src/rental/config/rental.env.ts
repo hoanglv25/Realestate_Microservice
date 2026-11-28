@@ -15,6 +15,10 @@ export const rentalRequiredSchema = Joi.object({
   INTERNAL_LISTING_URL: Joi.string().required(),
   INTERNAL_PAYMENT_URL: Joi.string().required(),
   JWT_ISSUER: Joi.string().required(),
+  // API nội bộ (ADR-0017): payment gọi /internal/* của service này. Dạng kiểm ở config/env.validation.ts
+  INTERNAL_CALLER_TOKENS: Joi.string().required(),
+  // Token gửi trong X-Internal-Token khi gọi service khác
+  INTERNAL_AUTH_TOKEN: Joi.string().required(),
   JWT_PUBLIC_KEY: Joi.string(),
   JWT_PUBLIC_KEY_PATH: Joi.string(),
 })

@@ -16,7 +16,7 @@ function run(env: Record<string, string>) {
   const baseEnv = { ...process.env } as Record<string, string | undefined>;
   for (const key of Object.keys(baseEnv)) {
     if (
-      /^(SERVICE_NAME|PORT|LOG_LEVEL|REDIS_URL|DATABASE_URL|JWT_.*|HTTP_.*|NODE_ENV|S3_.*|LISTING_.*)$/.test(
+      /^(SERVICE_NAME|INTERNAL_AUTH_TOKEN|INTERNAL_CALLER_TOKENS|PORT|LOG_LEVEL|REDIS_URL|DATABASE_URL|JWT_.*|HTTP_.*|NODE_ENV|S3_.*|LISTING_.*)$/.test(
         key,
       )
     ) {
@@ -83,6 +83,7 @@ describe('env.bootstrap (khởi động tiến trình)', () => {
       S3_SECRET_KEY: 's',
       S3_BUCKETS: 'listing-images',
       JWT_ISSUER: 'realestate-identity',
+      INTERNAL_CALLER_TOKENS: 'caller:ttttttttttttttttttttttttttttttttttttttttttt',
       JWT_PUBLIC_KEY_PATH: '../../secrets/jwt-public.pem',
     });
     expect(r.stderr).toBe('');
@@ -98,6 +99,7 @@ describe('env.bootstrap (khởi động tiến trình)', () => {
       S3_SECRET_KEY: 's',
       S3_BUCKETS: 'bank-qr',
       JWT_ISSUER: 'realestate-identity',
+      INTERNAL_CALLER_TOKENS: 'caller:ttttttttttttttttttttttttttttttttttttttttttt',
       JWT_PUBLIC_KEY_PATH: '../../secrets/jwt-public.pem',
     });
     expect(r.status).toBe(1);

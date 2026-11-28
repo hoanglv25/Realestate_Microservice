@@ -3,6 +3,8 @@ import { checkIdentityEnv } from './identity.env';
 
 const VALID_KEY = randomBytes(32).toString('base64');
 const base = {
+  // API nội bộ (ADR-0017): checkXxxEnv chỉ kiểm có mặt, dạng kiểm ở env.validation.ts
+  INTERNAL_CALLER_TOKENS: 'caller:ttttttttttttttttttttttttttttttttttttttttttt',
   DATABASE_URL: 'postgres://u:p@localhost:5433/identity_db',
   RABBITMQ_URL: 'amqp://u:p@localhost:5672/%2F',
   REDIS_URL: 'redis://:p@localhost:6379',
@@ -58,5 +60,13 @@ describe('checkIdentityEnv: BANK_ACCOUNT_ENCRYPTION_KEY', () => {
     expect(errors[0]).toContain('32 byte');
     expect(errors[0]).not.toContain('THIẾU');
     expect(errors.join('\n')).not.toContain(value);
+  });
+
+  it.each(['INTERNAL_CALLER_TOKENS'])('thiếu %s (API nội bộ, ADR-0017): báo đúng tên biến', (name) => {
+    const env: Record<string, unknown> = { ...base };
+    delete env[name];
+    const errors = checkIdentityEnv(env);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain(name);
   });
 });

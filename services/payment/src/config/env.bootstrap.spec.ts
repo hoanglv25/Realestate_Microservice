@@ -16,7 +16,7 @@ function run(env: Record<string, string>) {
   const baseEnv = { ...process.env } as Record<string, string | undefined>;
   for (const key of Object.keys(baseEnv)) {
     if (
-      /^(SERVICE_NAME|PORT|LOG_LEVEL|REDIS_URL|DATABASE_URL|JWT_.*|HTTP_.*|NODE_ENV|PAYOS_.*)$/.test(
+      /^(SERVICE_NAME|INTERNAL_AUTH_TOKEN|INTERNAL_CALLER_TOKENS|PORT|LOG_LEVEL|REDIS_URL|DATABASE_URL|JWT_.*|HTTP_.*|NODE_ENV|PAYOS_.*)$/.test(
         key,
       )
     ) {
@@ -87,6 +87,8 @@ describe('env.bootstrap (khởi động tiến trình)', () => {
       PAYOS_API_KEY: 'api-key-bi-mat',
       PAYOS_CHECKSUM_KEY: 'checksum-bi-mat',
       JWT_ISSUER: 'realestate-identity',
+      INTERNAL_AUTH_TOKEN: 'ttttttttttttttttttttttttttttttttttttttttttt',
+      INTERNAL_CALLER_TOKENS: 'caller:ttttttttttttttttttttttttttttttttttttttttttt',
       JWT_PUBLIC_KEY_PATH: '../../secrets/jwt-public.pem',
       // T3.6: Idempotency-Key, chứng từ S3, gọi rental và identity
       REDIS_URL: 'redis://:x@localhost:6379',

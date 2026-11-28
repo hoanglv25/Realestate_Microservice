@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { Client } from 'pg';
 import { DataSource } from 'typeorm';
 import { expectResponseMatchesOpenApi } from './helpers/contracts';
+import { internalAuth, OTHER_INTERNAL_TOKEN } from './helpers/internal-auth';
 import type { TestApp } from './helpers/create-test-app';
 import { INFRA_TEST_SCHEMA } from './helpers/infra';
 
@@ -57,10 +58,10 @@ describe('API nội bộ payment order với hạ tầng thật (payOS giả)', 
     expiresAt: inMinutes(10).toISOString(),
     ...over,
   });
-  const create = (b: Record<string, unknown>) => t.http().post('/internal/payment-orders').send(b);
+  const create = (b: Record<string, unknown>) => t.http().post('/internal/payment-orders').set(internalAuth()).send(b);
   const cancel = (depositId: string) =>
-    t.http().post(`/internal/payment-orders/${depositId}/cancel`);
-  const get = (depositId: string) => t.http().get(`/internal/payment-orders/${depositId}`);
+    t.http().post(`/internal/payment-orders/${depositId}/cancel`).set(internalAuth());
+  const get = (depositId: string) => t.http().get(`/internal/payment-orders/${depositId}`).set(internalAuth());
   const row = async (depositId: string) =>
     (await pg.query(`SELECT * FROM payment_orders WHERE deposit_id = $1`, [depositId])).rows[0];
   const rowCount = async (depositId: string) =>
@@ -514,5 +515,24 @@ describe('API nội bộ payment order với hạ tầng thật (payOS giả)', 
     expect((await pg.query(`SELECT id, balance_vnd FROM admin_wallet`)).rows).toEqual([
       { id: 1, balance_vnd: '0' },
     ]);
+  });
+
+  describe('xác thực API nội bộ (ADR-0017)', () => {
+    it('không có X-Internal-Token -> 401 INTERNAL_AUTH_INVALID, khớp hợp đồng', async () => {
+      const res = await t.http().get(`/internal/payment-orders/${randomUUID()}`);
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe('INTERNAL_AUTH_INVALID');
+      expectResponseMatchesOpenApi(SPEC, 'GET', '/internal/payment-orders/{depositId}', 401, res.body);
+    });
+
+    it('token của service khác (không phải rental) -> 403 INTERNAL_CALLER_FORBIDDEN, khớp hợp đồng', async () => {
+      const res = await t
+        .http()
+        .get(`/internal/payment-orders/${randomUUID()}`)
+        .set(internalAuth(OTHER_INTERNAL_TOKEN));
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('INTERNAL_CALLER_FORBIDDEN');
+      expectResponseMatchesOpenApi(SPEC, 'GET', '/internal/payment-orders/{depositId}', 403, res.body);
+    });
   });
 });

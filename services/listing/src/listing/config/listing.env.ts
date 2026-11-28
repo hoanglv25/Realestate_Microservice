@@ -28,6 +28,8 @@ export const listingRequiredSchema = Joi.object({
         : helpers.error('any.invalid'),
     ),
   JWT_ISSUER: Joi.string().required(),
+  // API nội bộ (ADR-0017): rental gọi /internal/* của service này. Dạng kiểm ở config/env.validation.ts
+  INTERNAL_CALLER_TOKENS: Joi.string().required(),
   JWT_PUBLIC_KEY: Joi.string(),
   JWT_PUBLIC_KEY_PATH: Joi.string(),
 })

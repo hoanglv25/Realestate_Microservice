@@ -35,8 +35,11 @@ const SENSITIVE_KEYS = [
   'refreshToken',
   'secret',
 ];
+// Tên có gạch ngang phải viết dạng ["..."] (fast-redact). x-internal-token: token API nội bộ (ADR-0017)
+const BRACKET_KEYS = ['x-internal-token', 'X-Internal-Token'];
 const REDACT_PATHS = [
   'res.headers["set-cookie"]',
+  ...BRACKET_KEYS.flatMap((k) => [`["${k}"]`, `*["${k}"]`, `*.*["${k}"]`, `*.*.*["${k}"]`]),
   ...SENSITIVE_KEYS,
   ...SENSITIVE_KEYS.map((k) => `*.${k}`),
   ...SENSITIVE_KEYS.map((k) => `*.*.${k}`),

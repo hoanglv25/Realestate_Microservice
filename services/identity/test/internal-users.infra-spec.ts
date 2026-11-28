@@ -4,6 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Client } from 'pg';
 import { DataSource } from 'typeorm';
 import { expectResponseMatchesOpenApi } from './helpers/contracts';
+import { internalAuth, OTHER_INTERNAL_TOKEN } from './helpers/internal-auth';
 import type { TestApp } from './helpers/create-test-app';
 import { INFRA_TEST_SCHEMA, readRootEnv } from './helpers/infra';
 
@@ -36,7 +37,7 @@ describe('API nội bộ tài khoản nhận tiền với hạ tầng thật', (
   let redis: Redis;
   const queries: string[] = [];
 
-  const internal = (id: string) => t.http().get(`/internal/users/${id}/bank-account`);
+  const internal = (id: string) => t.http().get(`/internal/users/${id}/bank-account`).set(internalAuth());
   async function newUser(): Promise<{ userId: string; token: string }> {
     const email = `internal-${randomUUID().slice(0, 8)}@example.com`;
     const reg = await t
@@ -236,6 +237,25 @@ describe('API nội bộ tài khoản nhận tiền với hạ tầng thật', (
         [userId],
       );
       expectGeneric500(await internal(userId));
+    });
+  });
+
+  describe('xác thực API nội bộ (ADR-0017)', () => {
+    it('không có X-Internal-Token -> 401 INTERNAL_AUTH_INVALID, khớp hợp đồng', async () => {
+      const res = await t.http().get(`/internal/users/${randomUUID()}/bank-account`);
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe('INTERNAL_AUTH_INVALID');
+      expectResponseMatchesOpenApi(SPEC, 'GET', SPEC_PATH, 401, res.body);
+    });
+
+    it('token của service khác (không phải payment) -> 403 INTERNAL_CALLER_FORBIDDEN, khớp hợp đồng', async () => {
+      const res = await t
+        .http()
+        .get(`/internal/users/${randomUUID()}/bank-account`)
+        .set(internalAuth(OTHER_INTERNAL_TOKEN));
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('INTERNAL_CALLER_FORBIDDEN');
+      expectResponseMatchesOpenApi(SPEC, 'GET', SPEC_PATH, 403, res.body);
     });
   });
 });
