@@ -83,7 +83,7 @@ Mỗi service **chỉ** được kết nối DB của mình, không đọc DB c�
 | Chủ đề         | Quy ước                                                                                                                                                                                                     |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | API công khai  | Prefix `/api/v1`.                                                                                                                                                                                           |
-| API nội bộ     | Prefix `/internal/...`, chỉ service gọi service, **gateway không expose**, không có trong Swagger.                                                                                                          |
+| API nội bộ     | Prefix `/internal/...`, chỉ service gọi service, **gateway không expose**, không có trong Swagger. Gắn `@InternalApi('<bên gọi>')` (không `@Public()`): `InternalServiceGuard` kiểm `X-Internal-Token` (ADR-0017).                                                                                                          |
 | Health         | `GET /health` (cho Docker) và alias `GET /api/v1/health`. Body `{ status, service, version, uptime, checks }`, 200 khi ổn, 503 khi phụ thuộc chết.                                                          |
 | Response       | Thành công: `{ data, meta }`. Lỗi: `{ error: { code, message, details? }, meta }`. `meta` luôn có `correlationId`, `timestamp`; danh sách phân trang thêm `page, pageSize, total, totalPages`. Xem mục 2.1. |
 | Lỗi            | Mã lỗi nằm trong `error.code`. 4xx nghiệp vụ, 503/504 hạ tầng, 5xx không lộ stack/message.                                                                                                                  |
@@ -414,6 +414,6 @@ identity:
 - **Giới hạn ẩn log**: các trường nhạy cảm (`authorization`, `cookie`, `password`, `token`, `secret`...) được ẩn ở độ sâu
   tối đa 3 cấp; lỗi của axios được lược `config`/`request`/`response` để không lộ header `Authorization`.
   Đừng log nguyên object lớn, chỉ log các trường cần thiết.
-- **`/internal/*` đang `@Public()`**: tạm tin mạng nội bộ; nên thêm xác thực service-to-service khi triển khai thật.
+- **`/internal/*` xác thực bằng token tĩnh** (ADR-0017): không hết hạn, xoay tay (đổi `.env` hai đầu, khởi động lại cùng lúc); không mTLS.
 - **`ConfigModule` chốt giá trị lúc import `AppModule`**: test đổi biến có giá trị mặc định (ví dụ `HTTP_TIMEOUT_MS`) phải
   đặt env **trước** khi import (xem `test/http-client-defaults.e2e-spec.ts`).

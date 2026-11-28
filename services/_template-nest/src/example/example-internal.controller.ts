@@ -1,6 +1,6 @@
 import { Controller, Get, Param } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
-import { Public } from '../common/auth/public.decorator';
+import { InternalApi } from '../common/auth/internal-api.decorator';
 import { createUuidParamPipe } from '../common/errors/uuid-param.pipe';
 import { ExampleDto } from './dto/example.dto';
 import { ExampleService } from './example.service';
@@ -11,11 +11,11 @@ import { ExampleService } from './example.service';
  * Gọi từ service khác bằng InternalHttpService:
  *   this.http.get<ExampleDto>(`${INTERNAL_X_URL}/internal/examples/${id}`)
  *
- * @Public(): tạm tin mạng nội bộ (docker network). Khi triển khai thật nên thêm xác thực
- * service-to-service (token nội bộ hoặc mTLS) thay vì để mở.
+ * @InternalApi('<bên gọi>') (ADR-0017): chỉ service có tên trong danh sách gọi được, xác thực bằng header
+ * X-Internal-Token (InternalHttpService của bên gọi tự gắn). Service thật đặt tên service gọi, ví dụ 'rental'.
  */
 @ApiExcludeController()
-@Public()
+@InternalApi('example-caller')
 @Controller('internal/examples')
 export class ExampleInternalController {
   constructor(private readonly examples: ExampleService) {}

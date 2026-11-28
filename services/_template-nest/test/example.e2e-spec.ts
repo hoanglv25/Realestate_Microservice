@@ -1,5 +1,6 @@
 import { JwtService } from '@nestjs/jwt';
 import { createTestApp, TestApp, UUID_V4 } from './helpers/create-test-app';
+import { internalAuth } from './helpers/internal-auth';
 
 /**
  * Kiểm tra các tiêu chí "XONG" của template trên module mẫu: /health, định dạng lỗi,
@@ -116,7 +117,10 @@ describe('Module mẫu example (tiêu chí XONG của template)', () => {
 
     it('API nội bộ nằm ở /internal/... (không prefix) và KHÔNG có ở /api/v1/internal', async () => {
       const created = await create('Phòng D404');
-      const internal = await t.http().get(`/internal/examples/${created.body.data.id}`);
+      const internal = await t
+        .http()
+        .get(`/internal/examples/${created.body.data.id}`)
+        .set(internalAuth());
       expect(internal.status).toBe(200);
       expect(internal.body.data.name).toBe('Phòng D404');
       expect(internal.headers['x-request-id']).toBeDefined();
@@ -125,7 +129,7 @@ describe('Module mẫu example (tiêu chí XONG của template)', () => {
     });
 
     it('API nội bộ: id sai định dạng → 400 VALIDATION_FAILED đúng hợp đồng nội bộ', async () => {
-      const bad = await t.http().get('/internal/examples/khong-phai-uuid');
+      const bad = await t.http().get('/internal/examples/khong-phai-uuid').set(internalAuth());
       expect(bad.status).toBe(400);
       expect(bad.body.error).toEqual({
         code: 'VALIDATION_FAILED',
