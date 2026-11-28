@@ -231,6 +231,8 @@ services:
       JWT_PRIVATE_KEY_PATH: /run/secrets/jwt_private_key
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
       JWT_ISSUER: ${JWT_ISSUER:?thieu JWT_ISSUER}
+      # API nội bộ (ADR-0017): chỉ payment gọi /internal/users/*. Token lấy từ .env gốc; trống thì identity báo lỗi và dừng
+      INTERNAL_CALLER_TOKENS: payment:${INTERNAL_TOKEN_PAYMENT:-}
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
       JWT_REFRESH_TTL_SECONDS: ${JWT_REFRESH_TTL_SECONDS:-604800}
       # De trong thi chinh identity bao thieu va dung (khong dung `:?` vi se lam hong ca `infra:up`
@@ -288,6 +290,8 @@ services:
       # listing chi KIEM token (khoa cong khai), khong ky
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
       JWT_ISSUER: ${JWT_ISSUER:?thieu JWT_ISSUER}
+      # API nội bộ (ADR-0017): chỉ rental gọi /internal/listings/*
+      INTERNAL_CALLER_TOKENS: rental:${INTERNAL_TOKEN_RENTAL:-}
       LISTING_IMAGE_MAX_BYTES: ${LISTING_IMAGE_MAX_BYTES:-5242880}
       LISTING_IMAGE_MAX_COUNT: ${LISTING_IMAGE_MAX_COUNT:-10}
       LISTING_IMAGE_TYPES: ${LISTING_IMAGE_TYPES:-image/jpeg,image/png,image/webp}
@@ -334,6 +338,9 @@ services:
       # rental chi KIEM token (khoa cong khai), khong ky
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
       JWT_ISSUER: ${JWT_ISSUER:?thieu JWT_ISSUER}
+      # API nội bộ (ADR-0017): rental gọi listing, payment bằng token của mình; chỉ payment gọi /internal/deposits/*
+      INTERNAL_AUTH_TOKEN: ${INTERNAL_TOKEN_RENTAL:-}
+      INTERNAL_CALLER_TOKENS: payment:${INTERNAL_TOKEN_PAYMENT:-}
     secrets: [jwt_public_key]
     # Khong co `ports:`: goi qua api-gateway (/api/v1/deposits, /api/v1/viewings)
     depends_on:
@@ -384,6 +391,9 @@ services:
       # payment chi KIEM token (khoa cong khai), khong ky
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
       JWT_ISSUER: ${JWT_ISSUER:?thieu JWT_ISSUER}
+      # API nội bộ (ADR-0017): payment gọi identity, rental bằng token của mình; chỉ rental gọi /internal/payment-orders, refund-requests
+      INTERNAL_AUTH_TOKEN: ${INTERNAL_TOKEN_PAYMENT:-}
+      INTERNAL_CALLER_TOKENS: rental:${INTERNAL_TOKEN_RENTAL:-}
     secrets: [jwt_public_key]
     # Khong co `ports:`: chi goi duoc trong mang realestate-net (rental goi /internal/*, webhook qua api-gateway)
     depends_on:
