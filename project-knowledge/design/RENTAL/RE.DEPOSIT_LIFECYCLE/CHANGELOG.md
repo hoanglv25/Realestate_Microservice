@@ -2,6 +2,31 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v1.3] — 2026-11-28
+
+- **type:** PATCH
+- **author:** Claude (T1.6, A duyệt kế hoạch 2026-11-28)
+- **summary:** API nội bộ cần header `X-Internal-Token`, chỉ payment được gọi (ADR-0017, C30). Không đổi route, body, mã lỗi nghiệp vụ.
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §2 (ghi chú xác thực), bảng biến môi trường | Thêm |
+
+- **Cũ:** route nội bộ `@Public()`, tin mạng Docker.
+- **Mới:** `@InternalApi('payment')`; lỗi xác thực `401 INTERNAL_AUTH_INVALID`, `403 INTERNAL_CALLER_FORBIDDEN`, `503 INTERNAL_AUTH_NOT_CONFIGURED` (mã kỹ thuật của template, `RE.SERVICE_TEMPLATE` v2.3). Biến bắt buộc: `INTERNAL_CALLER_TOKENS`, `INTERNAL_AUTH_TOKEN`.
+- **Lý do:** review 2026-11-28 (C1): service con lỡ có URL công khai là lộ API nội bộ. PATCH vì bên gọi đúng cấu hình không thấy khác biệt.
+
+### File design đã sửa
+
+- `API_Spec.md` §2, bảng biến
+- Header 3 file: v1.2 → v1.3
+
+### Ảnh hưởng
+
+- Controller nội bộ, `config/*.env.ts`, `contracts/openapi/`, test hạ tầng của API nội bộ.
+
 ## [v1.2] — 2026-11-25
 
 - **type:** MINOR

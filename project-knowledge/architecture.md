@@ -96,7 +96,7 @@ Listing dừng thì không đặt cọc được: cái giá của một lời g�
 
 - Mỗi service copy từ `services/_template-nest` (ADR-0014). Phần kỹ thuật dùng chung nằm trong `src/common/`, `src/messaging/`, `src/storage/`, `src/health/` của từng service. **Không** đưa entity hay luật nghiệp vụ vào đó.
 - Module nghiệp vụ nằm ở `src/<miền>/` (mẫu: `services/identity/src/identity/`).
-- Gọi service khác chỉ qua `InternalHttpService` trong `clients/` của module.
+- Gọi service khác chỉ qua `InternalHttpService` trong `clients/` của module. Route `/internal/*` gắn `@InternalApi('<bên gọi>')`; `InternalHttpService` tự gửi `X-Internal-Token` (ADR-0017).
 - API nội bộ và sự kiện viết trước ở `contracts/` (ADR-0012).
 - Cây thư mục đích: `project-structure.md`.
 

@@ -6,7 +6,7 @@
 | **Service** | `identity` (cổng 3001) |
 | **Quy tắc** | BR-01, BR-02; quy tắc phụ Bảng 2.6 |
 | **CSDL** | `identity_db` / `identity_user`; Redis (refresh token, OTP, token đặt lại mật khẩu); SMTP (dev: Gmail App Password, v2.5) |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v2.5 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v2.6 |
 
 ## 1. API công khai
 
@@ -183,6 +183,8 @@ Không có `password_hash`, `email_verified_at`, `locked_*` (danh sách trắng 
 
 ## 2. API nội bộ
 
+> **Xác thực (v2.6, ADR-0017):** mọi route ở mục này cần header `X-Internal-Token`; chỉ **payment** được gọi (`@InternalApi('payment')`). Thiếu hoặc sai token → `401 INTERNAL_AUTH_INVALID`; token của service khác → `403 INTERNAL_CALLER_FORBIDDEN`; service chưa cấu hình `INTERNAL_CALLER_TOKENS` → `503 INTERNAL_AUTH_NOT_CONFIGURED` (`RE.SERVICE_TEMPLATE/API_Spec.md §3a`, `contracts/openapi/`).
+
 | Method, đường dẫn | Bên gọi | Kết quả | Hợp đồng |
 |---|---|---|---|
 | `GET /internal/users/:id/bank-account` | payment (S3) | `200 { userId, bankName, accountHolder, accountNumber }`; chưa khai → `404 IDENTITY_BANK_ACCOUNT_NOT_FOUND` | Tạo `contracts/openapi/identity-internal.v1.yaml` ở T0.3 |
@@ -218,6 +220,7 @@ API nội bộ trả số đầy đủ để quản trị viên chuyển khoản
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
+| `INTERNAL_CALLER_TOKENS` | (bắt buộc) | Bên được gọi API nội bộ: `payment:<token>`; compose ghép từ `INTERNAL_TOKEN_PAYMENT` của `.env` gốc (ADR-0017) |
 | `PORT` | `3001` | |
 | `DATABASE_URL` | `postgres://identity_user:…@localhost:5433/identity_db` | |
 | `REDIS_URL`, `REFRESH_TOKEN_REDIS_PREFIX` | bắt buộc, `identity:` | |

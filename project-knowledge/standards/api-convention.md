@@ -14,7 +14,7 @@
 | Đường dẫn | `/api/v1/<resources>` | `/internal/<resources>` |
 | Đi qua gateway | Có, cổng 8080 | Không. Gateway trả `404` cho `/internal/*` từ ngoài |
 | Ai gọi | Client web, Postman, payOS (webhook) | Service khác |
-| Xác thực | `Authorization: Bearer <accessToken>`; gateway và service đều kiểm JWT RS256 | Tạm tin mạng Docker (`@Public()`), xem `security-policy.md §6` |
+| Xác thực | `Authorization: Bearer <accessToken>`; gateway và service đều kiểm JWT RS256 | Header `X-Internal-Token` của service gọi, `@InternalApi('<bên gọi>')` (ADR-0017, `security-policy.md §2`) |
 | Nguồn sự thật hợp đồng | Code (decorator Swagger) → `services/<s>/openapi.json` | File viết tay `contracts/openapi/<service>-internal.v1.yaml`, viết **trước** code |
 | Trong Swagger | Có | Không (`@ApiExcludeController()`) |
 

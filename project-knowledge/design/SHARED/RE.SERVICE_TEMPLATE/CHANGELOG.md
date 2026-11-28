@@ -2,6 +2,48 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v2.3] — 2026-11-28
+
+- **type:** MINOR
+- **author:** Claude (T1.6, A duyệt kế hoạch 2026-11-28)
+- **summary:** Xác thực API nội bộ `/internal/*` bằng token bí mật theo bên gọi: `InternalServiceGuard`, `@InternalApi`, `InternalHttpService` gắn `X-Internal-Token` (ADR-0017, C30).
+
+### Thay đổi
+
+**1.** Route nội bộ không còn `@Public()` trần.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §3a (mới), §4 (bảng decorator), §5 (bảng biến); `Component_Class_Design.md` §1, §2, §4, §5; `Processing_Flow.md` §1 | Thêm |
+
+- **Cũ:** `/internal/*` gắn `@Public()`, không kiểm bên gọi, chỉ dựa vào việc không publish cổng (`security-policy.md §6`).
+- **Mới:** `@InternalApi('<bên gọi>', ...)` + `InternalServiceGuard` toàn cục (trước `JwtAuthGuard`): thiếu/sai `X-Internal-Token` → `401 INTERNAL_AUTH_INVALID`; sai bên gọi → `403 INTERNAL_CALLER_FORBIDDEN`; chưa cấu hình `INTERNAL_CALLER_TOKENS` → `503 INTERNAL_AUTH_NOT_CONFIGURED`; đường dẫn `/internal` thiếu decorator → `403` (fail closed). Ba mã kỹ thuật mới ở `error-codes.ts`. Biến `INTERNAL_AUTH_TOKEN`, `INTERNAL_CALLER_TOKENS`.
+- **Lý do:** deploy Render có thể cấp URL công khai cho service con; khi đó API nội bộ (số tài khoản đã giải mã, giữ chỗ, hủy link payOS, mở yêu cầu hoàn) mở cho bất kỳ ai (review 2026-11-28). A chọn token theo bên gọi thay vì JWT service hay mTLS (ADR-0017). MINOR: thêm cơ chế; với bên gọi đúng cấu hình, hành vi API không đổi.
+
+**2.** `InternalHttpService` gắn header và xử lý lỗi xác thực nội bộ.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §3 (bảng hành vi); `Processing_Flow.md` §2 | Sửa |
+
+- **Cũ:** chỉ gắn `X-Request-ID`; mọi `4xx` của đích giữ nguyên status và mã.
+- **Mới:** gắn thêm `X-Internal-Token` khi có `INTERNAL_AUTH_TOKEN` (`options.headers` không ghi đè); đích trả `401 INTERNAL_AUTH_INVALID`, `403 INTERNAL_CALLER_FORBIDDEN`, `503 INTERNAL_AUTH_NOT_CONFIGURED` → không thử lại, log `error`, ném `503 UPSTREAM_UNAVAILABLE` `details.outcome = 'NOT_EXECUTED'`.
+- **Lý do:** lỗi cấu hình giữa hai service không được hiện ra cho người dùng là `401` (tưởng hết phiên); guard từ chối trước handler nên `NOT_EXECUTED` là đúng, saga bù trừ ngay (C14).
+
+### File design đã sửa
+
+- `API_Spec.md` §3, §3a, §4, §5
+- `Component_Class_Design.md` §1, §2, §4, §5
+- `Processing_Flow.md` §1, §2
+- Header 3 file: v2.2 → v2.3
+
+### Ảnh hưởng
+
+- `services/_template-nest/src/common/auth/` (thêm `internal-auth.config.ts`, `internal-api.decorator.ts`, `internal-service.guard.ts`; sửa `auth.module.ts`, `authenticated-user.ts`), `common/errors/error-codes.ts`, `common/http/internal-http.service.ts`, `common/logging/logger.module.ts`, `config/env.validation.ts`, `example/example-internal.controller.ts`.
+- Chép sang api-gateway, identity, listing, payment, rental (ADR-0014). Controller nội bộ của identity, listing, payment, rental đổi `@Public()` → `@InternalApi(...)`; biến bắt buộc ở `config/<miền>.env.ts`.
+- `contracts/openapi/*-internal.v1.yaml`: thêm `securitySchemes`, `security`, response `401`/`403`/`503`.
+- `infra/compose/docker-compose.yml`, `.env.example`: biến token.
+
 ## [v2.2] — 2026-11-26
 
 - **type:** MINOR

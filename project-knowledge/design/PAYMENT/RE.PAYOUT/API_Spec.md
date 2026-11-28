@@ -7,7 +7,7 @@
 | **Quy tắc** | BR-10, BR-12, BR-15, BR-16, BR-17, BR-19 |
 | **Quyết định** | ADR-0009 |
 | **CSDL** | `payment_db`: `admin_wallet`, `wallet_transactions`, `refund_requests`, `withdrawal_requests`, `transfer_receipts`, `audit_log`; S3 bucket `payment-proofs`. `Idempotency-Key` lưu Redis bằng `@Idempotent()` của template, không có bảng `idempotency_keys` (B11) |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-25 — v1.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.4 |
 
 > Thao tác theo Báo cáo v2 Bảng 3.10. Đường dẫn chốt 2026-11-12 (A6).
 
@@ -89,6 +89,8 @@ Trả chi tiết lệnh kèm `bankAccount: { bankName, accountHolder, accountNum
 
 ## 2. API nội bộ
 
+> **Xác thực (v1.4, ADR-0017):** mọi route ở mục này cần header `X-Internal-Token`; chỉ **rental** được gọi (`@InternalApi('rental')`). Thiếu hoặc sai token → `401 INTERNAL_AUTH_INVALID`; token của service khác → `403 INTERNAL_CALLER_FORBIDDEN`; service chưa cấu hình `INTERNAL_CALLER_TOKENS` → `503 INTERNAL_AUTH_NOT_CONFIGURED` (`RE.SERVICE_TEMPLATE/API_Spec.md §3a`, `contracts/openapi/`).
+
 | Method, đường dẫn | Bên gọi | Kết quả |
 |---|---|---|
 | `POST /internal/refund-requests` | rental | Body `{ depositId }`. Tạo yêu cầu hoàn 70% `PENDING_ADMIN` (`requester_type = TENANT`) → `201` |
@@ -140,6 +142,8 @@ Route 10 (hoàn `FAILED`) không phát sự kiện.
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
+| `INTERNAL_CALLER_TOKENS` | (bắt buộc) | Bên được gọi API nội bộ: `rental:<token>`; compose ghép từ `INTERNAL_TOKEN_RENTAL` của `.env` gốc (ADR-0017) |
+| `INTERNAL_AUTH_TOKEN` | (bắt buộc) | Token gửi trong `X-Internal-Token` khi gọi service khác (ADR-0017) |
 | `INTERNAL_RENTAL_URL`, `INTERNAL_IDENTITY_URL` | (bắt buộc) | Gọi rental, identity |
 | `REDIS_URL` | (bắt buộc) | `Idempotency-Key` route 2, 6, 8 |
 | `S3_*`, `S3_BUCKETS` | (bắt buộc), `payment-proofs` | Chứng từ |

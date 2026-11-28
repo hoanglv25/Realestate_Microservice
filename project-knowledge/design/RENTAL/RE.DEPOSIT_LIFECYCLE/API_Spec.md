@@ -6,7 +6,7 @@
 | **Service** | `rental` (cổng 3003) |
 | **Quy tắc** | BR-11, BR-12, BR-13, BR-15, BR-16, BR-18, BR-19 |
 | **CSDL** | `rental_db`: `deposits` (DDL ở `RE.DEPOSIT_SAGA/API_Spec.md §6`), `audit_log` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-25 — v1.2 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.3 |
 
 > Đường dẫn chốt 2026-11-12 (A6). Thao tác lấy theo Báo cáo v2 Bảng 3.9. Hồ sơ người thuê đã cắt (`implementation/van-de-can-quyet-dinh.md` D).
 
@@ -50,6 +50,8 @@ Mọi chuyển là `UPDATE ... WHERE status = <từ>` (BR-18); 0 dòng sau khi q
 - **Sự kiện đến khi đơn không ở trạng thái chờ:** `UPDATE` 0 dòng → bỏ qua, log `warn`; `payment.refunded` `SYSTEM` → bỏ qua, log `info`; `withdrawal-completed` cho đơn `REFUNDED` → chỉ đặt `withdrawn_at` nếu còn trống.
 
 ## 2. API nội bộ
+
+> **Xác thực (v1.3, ADR-0017):** mọi route ở mục này cần header `X-Internal-Token`; chỉ **payment** được gọi (`@InternalApi('payment')`). Thiếu hoặc sai token → `401 INTERNAL_AUTH_INVALID`; token của service khác → `403 INTERNAL_CALLER_FORBIDDEN`; service chưa cấu hình `INTERNAL_CALLER_TOKENS` → `503 INTERNAL_AUTH_NOT_CONFIGURED` (`RE.SERVICE_TEMPLATE/API_Spec.md §3a`, `contracts/openapi/`).
 
 Viết lại `contracts/openapi/rental-internal.v1.yaml` ở T0.3 (A7; file hiện mô tả `GET /internal/reservations/{id}` của luồng cũ).
 
@@ -103,6 +105,8 @@ BR-15 (sửa 2026-11-12):
 
 | Biến | Mặc định | Nguồn |
 |---|---|---|
+| `INTERNAL_CALLER_TOKENS` | (bắt buộc) | Bên được gọi API nội bộ: `payment:<token>`; compose ghép từ `INTERNAL_TOKEN_PAYMENT` của `.env` gốc (ADR-0017) |
+| `INTERNAL_AUTH_TOKEN` | (bắt buộc) | Token gửi trong `X-Internal-Token` khi gọi service khác (ADR-0017) |
 | `REFUND_WINDOW_SECONDS` | `172800` (48 giờ) | Báo cáo Bảng 5.1, đổi đơn vị theo A3 |
 | `AUTO_RELEASE_SECONDS` | `259200` (72 giờ) | Báo cáo Bảng 5.1, đổi đơn vị theo A3 |
 | `RELEASE_REMINDER_SECONDS` | `86400` (24 giờ) | Báo cáo Bảng 5.1, đổi đơn vị theo A3 |

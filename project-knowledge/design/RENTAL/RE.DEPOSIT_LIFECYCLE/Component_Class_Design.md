@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/rental/src/rental/` (cấu trúc chung ở `RE.DEPOSIT_SAGA/Component_Class_Design.md §1`) |
 | **Quy ước** | `standards/coding-convention.md §4` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-25 — v1.2 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.3 |
 
 ## 1. Thành phần
 
