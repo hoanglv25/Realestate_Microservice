@@ -101,6 +101,8 @@ services/api-gateway/
 
 ### 3.3 Chép từ `_template-nest` (ADR-0014, không sửa riêng)
 
+(T1.6) `InternalServiceGuard`, `@InternalApi`, `InternalHttpService` gắn `X-Internal-Token`: xem `RE_Template_Code_Walkthrough.md` §1.2, §3.2.
+
 Nội dung và cách dùng: `design/SHARED/RE.SERVICE_TEMPLATE/`, `services/_template-nest/README.md`.
 
 | Nhóm | File | Gateway dùng |
@@ -136,7 +138,7 @@ Nội dung và cách dùng: `design/SHARED/RE.SERVICE_TEMPLATE/`, `services/_tem
 | Câu hỏi | Trả lời ngắn | Xem thêm |
 |---|---|---|
 | Vì sao gateway kiểm JWT mà không hỏi identity? | RS256: chỉ cần khóa công khai. Identity dừng thì token còn hạn vẫn dùng được; identity không thành điểm nghẽn. Mỗi service vẫn kiểm lại bằng `JwtAuthGuard` | ADR-0003 |
-| Gateway đã kiểm vai trò rồi, vì sao service còn kiểm lại? | Gateway chỉ chặn thô theo tuyến. Quyền sở hữu (đơn của ai, tin của ai) và `@Roles` chi tiết là việc của service; không tin gateway vì `/internal` tin mạng Docker | `security-policy.md §4` |
+| Gateway đã kiểm vai trò rồi, vì sao service còn kiểm lại? | Gateway chỉ chặn thô theo tuyến. Quyền sở hữu (đơn của ai, tin của ai) và `@Roles` chi tiết là việc của service; service còn tự kiểm `X-Internal-Token` ở `/internal/*` (T1.6, ADR-0017) | `security-policy.md §4` |
 | Làm sao `/internal/*` không bị gọi từ ngoài? | `InternalBlockMiddleware` trả 404 cho mọi method, không phân biệt hoa thường, chạy trước mọi thứ; hơn nữa bảng định tuyến không có dòng nào cho `/internal`; compose chỉ publish cổng gateway | `§3.1`, T16 |
 | Token hết hạn thì gateway làm gì? Có tự refresh không? | Trả 401 `AUTH_TOKEN_EXPIRED`; client gọi `/auth/refresh` (route public của identity). Gateway không refresh hộ | `Processing_Flow §2` |
 | Webhook payOS đi qua gateway có bị đổi body không? | Không: `bodyParser: false`, proxy stream nguyên byte; test so sha256 với body có byte không hợp lệ UTF-8. Gateway không kiểm chữ ký, payment làm | `Processing_Flow §3`, test 6 |
@@ -154,7 +156,7 @@ Nội dung và cách dùng: `design/SHARED/RE.SERVICE_TEMPLATE/`, `services/_tem
 | Bộ đếm rate limit trong bộ nhớ, một instance | Chạy nhiều instance thì mỗi instance đếm riêng; khởi động lại thì mất | Đồ án chạy một gateway. Muốn mở rộng: storage Redis cho throttler |
 | `trust proxy = false` | Qua đường hầm ngrok/cloudflared hoặc bridge Docker, mọi request ẩn danh dùng chung một bộ đếm IP | Chấp nhận (`RE.GATEWAY §6`); người đăng nhập không bị ảnh hưởng |
 | Access token không thu hồi được trước hạn (≤ 15 phút) | Token bị đánh cắp dùng được tới khi hết hạn | `security-policy.md §6` |
-| `/internal/*` giữa các service tin mạng Docker | Gateway chặn từ ngoài nhưng service-to-service không xác thực | `security-policy.md §6` |
+| Gateway mang bản chép `InternalServiceGuard` (T1.6) nhưng không có route nội bộ | `/internal/*` bị `InternalBlockMiddleware` trả 404 trước guard; test `internal-auth*.e2e-spec.ts` của template không chép sang gateway | ADR-0014 giữ `common/` giống template |
 | Gateway không giới hạn kích thước body | Body lớn được stream thẳng tới service (cần cho webhook, nhưng không có trần) | Đặt trần theo route khi cần; service đích vẫn có giới hạn riêng |
 | `/ws` không kiểm token ở gateway | Kết nối không token vẫn tới notification rồi bị từ chối ở handshake | Theo thiết kế (`RE.CHAT`) |
 | Tắt gateway khi còn WebSocket mở | `app.close()` chờ socket đã nâng cấp | Docker kill sau grace period; có thể thêm đóng chủ động ở T1.3 |

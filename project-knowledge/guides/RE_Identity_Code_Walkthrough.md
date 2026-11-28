@@ -107,7 +107,7 @@ services/identity/
 | `controllers/profile.controller.ts` | Route 15: `PATCH /users/me` | `ProfileService` | Không `@Public()`; người gọi là `@CurrentUser('sub')` |
 | `controllers/bank-account.controller.ts` | Route 6, 7: `GET`, `PUT /users/me/bank-account` | `BankAccountService` | Không `@Public()`; người gọi là `@CurrentUser('sub')`, không nhận `userId` |
 | `controllers/users.admin.controller.ts` | Route 8: `GET /admin/users`; route 16: `POST :id/lock`, `POST :id/unlock` | `UserAdminService` | `@Roles('ADMIN')`; `:id` qua `createUuidParamPipe` |
-| `controllers/users.internal.controller.ts` | `GET /internal/users/:id/bank-account` | `BankAccountService.getForPayout` | `@Public()` (tin mạng Docker), `@ApiExcludeController`, `:id` qua `createUuidParamPipe` |
+| `controllers/users.internal.controller.ts` | `GET /internal/users/:id/bank-account` | `BankAccountService.getForPayout` | `@InternalApi('payment')` (T1.6, ADR-0017: chỉ payment, header `X-Internal-Token`), `@ApiExcludeController`, `:id` qua `createUuidParamPipe` |
 | `services/auth.service.ts` | Đăng ký (kiểm Redis trước, transaction user `PENDING_VERIFICATION` + outbox, rồi sinh OTP nền), đăng nhập (kiểm trạng thái sau mật khẩu), `verifyOtp` = `verify` + `issueSession`, `resendOtp`, `refresh`, `logout`, `me` | Store, `TokenService`, `PasswordService`, `OutboxService`, `EmailVerificationService` | Trùng email/phone phân biệt theo **tên ràng buộc** của lỗi 23505 |
 | `services/mail.service.ts` | `sendOtp`, `sendPasswordReset`: trả về ngay, gửi nền, mọi lỗi (kể cả ném đồng bộ) chỉ thành một dòng log `warn` | `EmailVerificationService`, `PasswordResetService` | Log chỉ có tên mẫu, `errName`, `errCode`, `responseCode`; **không** OTP, link, địa chỉ nhận, thông điệp lỗi gốc |
 | `services/email-verification.service.ts` | `issue` (OTP `randomInt`, lưu băm), `verify` (so `timingSafeEqual`, `UPDATE` có điều kiện trạng thái), `resend` (cooldown), `ensureAvailable` | `AuthService` | Mọi lý do `verify` thất bại cùng `IDENTITY_OTP_INVALID` |
@@ -156,6 +156,8 @@ services/identity/
 | `infra/compose/docker-compose.yml` (service `identity`) | `BANK_ACCOUNT_ENCRYPTION_KEY: ${BANK_ACCOUNT_ENCRYPTION_KEY:-}`; T2.5: `MAIL_FROM`, `OTP_*`, `PASSWORD_RESET_*`, `GOOGLE_CLIENT_ID: ${…:-}`; T1.5: `SMTP_HOST`, `SMTP_PORT` (mặc định 587), `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` lấy từ `.env` gốc bằng `${…:-}`, bỏ `depends_on: mailpit` | Để trống khóa hay `SMTP_HOST`/`MAIL_FROM` thì chính identity báo thiếu rồi dừng; không dùng `:?` để `infra:up` của người chưa cấu hình không hỏng |
 
 ### 3.3 Phần chép từ template (không giải thích lại)
+
+(T1.6) `InternalServiceGuard`, `@InternalApi`, `InternalHttpService` gắn `X-Internal-Token`: xem `RE_Template_Code_Walkthrough.md` §1.2, §3.2.
 
 `src/common/*`, `src/messaging/*`, `src/redis/*`, `src/storage/*`, `src/health/*`, `src/app.*`, `src/main.ts`: xem `services/_template-nest/README.md §3` và `design/SHARED/RE.SERVICE_TEMPLATE/`. Riêng T2.1 thêm vào template rồi chép sang: `PageQueryDto`, `createUuidParamPipe`, `expectResponseMatchesOpenApi` (`test/helpers/contracts.ts`) và devDependency `yaml@2.9.1` (ADR-0014). T2.5 thêm vào template (`test/helpers/create-test-app.ts`, tùy chọn `overrides`: thay provider khi dựng app test, dùng cho bộ kiểm ID token Google giả) rồi chép sang identity; PR chạm `services/_template-nest/` nên A duyệt.
 
@@ -245,7 +247,7 @@ services/identity/
 | Khóa tài khoản làm sao thu hồi mọi phiên? | `revokeAllForUser` đọc set họ của user, đặt cờ `revoked:<familyId>` từng họ, xóa set, trong một script Lua | `refresh-token.store.infra-spec.ts` |
 | Vì sao `rotate` phải `SADD`? | Phiên cũ chưa có trong set thì khóa tài khoản không thu hồi được; sau lần refresh đầu tiên nó tự vào set | §4 |
 | Phiên chưa bao giờ refresh thì sao? | Không thu hồi được tới khi hết hạn (tối đa 7 ngày); access token còn tối đa 15 phút. Hệ thống chưa chạy thật nên chấp nhận | §6 |
-| Vì sao `/internal` không cần JWT? | Gateway trả 404 cho `/internal/*` từ ngoài, cổng service không publish; tin mạng Docker. Hướng: xác thực service-to-service hoặc mTLS | `security-policy §2, §6` |
+| Vì sao `/internal` không cần JWT? | Route nội bộ không có người dùng; thay bằng token của service gọi (`X-Internal-Token`, T1.6): chỉ payment đọc được số tài khoản, thiếu/sai token `401`, service khác `403`. Gateway vẫn trả 404 cho `/internal/*` từ ngoài | ADR-0017, `security-policy §2` |
 | Vì sao danh sách người dùng có khóa phụ `id`? | Nhiều người có thể cùng `created_at`; thiếu khóa phụ thì phân trang lặp hoặc sót dòng | `admin-users.infra-spec.ts` |
 | Vì sao test dùng `EXPLAIN` với `enable_seqscan=off`? | Bảng test chỉ vài dòng nên planner chọn quét tuần tự; tắt `seqscan` để chứng minh index **dùng được** và khớp thứ tự (không Sort) | `admin-users.infra-spec.ts` |
 | `id` sai trong đường dẫn trả gì, vì sao không dùng `ParseUUIDPipe` trần? | `400 VALIDATION_FAILED`, message "id phải là UUID", `details` theo trường, ở mọi route. `ParseUUIDPipe` trần trả `BAD_REQUEST`, lệch hợp đồng nội bộ; A chốt một mã cho một lỗi (C19), ESLint `no-restricted-imports` chặn pipe trần | C19, `api-convention.md §3` |
@@ -271,7 +273,7 @@ services/identity/
 |---|---|---|
 | Không xoay khóa mã hóa | Lộ khóa hoặc mất khóa: không đổi khóa mà giữ dữ liệu cũ được | Đánh số phiên bản khóa trong `bytea` (`security-policy §6`); ghi `tech-debt.md` |
 | Phiên tạo trước thay đổi `user-families` chưa refresh thì `revokeAllForUser` không thu hồi được | Tối đa 7 ngày (hệ thống chưa chạy thật) | Tự vào set khi refresh; không cần xử lý thêm (`security-policy §6`) |
-| `/internal/*` tin mạng Docker | Ai vào được mạng Docker đọc được số tài khoản đầy đủ | Xác thực service-to-service hoặc mTLS (`security-policy §6`) |
+| `/internal/*` xác thực bằng token tĩnh (T1.6) | Lộ `INTERNAL_TOKEN_PAYMENT` là đọc được số tài khoản đầy đủ tới khi đổi token | Xoay tay; JWT service hoặc mTLS (ADR-0017, `security-policy §6`) |
 | Người dùng không còn trong DB nhưng token còn hạn → `PUT` lỗi khóa ngoại → 500 | T2.5 chỉ khóa, không xóa người dùng nên vẫn chưa xảy ra | Map lỗi `23503` sang `IDENTITY_USER_NOT_FOUND` khi có API xóa; ghi `tech-debt.md` #10 |
 | `findAndCount` có thể trả `total` tính từ trang đầu khi trang chưa đầy | Không sai; đồng thời có người đăng ký giữa hai truy vấn thì `total` lệch tạm thời | Chấp nhận |
 | `expectResponseMatchesOpenApi` chép logic `rewriteRefs` của `check-openapi.mjs` | Hai nơi phải sửa cùng lúc nếu đổi cách nạp schema | Script ESM không import được từ test TS; gộp khi có chỗ đặt chung (ghi `tech-debt.md`) |

@@ -42,7 +42,8 @@ pnpm contracts:check
 
 1. `secrets/jwt-private.pem`, `secrets/jwt-public.pem` có sẵn (`pnpm keys:generate`). Compose mount qua `secrets:` tại `/run/secrets/jwt_private_key` (chỉ identity) và `/run/secrets/jwt_public_key` (identity, gateway). Thiếu file thì `up` báo lỗi.
 2. `BANK_ACCOUNT_ENCRYPTION_KEY` trong `.env` đã có giá trị (khóa AES-256-GCM, base64 của đúng 32 byte; sinh ở mục 2 "Lần đầu"). Để trống hoặc sai thì `re-identity` in lỗi rồi dừng. Giữ nguyên khóa: mất hoặc đổi thì số tài khoản nhận tiền đã lưu không giải mã được. Chạy identity ngoài Docker (`pnpm dev`) thì đặt cùng giá trị trong `services/identity/.env`.
-3. Hạ tầng đang chạy (`pnpm infra:up`) và migration đã chạy từ laptop: `pnpm --filter @realestate/identity migration:run` (service để `migrationsRun=false`).
+3. `INTERNAL_TOKEN_RENTAL`, `INTERNAL_TOKEN_PAYMENT` trong `.env` đã có giá trị (token API nội bộ, ADR-0017; `.env.example` có sẵn giá trị chỉ cho local, môi trường khác sinh mới bằng `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`). Compose ghép vào `INTERNAL_AUTH_TOKEN`, `INTERNAL_CALLER_TOKENS` của identity, listing, rental, payment; trống thì các service đó in lỗi rồi dừng. Chạy service ngoài Docker (`pnpm dev`) thì `services/<service>/.env` phải có cùng giá trị (xem `.env.example` của service).
+4. Hạ tầng đang chạy (`pnpm infra:up`) và migration đã chạy từ laptop: `pnpm --filter @realestate/identity migration:run` (service để `migrationsRun=false`).
 
 ```powershell
 docker compose --env-file .env -f infra/compose/docker-compose.yml --profile dev --profile apps up -d --build
@@ -164,6 +165,8 @@ Build từ gốc repo: `docker build -f services/<service>/Dockerfile -t realest
 |---|---|
 | Service thoát ngay | Log in danh sách biến thiếu (`env.validation.ts`) |
 | `503 AUTH_NOT_CONFIGURED` | Thiếu `JWT_PUBLIC_KEY_PATH` |
+| Service thoát ngay, báo thiếu `INTERNAL_CALLER_TOKENS` / `INTERNAL_AUTH_TOKEN` | `.env` (gốc hoặc của service) cũ chưa có token API nội bộ: chép từ `.env.example` tương ứng (ADR-0017) |
+| Đặt cọc, rút tiền trả `503 UPSTREAM_UNAVAILABLE`; log bên gọi có `từ chối xác thực nội bộ` | Token hai đầu không khớp: `INTERNAL_AUTH_TOKEN` của bên gọi phải bằng token sau `<tên>:` trong `INTERNAL_CALLER_TOKENS` của bên nhận; `code` trong log cho biết sai token (`INTERNAL_AUTH_INVALID`), sai bên gọi (`INTERNAL_CALLER_FORBIDDEN`) hay bên nhận chưa cấu hình (`INTERNAL_AUTH_NOT_CONFIGURED`) |
 | `up` profile `apps` báo thiếu file secret | Chưa chạy `pnpm keys:generate` |
 | Gateway trả `503 UPSTREAM_UNAVAILABLE` | Service đích chưa chạy hoặc chưa `healthy` (`docker compose ... ps`) |
 | Đăng ký lỗi 500 ngay sau `up` | Chưa chạy `migration:run` của identity (T2.5 thêm cột `users.status`, `phone`...) |
