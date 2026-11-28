@@ -37,7 +37,7 @@ Chúng tôi sẽ:
 **Tiêu cực / đánh đổi**
 
 - Access token không thu hồi được trước hạn (tối đa 15 phút).
-- `/internal/*` tin mạng Docker.
+- `/internal/*` tin mạng Docker. *(Cập nhật 2026-11-28: thay bằng token theo service gọi, ADR-0017.)*
 
 **Cần theo dõi**
 
