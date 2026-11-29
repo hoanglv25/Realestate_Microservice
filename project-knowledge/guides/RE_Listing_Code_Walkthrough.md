@@ -4,15 +4,15 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-27 (T1.4: S3 chuyển sang Cloudflare R2) |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-29 (T2.7: loại tin `listingType` `RENT`/`SALE`) |
 | **Thành phần** | `services/listing/` (cổng 3002, `listing_db` PostGIS, bucket `listing-images`) |
-| **Task** | T2.2 (CRUD, duyệt, ảnh), T2.3 (tìm kiếm PostGIS, `/internal/*`, giữ chỗ), T2.4 (seed 30 tin) và T2.6 (danh mục tỉnh/quận, tin dùng `cityId`/`districtId`) — `implementation/PHASE-2.md`; T1.4 (S3 trên Cloudflare R2, bỏ tạo bucket lúc khởi động) |
-| **Thiết kế** | `design/LISTING/RE.LISTING/` v1.6, `design/LISTING/RE.LOCATION/` v1.0, ADR-0010, ADR-0015 (Proposed), ADR-0016; `design/SHARED/RE.SERVICE_TEMPLATE/` v2.2 |
-| **Commit / PR** | T2.2: PR #19. T2.3: PR #21. T2.4: PR #23. T2.6: chưa có (nhánh `feature/T2.6-location-catalog`) |
+| **Task** | T2.2 (CRUD, duyệt, ảnh), T2.3 (tìm kiếm PostGIS, `/internal/*`, giữ chỗ), T2.4 (seed 30 tin) và T2.6 (danh mục tỉnh/quận, tin dùng `cityId`/`districtId`), T2.7 (loại tin `RENT`/`SALE`, tin cần bán không có cọc) — `implementation/PHASE-2.md`; T1.4 (S3 trên Cloudflare R2, bỏ tạo bucket lúc khởi động) |
+| **Thiết kế** | `design/LISTING/RE.LISTING/` v2.0, `design/LISTING/RE.LOCATION/` v1.0, ADR-0010, ADR-0015 (Proposed), ADR-0016; `design/SHARED/RE.SERVICE_TEMPLATE/` v2.2 |
+| **Commit / PR** | T2.2: PR #19. T2.3: PR #21. T2.4: PR #23. T2.6: chưa có (nhánh `feature/T2.6-location-catalog`). T2.7: chưa có (nhánh `feature/listing-type`) |
 
 ## 1. Luồng chung
 
-Chủ trọ gọi gateway (8080) với JWT. Gateway kiểm chữ ký và vai trò thô theo `routes.ts`, rồi chuyển cho listing. Listing kiểm lại JWT bằng khóa công khai (`JwtAuthGuard`, `@Roles`), kiểm **chủ sở hữu** bằng `sub` (không bao giờ từ body, BR-03), rồi ghi bằng **một câu SQL có điều kiện**. Ảnh đi thẳng từ trình duyệt lên S3 bằng presigned PUT; listing chỉ cấp URL và kiểm lại bằng `HeadObject`. Sản phẩm và tin đăng là một bản ghi `listings` (ADR-0010). Listing không phát và không nghe sự kiện, không gọi service khác.
+Chủ trọ gọi gateway (8080) với JWT. Gateway kiểm chữ ký và vai trò thô theo `routes.ts`, rồi chuyển cho listing. Listing kiểm lại JWT bằng khóa công khai (`JwtAuthGuard`, `@Roles`), kiểm **chủ sở hữu** bằng `sub` (không bao giờ từ body, BR-03), rồi ghi bằng **một câu SQL có điều kiện**. Ảnh đi thẳng từ trình duyệt lên S3 bằng presigned PUT; listing chỉ cấp URL và kiểm lại bằng `HeadObject`. Sản phẩm và tin đăng là một bản ghi `listings` (ADR-0010). Listing không phát và không nghe sự kiện, không gọi service khác. Từ T2.7 mỗi tin có `listingType`: `RENT` (cho thuê, như trước) hoặc `SALE` (cần bán): tin `SALE` đi cùng luồng tạo/duyệt/ảnh/tìm kiếm nhưng không có tiền cọc và giữ chỗ luôn `409`, nên không bao giờ có đơn đặt cọc.
 
 Hai luồng thêm ở T2.3. **Tìm kiếm** (`GET /listings`, công khai): `SearchListingsQuery` kiểm tham số, `buildSearchSql` dựng hai câu `count` và `data` dùng chung một `WHERE`, `ST_DWithin` trên `geography` dùng index GiST, ảnh bìa lấy bằng `LEFT JOIN LATERAL` trong cùng câu `data` (2 truy vấn, không tăng theo số tin). **API nội bộ** (`/internal/listings/*`, chỉ rental gọi qua mạng Docker, gateway trả 404 từ ngoài): bản chụp, giữ chỗ, đổi trạng thái theo đơn; quyết định "còn trống hay không" nằm ở một câu `UPDATE ... WHERE` (BR-05, BR-06).
 
@@ -151,6 +151,10 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | `test/seed-listings.infra-spec.ts` | 11 ca (T2.6 thêm: id trỏ đúng danh mục, tên lạ thì hoàn tác) với Postgres + PostGIS thật: tạo 30 đúng cột, chạy lại, không ghi đè tin đã sửa, 5 lần đồng thời, route 11 trên seed (2 km đúng tập, 3 km thêm đúng 2,1–3 km, tổng 25), in `EXPLAIN` | `pnpm test:infra` | Dùng lại `buildSearchSql` thật |
 | `test/location.infra-spec.ts` | T2.6: `RE.LOCATION` test 1–6, 8, 9 (13 ca): dữ liệu migration (số theo tỉnh, NFC, mọi tên seed có trong danh mục), hai route qua HTTP không token, `isDistrictInCity`, số truy vấn | `pnpm test:infra` | Danh sách mong đợi viết lại độc lập trong test |
 | `test/listing-location-migration.infra-spec.ts` | T2.6: `RE.LISTING` test 25 + `RE.LOCATION` test 7: chạy migration tới trước v1.5, chèn tin kiểu cũ (khớp, tỉnh ngoài danh mục có ảnh, quận sai tỉnh, đã xóa mềm, thiếu tên), chạy v1.5, kiểm, `down` hai lần, `up` lại | `pnpm test:infra` | Đã thử đột biến: bỏ bước xóa thì migration lỗi `NOT NULL`, test fail |
+| `src/database/migrations/1733400000000-listings-listing-type.ts` | T2.7: cột `listing_type` (mặc định `RENT`, CHECK), cọc cho phép `NULL` với `CK_listings_deposit_by_type` (`RENT` cọc > 0, `SALE` không cọc), `ix_listings_type`; `down` xóa cứng tin `SALE` cùng ảnh | `pnpm migration:run` | `RE.LISTING §6.2` |
+| T2.7 ở các file đã có | `listing.enums.ts` thêm `LISTING_TYPES`; `create-listing.dto.ts` `listingType = 'RENT'` mặc định, `depositAmountVnd` `@ValidateIf(checksDeposit)` + ràng buộc `NoDepositForSale`; `update-listing.dto.ts` = `PartialType(OmitType(Create, ['listingType']))`; `listing.sql.ts`, `listing-search.sql.ts`, DTO response, snapshot thêm `listingType`, cọc nullable; `search-listings.query.ts` lọc `listingType`; `listing-command.service.ts` ghi `listing_type`, cọc `NULL` khi `SALE`, `update` chặn cọc trên tin `SALE` sau `lockOwned`; `listing-hold.service.ts` thêm `listing_type = 'RENT'` | Controller, rental | Test 27–33 |
+| `test/listing-type-migration.infra-spec.ts` | T2.7: test 34 — chạy tới trước v2.0, chèn tin kiểu cũ, chạy v2.0 (tin cũ `RENT` giữ cọc, CHECK, index), `down` (xóa tin `SALE` + ảnh, `NOT NULL` lại), `up` lại | `pnpm test:infra` | `listing-location-migration` đổi sang chỉ chạy tới v1.5 |
+| `services/rental/src/rental/clients/listing.client.ts`, `services/deposit-saga.service.ts` | T2.7 (`RE.DEPOSIT_SAGA` v1.5): `ListingSnapshot` có `listingType`, cọc nullable; bước 3 từ chối tin `SALE` hoặc cọc `null` → `409 LISTING_NOT_AVAILABLE`, không gọi `hold` | `DepositSagaService.start` | Test 19 rental |
 | `.env.example`, `Dockerfile` | Cấu hình dev, ảnh Docker | | |
 | `infra/compose/docker-compose.yml` (khối `listing`) | Service `re-listing`, không publish cổng; `S3_*` lấy từ `.env` (R2, T1.4) | gateway gọi `http://listing:3002` | Chạy kèm `--profile dev` (cần `postgres`; không còn container `s3`) |
 
@@ -188,6 +192,10 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | Không seed `HELD`, `DEPOSITED`, ảnh | Hai trạng thái cần `held_by_deposit_id` của đơn có thật; ảnh cần đối tượng trên S3 | Tạo đơn giả, upload ảnh trong seed | A duyệt 2026-11-20 |
 | Bản chép template còn `src/messaging`, migration messaging | ADR-0014: không sửa riêng bản chép | Xóa phần thừa | `tech-debt.md` #15 |
 | Không tạo bucket lúc khởi động (T1.4) | Token R2 *Object Read & Write* không có quyền `CreateBucket` (`AccessDenied`): giữ bước này thì mỗi lần khởi động có 10 dòng log giả; bucket tạo tay trên dashboard | Thêm biến tắt `S3_AUTO_CREATE_BUCKETS`; token Admin | ADR-0016, C26, `RE.SERVICE_TEMPLATE` v2.2 |
+| T2.7: tin `SALE` lưu cọc `NULL` (CHECK theo loại), không dùng `0` | Không có giá trị giả lọt sang rental, payment; DB tự chặn `SALE` có cọc và `RENT` không cọc | Lưu `0`; vẫn bắt nhập cọc | Người dùng chốt 2026-11-29 (C31) |
+| T2.7: `listingType` không sửa được | Tin `HELD`/`DEPOSITED` không thể đổi sang `SALE` giữa chừng; không phải xử lý cọc khi đổi loại | Cho đổi khi `AVAILABLE` | Người dùng chốt 2026-11-29 |
+| T2.7: tin `SALE` giữ chỗ → `409 LISTING_NOT_AVAILABLE`, chặn ở cả listing (SQL) và rental (bản chụp) | Không thêm mã lỗi; listing là nơi quyết định cuối (một câu `UPDATE`), rental chặn sớm để khỏi gọi `hold` thừa và bảo đảm `amount_vnd` không `null` | Mã lỗi mới `LISTING_NOT_FOR_RENT` | `RE.LISTING §2.1`, `RE.DEPOSIT_SAGA` v1.5 |
+| T2.7: cọc của tin `SALE` khi sửa chặn ở service, không ở DTO | DTO route 2 không biết loại tin đã lưu; service đã đọc dòng `FOR UPDATE` nên không thêm truy vấn, giữ thứ tự 404 → 403 → 400 | Đọc tin trong validator | `RE.LISTING §1.1` |
 
 ## 5. Câu hỏi vấn đáp
 
@@ -218,6 +226,8 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | Vì sao `GET /districts` chỉ 1 truy vấn trong khi thiết kế ghi 2? | `findAndCount` của TypeORM bỏ câu `count` khi trang đầu chưa đầy; trang sau vẫn 2 câu | `location.infra-spec.ts` test 9 |
 | Ảnh lưu ở đâu, dev và production có khác không? | Cloudflare R2, bucket `listing-images` riêng tư; trình duyệt PUT/GET thẳng bằng presigned URL (CORS cho origin giao diện). Dev và production chung bucket tới go-live, lúc đó reset cùng database | ADR-0016 |
 | Server có kết nối được R2 không, xem ở đâu? | `/health` → `checks.s3` (`HeadBucket listing-images`); sai khóa hoặc chưa có bucket thì `down` | `storage.service.ts`, `RE_Docker_Local_Guide.md` |
+| Tin cần bán khác tin cho thuê ở đâu? | Cột `listing_type = 'SALE'`: không có cọc (`depositAmountVnd: null`), giữ chỗ trả `409`, rental từ chối đặt cọc. Còn lại giống hệt: duyệt, ảnh, tìm kiếm (`?listingType=SALE`) | `RE.LISTING §1.1`, test 27–33 |
+| Giao diện biết ẩn nút đặt cọc bằng gì? | `listingType` có trong `ListingDto`, `ListingSummaryDto`; `SALE` thì không hiện nút | `RE.LISTING` CHANGELOG v2.0 |
 
 ## 6. Hạn chế đã biết
 
@@ -238,3 +248,5 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | Ảnh quá giới hạn 10 khi xác nhận, ảnh hợp lệ nằm lại trên S3 | Như trên | Cùng tech-debt #14 |
 | Dev và production dùng chung bucket R2 tới go-live (T1.4) | Ảnh thử lẫn ảnh thật nếu chưa reset | Reset cùng lúc DB và bucket trước go-live; sau go-live tách bucket dev (ADR-0016) |
 | Test ảnh và đo số truy vấn cần internet và khóa R2 | Máy không có khóa thì hai khối đó bị bỏ qua | Điền `.env` gốc (`S3_*`, `S3_TEST_BUCKET`) |
+| Tin `SALE` chưa có trạng thái "đã bán" | Chủ tin phải ẩn hoặc xóa khi đã bán | `RE.LISTING §8` mục 4 `[cần xác nhận]` |
+| `PATCH` gửi `depositAmountVnd: null` cho tin `RENT` qua được DTO (`@IsOptional` bỏ qua `null`), DB chặn bằng CHECK → `500` | Như mọi trường khác của route 2 gửi `null` (có từ T2.2) | Ghi nợ kỹ thuật; sửa chung cho route 2 |
