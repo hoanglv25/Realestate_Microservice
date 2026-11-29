@@ -11,18 +11,21 @@ import {
   listingNotFound,
   listingNotOwner,
 } from '../errors/listing.errors';
+import { depositOf, MIN_RENT_PRICE_MESSAGE, MIN_RENT_PRICE_VND } from './listing-deposit.rules';
 import { classifyEdit, EditableFields, resubmits } from './listing-edit.rules';
 import { ListingPresenter } from './listing.presenter';
 import { listingColumns, ListingRow, pointSql, rowsOf } from './listing.sql';
 import { LocationQueryService } from './location-query.service';
 
-/** Trường sửa được → cột DB (tên cột cố định ở đây, không lấy từ input). `lat`, `lng` đi qua `location`. */
+/**
+ * Trường sửa được → cột DB (tên cột cố định ở đây, không lấy từ input). `lat`, `lng` đi qua `location`.
+ * v2.2: không có `depositAmountVnd` — `deposit_amount_vnd` ghi theo `priceVnd` (`depositOf`).
+ */
 const COLUMN_OF: Record<string, string> = {
   title: 'title',
   description: 'description',
   propertyType: 'property_type',
   priceVnd: 'price_vnd',
-  depositAmountVnd: 'deposit_amount_vnd',
   areaM2: 'area_m2',
   bedrooms: 'bedrooms',
   bathrooms: 'bathrooms',
@@ -37,7 +40,6 @@ const toEditable = (row: ListingRow): EditableFields => ({
   description: row.description,
   propertyType: row.propertyType,
   priceVnd: row.priceVnd,
-  depositAmountVnd: row.depositAmountVnd,
   areaM2: row.areaM2,
   bedrooms: row.bedrooms,
   bathrooms: row.bathrooms,
@@ -55,10 +57,13 @@ const districtNotInCity = () =>
     { field: 'districtId', errors: ['Quận/huyện không thuộc tỉnh/thành đã chọn'] },
   ]);
 
-/** `400 VALIDATION_FAILED` khi sửa cọc của tin `SALE` (`API_Spec.md §1.1`, v2.0; không thêm mã lỗi). */
-const depositNotAllowedForSale = () =>
+/**
+ * `400 VALIDATION_FAILED` khi route 2 hạ giá tin `RENT` dưới mức tối thiểu (`API_Spec.md §1.2` mục 2b, v2.2;
+ * không thêm mã lỗi). Cùng thông báo với ràng buộc `MinRentPrice` của DTO tạo tin.
+ */
+const rentPriceTooLow = () =>
   new AppException(ErrorCode.VALIDATION_FAILED, 'Dữ liệu không hợp lệ', 400, [
-    { field: 'depositAmountVnd', errors: ['Tin SALE (cần bán) không có depositAmountVnd'] },
+    { field: 'priceVnd', errors: [MIN_RENT_PRICE_MESSAGE] },
   ]);
 
 /**
@@ -95,7 +100,7 @@ export class ListingCommandService {
         dto.description ?? null,
         dto.propertyType,
         dto.priceVnd,
-        dto.listingType === 'SALE' ? null : dto.depositAmountVnd, // DTO: SALE không có cọc, RENT bắt buộc
+        dto.listingType === 'SALE' ? null : depositOf(dto.priceVnd), // v2.2: RENT tự tính 10%, SALE không có cọc
         dto.areaM2,
         dto.address,
         dto.cityId,
@@ -128,9 +133,13 @@ export class ListingCommandService {
 
     const row = await this.dataSource.transaction(async (manager) => {
       const current = await this.lockOwned(manager, id, ownerId);
-      // v2.0: tin SALE không có cọc (sau 404/403; dòng đã đọc, không thêm truy vấn)
-      if (current.listingType === 'SALE' && patch.depositAmountVnd !== undefined) {
-        throw depositNotAllowedForSale();
+      // Mục 2b §1.2 (v2.2): giá tối thiểu tin RENT, sau 404/403, trước 2a; dòng đã khóa, không thêm truy vấn
+      if (
+        current.listingType === 'RENT' &&
+        patch.priceVnd !== undefined &&
+        patch.priceVnd < MIN_RENT_PRICE_VND
+      ) {
+        throw rentPriceTooLow();
       }
       // Mục 2a §1.2: sau 404/403. DTO bảo đảm hai trường đi cùng nhau
       if (
@@ -150,6 +159,11 @@ export class ListingCommandService {
         if (!column) continue; // lat, lng xử lý ở dưới
         params.push(patch[field as keyof EditableFields]);
         sets.push(`${column} = $${params.length}${field === 'amenities' ? '::text[]' : ''}`);
+      }
+      // v2.2: đổi giá tin RENT → cọc tính lại, ghi cùng câu UPDATE (tin SALE giữ NULL)
+      if (current.listingType === 'RENT' && edit.changed.includes('priceVnd')) {
+        params.push(depositOf(patch.priceVnd as number));
+        sets.push(`deposit_amount_vnd = $${params.length}`);
       }
       if (edit.changed.includes('lat') || edit.changed.includes('lng')) {
         params.push(patch.lng ?? current.lng, patch.lat ?? current.lat);

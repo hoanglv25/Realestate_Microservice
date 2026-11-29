@@ -16,7 +16,6 @@ import {
   MaxLength,
   Min,
   Validate,
-  ValidateIf,
   ValidationArguments,
   ValidatorConstraint,
   ValidatorConstraintInterface,
@@ -30,35 +29,33 @@ import {
   PROPERTY_TYPES,
   PropertyType,
 } from '../entities/listing.enums';
+import { MIN_RENT_PRICE_MESSAGE, MIN_RENT_PRICE_VND } from '../services/listing-deposit.rules';
 import { trim } from './trim';
 
 /** Tiền VND tối đa: số nguyên an toàn của JS (cột `bigint`, `database/transformers.ts`). */
 const MAX_VND = Number.MAX_SAFE_INTEGER;
 
 /**
- * Tin `SALE` không có tiền cọc (`RE.LISTING/API_Spec.md §1.1`, v2.0): có `depositAmountVnd` (kể cả `null`)
- * là lỗi ở chính trường đó. `UpdateListingDto` không có `listingType` nên ràng buộc này luôn qua; tin `SALE`
- * khi sửa do `ListingCommandService.update` chặn (cần loại tin đã lưu).
+ * Giá thuê tối thiểu của tin `RENT` (`RE.LISTING/API_Spec.md §1.1, §1.2` mục 2b, v2.2, BR-04). Tin `SALE`
+ * không áp. Route 1 kiểm ở đây vì `listingType` có trong body; route 2 kiểm ở `ListingCommandService.update`
+ * (cần loại tin đã lưu). `UpdateListingDto` không có `listingType` nên ràng buộc này luôn qua ở route 2.
  */
-@ValidatorConstraint({ name: 'noDepositForSale', async: false })
-class NoDepositForSale implements ValidatorConstraintInterface {
-  validate(_value: unknown, args: ValidationArguments): boolean {
-    return (args.object as { listingType?: ListingType }).listingType !== 'SALE';
+@ValidatorConstraint({ name: 'minRentPrice', async: false })
+class MinRentPrice implements ValidatorConstraintInterface {
+  validate(value: unknown, args: ValidationArguments): boolean {
+    const { listingType } = args.object as { listingType?: ListingType };
+    return listingType !== 'RENT' || typeof value !== 'number' || value >= MIN_RENT_PRICE_VND;
   }
 
   defaultMessage(): string {
-    return 'Tin SALE (cần bán) không có depositAmountVnd';
+    return MIN_RENT_PRICE_MESSAGE;
   }
 }
-
-/** Kiểm `depositAmountVnd` khi tin cho thuê, hoặc khi tin `SALE` lại gửi trường này (để báo lỗi). */
-const checksDeposit = (o: { listingType?: ListingType; depositAmountVnd?: unknown }): boolean =>
-  o.listingType !== 'SALE' || o.depositAmountVnd !== undefined;
 
 /**
  * Body của `POST /listings` (`RE.LISTING/API_Spec.md §1.1, §1.4`). Không có `ownerId`, `status`,
  * `approvalStatus`: chỉ tin `sub` trong JWT, trạng thái do service đặt. `listingType` mặc định `RENT`
- * (v2.0).
+ * (v2.0). Không có `depositAmountVnd` (v2.2): service tự tính cho tin `RENT`, gửi lên → `400` trường lạ.
  */
 export class CreateListingDto {
   @ApiPropertyOptional({
@@ -89,24 +86,14 @@ export class CreateListingDto {
   @ApiProperty({
     type: 'integer',
     example: 3500000,
-    description: 'RENT: giá thuê tháng (VND); SALE: giá bán (VND)',
+    description:
+      'RENT: giá thuê tháng (VND), tối thiểu 500000; tiền cọc tự tính 10% (v2.2). SALE: giá bán (VND)',
   })
   @IsInt()
   @Min(1)
   @Max(MAX_VND)
+  @Validate(MinRentPrice)
   priceVnd!: number;
-
-  @ApiPropertyOptional({
-    type: 'integer',
-    example: 3500000,
-    description: 'Tiền cọc (VND, BR-04). Bắt buộc khi RENT; không gửi khi SALE (v2.0)',
-  })
-  @ValidateIf(checksDeposit)
-  @IsInt()
-  @Min(1)
-  @Max(MAX_VND)
-  @Validate(NoDepositForSale)
-  depositAmountVnd?: number;
 
   @ApiProperty({
     type: 'number',
