@@ -26,6 +26,7 @@ import {
   Amenity,
   LISTING_TYPES,
   ListingType,
+  MAX_ROOMS,
   PROPERTY_TYPES,
   PropertyType,
 } from '../entities/listing.enums';
@@ -116,6 +117,35 @@ export class CreateListingDto {
   @Min(0.01)
   @Max(999999.99)
   areaM2!: number;
+
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    minimum: 0,
+    maximum: MAX_ROOMS,
+    example: 2,
+    description:
+      'v2.1. Số phòng ngủ (0 = studio). Không gửi hoặc null: chưa khai; route sửa gửi null để xóa',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_ROOMS)
+  bedrooms?: number | null;
+
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    minimum: 0,
+    maximum: MAX_ROOMS,
+    example: 1,
+    description: 'v2.1. Số phòng tắm. Không gửi hoặc null: chưa khai; route sửa gửi null để xóa',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_ROOMS)
+  bathrooms?: number | null;
 
   @ApiProperty({ maxLength: 300 })
   @Transform(trim)

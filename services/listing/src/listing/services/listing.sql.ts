@@ -20,6 +20,9 @@ export interface ListingRow {
   /** `null` khi `SALE` (v2.0). */
   depositAmountVnd: number | null;
   areaM2: number;
+  /** v2.1, `null` = chưa khai. */
+  bedrooms: number | null;
+  bathrooms: number | null;
   address: string | null;
   cityId: string;
   city: string;
@@ -62,6 +65,8 @@ export const listingColumns = (alias: string): string => `
   ${alias}.price_vnd::float8 AS "priceVnd",
   ${alias}.deposit_amount_vnd::float8 AS "depositAmountVnd",
   ${alias}.area_m2::float8 AS "areaM2",
+  ${alias}.bedrooms,
+  ${alias}.bathrooms,
   ${alias}.address,
   ${locationColumns(alias)},
   ${alias}.amenities,

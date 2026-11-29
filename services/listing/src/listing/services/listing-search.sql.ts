@@ -12,6 +12,8 @@ export interface SearchRow {
   priceVnd: number;
   depositAmountVnd: number | null;
   areaM2: number;
+  bedrooms: number | null;
+  bathrooms: number | null;
   address: string | null;
   cityId: string;
   city: string;
@@ -47,7 +49,7 @@ const BASE_CONDITIONS = [
 const COVER_JOIN = `LEFT JOIN LATERAL (SELECT i.object_key FROM listing_images i WHERE i.listing_id = l.id ORDER BY i.sort_order, i.created_at, i.id LIMIT 1) cover ON true`;
 
 /** Cột của `ListingSummaryDto`: không có `description`, `approval_status`, `reject_reason`, `updated_at`. */
-const SUMMARY_COLUMNS = `l.id, l.owner_id AS "ownerId", l.listing_type AS "listingType", l.title, l.property_type AS "propertyType", l.price_vnd::float8 AS "priceVnd", l.deposit_amount_vnd::float8 AS "depositAmountVnd", l.area_m2::float8 AS "areaM2", l.address, ${locationColumns('l')}, l.amenities, ST_Y(l.location::geometry) AS lat, ST_X(l.location::geometry) AS lng, l.status, l.created_at AS "createdAt", cover.object_key AS "coverKey"`;
+const SUMMARY_COLUMNS = `l.id, l.owner_id AS "ownerId", l.listing_type AS "listingType", l.title, l.property_type AS "propertyType", l.price_vnd::float8 AS "priceVnd", l.deposit_amount_vnd::float8 AS "depositAmountVnd", l.area_m2::float8 AS "areaM2", l.bedrooms, l.bathrooms, l.address, ${locationColumns('l')}, l.amenities, ST_Y(l.location::geometry) AS lat, ST_X(l.location::geometry) AS lng, l.status, l.created_at AS "createdAt", cover.object_key AS "coverKey"`;
 
 /**
  * Dựng hai câu SQL tìm kiếm (route 11, `RE.LISTING/API_Spec.md §1.3`) từ query đã kiểm.
@@ -69,6 +71,8 @@ export function buildSearchSql(q: SearchListingsQuery): BuiltSearch {
   if (q.maxPrice !== undefined) where.push(`l.price_vnd <= ${add(q.maxPrice)}`);
   if (q.minArea !== undefined) where.push(`l.area_m2 >= ${add(q.minArea)}`);
   if (q.maxArea !== undefined) where.push(`l.area_m2 <= ${add(q.maxArea)}`);
+  if (q.minBedrooms !== undefined) where.push(`l.bedrooms >= ${add(q.minBedrooms)}`);
+  if (q.minBathrooms !== undefined) where.push(`l.bathrooms >= ${add(q.minBathrooms)}`);
   if (q.cityId !== undefined) where.push(`l.city_id = ${add(q.cityId)}`);
   if (q.districtId !== undefined) where.push(`l.district_id = ${add(q.districtId)}`);
   if (q.amenities !== undefined && q.amenities.length > 0) {

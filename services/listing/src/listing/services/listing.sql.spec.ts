@@ -58,6 +58,12 @@ describe('pointSql, listingColumns', () => {
     }
   });
 
+  it('v2.1: listingColumns có bedrooms, bathrooms', () => {
+    const sql = listingColumns('l');
+    expect(sql).toContain('l.bedrooms,');
+    expect(sql).toContain('l.bathrooms,');
+  });
+
   it('v2.0: listingColumns có listingType; cọc ép float8 (NULL vẫn là NULL khi SALE)', () => {
     const sql = listingColumns('l');
     expect(sql).toContain('l.listing_type AS "listingType"');

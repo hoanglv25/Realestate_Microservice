@@ -18,7 +18,13 @@ import {
   ValidatorConstraintInterface,
 } from 'class-validator';
 import { PageQueryDto } from '../../common/response/page-query.dto';
-import { AMENITIES, Amenity, LISTING_TYPES, ListingType } from '../entities/listing.enums';
+import {
+  AMENITIES,
+  Amenity,
+  LISTING_TYPES,
+  ListingType,
+  MAX_ROOMS,
+} from '../entities/listing.enums';
 
 /** Cách sắp xếp của route 11 (`RE.LISTING/API_Spec.md §1.3`). `distance` cần `lat` và `lng`. */
 export const SEARCH_SORTS = ['newest', 'price_asc', 'price_desc', 'distance'] as const;
@@ -126,6 +132,34 @@ export class SearchListingsQuery extends PageQueryDto {
   @Min(0)
   @Validate(IsNotLessThanField, ['minArea'])
   maxArea?: number;
+
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 0,
+    maximum: MAX_ROOMS,
+    description: 'v2.1. Số phòng ngủ tối thiểu; tin chưa khai số phòng bị loại',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @Transform(emptyToUndefined)
+  @IsInt()
+  @Min(0)
+  @Max(MAX_ROOMS)
+  minBedrooms?: number;
+
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 0,
+    maximum: MAX_ROOMS,
+    description: 'v2.1. Số phòng tắm tối thiểu; tin chưa khai số phòng bị loại',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @Transform(emptyToUndefined)
+  @IsInt()
+  @Min(0)
+  @Max(MAX_ROOMS)
+  minBathrooms?: number;
 
   @ApiPropertyOptional({
     format: 'uuid',
