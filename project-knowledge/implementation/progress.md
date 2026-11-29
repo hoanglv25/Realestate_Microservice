@@ -38,6 +38,7 @@
 - [x] T1.4 Object storage chuyển sang Cloudflare R2, gỡ container Silo — A (2026-11-27, PR #34, `9afb803`; ngoài kế hoạch, C26, ADR-0016)
 - [x] T1.5 Gỡ Mailpit, email identity qua SMTP thật — A (2026-11-28, PR #35, `e435220`; ngoài kế hoạch, C27)
 - [x] T1.6 Xác thực service-to-service cho `/internal/*` — A (2026-11-29, PR #36, `570561a`; ngoài kế hoạch, C30, ADR-0017)
+- [ ] T1.7 Tiền cọc tự tính bằng 10% giá thuê — A (ngoài kế hoạch, C33 2026-11-30)
 
 ## Phase 2 — identity, listing
 

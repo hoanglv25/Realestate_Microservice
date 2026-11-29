@@ -206,3 +206,37 @@ pnpm lint; pnpm format:check; pnpm build; pnpm contracts:check
 Compose profile `apps` (đã thêm `INTERNAL_TOKEN_RENTAL`, `INTERNAL_TOKEN_PAYMENT` vào `.env`): đặt cọc và rút tiền chạy hết luồng; `docker exec re-rental wget -S -qO- http://identity:3001/internal/users/<id>/bank-account` → `401`.
 
 **DoD:** Mọi `/internal/*` của identity, listing, payment, rental từ chối request thiếu, sai token hoặc sai bên gọi; luồng đặt cọc, hoàn, rút vẫn chạy; test 6 gói và `test:infra` 4 service pass; tài liệu và walkthrough cập nhật (CLAUDE.md §8).
+
+## T1.7 Tiền cọc tự tính bằng 10% giá thuê
+
+> Task ngoài kế hoạch, thêm 2026-11-30 theo C33 (A chốt 2026-11-29, bổ sung 2026-11-30).
+
+| | |
+|---|---|
+| **Người làm** | A |
+| **Thời lượng** | ~4 giờ (ước 2026-11-30) `[cần xác nhận]` |
+| **Hạn** | `[cần xác nhận]` — A chốt |
+| **Mã WBS** | Ngoài file xlsx |
+| **Đọc trước** | `van-de-can-quyet-dinh.md` C33 và mục D 2026-11-30, `business-spec/RE.BUSINESS_RULES.md` BR-04, `design/LISTING/RE.LISTING/` v2.2 (`API_Spec.md §1.1, §1.2, §1.4, §6, §6.4`; `Component_Class_Design.md` bảng v2.2, test 40–47) |
+| **Phụ thuộc** | T2.2, T2.4, T2.7 (sửa code listing đã merge) |
+
+**Các bước:**
+
+1. Sửa tài liệu trước: BR-04, FR02, `RE.LISTING` v2.2 + `CHANGELOG.md`, `data-model.md`, C33.
+2. listing (TDD): hàm thuần tính cọc và hằng giá tối thiểu (sau `reuse-scan`); `create-listing.dto.ts` bỏ `depositAmountVnd`, kiểm giá tối thiểu tin `RENT`; `listing-command.service.ts` tính cọc khi tạo và khi sửa `priceVnd`, kiểm giá tối thiểu khi sửa; `listing-edit.rules.ts`.
+3. Migration `1733600000000-listings-deposit-ten-percent.ts` + test hạ tầng.
+4. Seed: bỏ `depositAmountVnd` khỏi dữ liệu, ghi số tự tính.
+5. Sửa test đang gửi `depositAmountVnd`; cập nhật walkthrough listing.
+
+**Kiểm chứng:**
+
+```powershell
+pnpm --filter @realestate/listing test; pnpm --filter @realestate/listing test:e2e
+pnpm --filter @realestate/listing test:infra
+pnpm --filter @realestate/rental test
+pnpm lint; pnpm format:check; pnpm build; pnpm contracts:check
+```
+
+Compose profile `apps`: chạy migration và seed; tạo tin giá 3.500.000 đ qua gateway → `depositAmountVnd = 350000`; gửi `depositAmountVnd` → `400`; đặt cọc tin đó (sau duyệt) → link payOS 350.000 đ.
+
+**DoD:** Test 40–47 của `RE.LISTING/Component_Class_Design.md §3` pass; mọi test listing và rental pass; DB dev và seed có cọc = 10% giá thuê; walkthrough listing cập nhật (CLAUDE.md §8); báo nhóm giao diện bỏ ô nhập tiền cọc.
