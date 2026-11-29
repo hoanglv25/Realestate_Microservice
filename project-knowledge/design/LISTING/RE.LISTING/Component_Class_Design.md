@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/listing/src/listing/` |
 | **Quy ước** | `standards/coding-convention.md`, `standards/non-functional-standards.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-29 — v2.0 (phần v1.5 chờ A duyệt: C25; phần v2.0 `listingType` chờ A duyệt: C31, `implementation/van-de-can-quyet-dinh.md`) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-29 — v2.1 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31; v2.1 `bedrooms`/`bathrooms`: C32 — `implementation/van-de-can-quyet-dinh.md`) |
 
 ## 1. Cấu trúc
 
@@ -60,6 +60,20 @@ v2.0 (`listingType` `RENT`/`SALE`, C31):
 | `services/listing-query.service.ts` | Bản chụp trả `listingType` |
 | `services/listing-edit.rules.ts` | `EditableFields.depositAmountVnd: number \| null` |
 | `seed/seed-listings.data.ts` | Không đổi (30 tin `RENT` theo mặc định cột) |
+
+v2.1 (`bedrooms`, `bathrooms`, C32):
+
+| File | Sửa |
+|---|---|
+| `database/migrations/1733500000000-listings-rooms.ts` | Mới (`API_Spec.md §6.3`) |
+| `entities/listing.enums.ts` | Hằng `MAX_ROOMS = 50` (một nguồn cho DTO và CHECK) |
+| `entities/listing.entity.ts` | `bedrooms`, `bathrooms`: `number \| null` (`smallint`) |
+| `dto/create-listing.dto.ts` (và `update-listing.dto.ts` qua `PartialType`) | `@IsOptional @IsInt @Min(0) @Max(MAX_ROOMS)` cho hai trường |
+| `dto/listing.dto.ts`, `listing-summary.dto.ts` | Thêm hai trường nullable |
+| `dto/search-listings.query.ts`, `services/listing-search.sql.ts` | `minBedrooms`, `minBathrooms`; cột trong `SUMMARY_COLUMNS` |
+| `services/listing.sql.ts` | `ListingRow`, `listingColumns` thêm hai cột |
+| `services/listing-command.service.ts` | `INSERT` ghi hai cột (`null` khi không gửi); `COLUMN_OF` thêm hai trường |
+| `services/listing-edit.rules.ts` | `EditableFields` thêm hai trường; không thuộc `DISPLAY_FIELDS` (không duyệt lại) |
 
 ## 2. Sơ đồ lớp
 
@@ -130,6 +144,12 @@ classDiagram
 | 32 | v2.0: tìm kiếm `listingType=SALE`, `RENT`, không có, giá trị lạ | Đúng tập; lạ → `400` |
 | 33 | v2.0: bản chụp nội bộ tin `SALE` | `listingType = SALE`, `depositAmountVnd = null`; khớp `listing-internal.v1.yaml` |
 | 34 | v2.0: migration `1733400000000` trên tin có sẵn; rồi `down` khi có tin `SALE` | Tin cũ `RENT`, cọc giữ; CHECK chặn `SALE` có cọc và `RENT` không cọc; `down` xóa tin `SALE` và ảnh, khôi phục `NOT NULL` |
+
+| 35 | v2.1: tạo tin có `bedrooms`, `bathrooms`; tạo tin không gửi | `201`; response và DB đúng số; không gửi → `null` |
+| 36 | v2.1: `bedrooms`/`bathrooms` âm, > 50, thập phân, chuỗi | `400 VALIDATION_FAILED`, `details` đúng trường; không tạo |
+| 37 | v2.1: sửa số phòng của tin `APPROVED`; sửa về `null` | Giữ `APPROVED`; `null` xóa số đã khai |
+| 38 | v2.1: tìm kiếm `minBedrooms`, `minBathrooms` (gồm biên, tin `NULL`), giá trị sai | Đúng tập (`>=`, loại `NULL`); sai → `400`; kết quả có hai trường |
+| 39 | v2.1: migration `1733500000000` trên tin có sẵn; CHECK; rồi `down` | Tin cũ `NULL`; CHECK chặn `-1`, `51`; có hai index; `down` bỏ cột và index |
 
 ## 4. Đã chốt
 
