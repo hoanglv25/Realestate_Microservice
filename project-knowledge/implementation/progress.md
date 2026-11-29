@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-28 |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-29 |
 
 **Bảo vệ:** 2026-12-18 (M5) · **Mốc mới** (dời 2026-11-16): M0 11-20, M1 11-27, M2 12-04, M3 12-09, M4 12-11 (`README.md` — Lịch và mốc) · **Hạn nộp báo cáo:** 2026-12-11 (M4, chốt 2026-11-16) · **Đề tài:** Thiết kế hệ thống cho thuê nhà, căn hộ, chung cư Real-estate theo kiến trúc microservices · **Nhóm:** 5 · **Số thành viên:** 3
 
@@ -35,8 +35,9 @@
 - [x] T1.1 CI: lint, format, contracts, build, test — A (2026-11-18, PR T1.1; bảo vệ nhánh `develop`, `main`)
 - [x] T1.2 api-gateway — A (2026-11-17, PR #7)
 - [x] T1.3 Compose profile `apps`, identity sau gateway — A (2026-11-18, `d3a2062`)
-- [ ] T1.5 Gỡ Mailpit, email identity qua SMTP thật — A (ngoài kế hoạch, C27 2026-11-28)
-- [ ] T1.6 Xác thực service-to-service cho `/internal/*` — A (ngoài kế hoạch, C30 2026-11-28)
+- [x] T1.4 Object storage chuyển sang Cloudflare R2, gỡ container Silo — A (2026-11-27, PR #34, `9afb803`; ngoài kế hoạch, C26, ADR-0016)
+- [x] T1.5 Gỡ Mailpit, email identity qua SMTP thật — A (2026-11-28, PR #35, `e435220`; ngoài kế hoạch, C27)
+- [x] T1.6 Xác thực service-to-service cho `/internal/*` — A (2026-11-29, PR #36, `570561a`; ngoài kế hoạch, C30, ADR-0017)
 
 ## Phase 2 — identity, listing
 
@@ -45,6 +46,9 @@
 - [x] T2.3 listing: tìm kiếm PostGIS, API nội bộ giữ chỗ — A (2026-11-20, PR #21, `0cbd2ea`; A tự giao lại từ B)
 - [x] T2.4 listing: seed dữ liệu — A (2026-11-20, PR #23, `db0cfc4`; A tự giao lại từ B)
 - [x] T2.5 identity: OTP, quên mật khẩu, Google, khóa tài khoản, số điện thoại — A (2026-11-21, PR #25, `02752d6`)
+- [x] T2.6 listing: danh mục tỉnh/thành, quận/huyện; tin dùng `cityId`, `districtId` — A (2026-11-26, PR #33, `6eebad3`; ngoài kế hoạch, C25, ADR-0015)
+- [x] T2.7 listing: loại tin `listingType` (`RENT`, `SALE`) — A (2026-11-29, PR #37, `e646296`; ngoài kế hoạch, C31)
+- [x] T2.8 listing: số phòng ngủ, phòng tắm — A (2026-11-29, PR #38, `0c854ad`; ngoài kế hoạch, C32)
 
 ## Phase 3 — rental, payment
 
@@ -108,3 +112,4 @@
 | 2026-11-25 | A | T3.5 kiểm chứng compose: `AUTO_RELEASE_SECONDS=120`, `RELEASE_REMINDER_SECONDS=60`; đặt cọc tin 22 + webhook giả (`orderCode` 100003) → `PAID` 08:35:50Z → `rental.release-reminder` 08:36:55Z → `RELEASED` trigger `AUTO` 08:37:55Z (5 giây sau mốc), tin `RENTED` (E6). rental unit 648, e2e 97, `test:infra` 67/67 (máy A); E7 kiểm bằng chạy đồng thời + 2 khe đua cố định. Nhánh hoàn/rút chạy đầu-cuối chờ T3.6 (payment chưa có `refund-requests`, chưa phát `refunded`…). `RE.DEPOSIT_LIFECYCLE` v1.2 | PR T3.5; sau merge tick T3.5; tiếp T3.6 |
 | 2026-11-25 | A | T3.5 merge vào `develop` (PR #31, `549977a`). Có: máy trạng thái đơn, route 1–7, `withdrawal-eligibility`, `AutoReleaseJob`, `DeadlineJob`, `SagaReconcileJob` (c), handler `refunded`/`refund-rejected`/`withdrawal-completed`, `audit_log`. Migration `1736000000000` cần chạy với `DATABASE_URL` của rental (`services/rental/.env` chưa có) | Tick T3.5; tiếp T3.6 |
 | 2026-11-28 | A | T3.6 merge vào `develop` (PR #32, `a076858`, 2026-11-25) nhưng chưa tick: commit đóng task bị sót ở nhánh kế tiếp | Tick T3.6 (đóng bù trên nhánh T1.5); tag `v0.5-deposit-flow` chưa đặt |
+| 2026-11-29 | A | Đồng bộ tiến độ: tick T1.5 (PR #35), T1.6 (PR #36); thêm dòng cho 4 task ngoài kế hoạch đã merge nhưng chưa có trong file: T1.4 (PR #34), T2.6 (PR #33), T2.7 (PR #37), T2.8 (PR #38). Phase 1, 2, 3 xong toàn bộ. C31, C32 đã merge nhưng `van-de-can-quyet-dinh.md` vẫn ghi "Cần A" | Ghi chốt C31, C32; đặt tag `v0.5-deposit-flow`; mở T1.7; sang Phase 4 (M2 2026-12-04) |
