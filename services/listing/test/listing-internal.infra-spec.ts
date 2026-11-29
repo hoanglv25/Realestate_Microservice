@@ -92,7 +92,7 @@ describe('API nội bộ giữ chỗ, đổi trạng thái với hạ tầng th�
   });
 
   describe('Test 20: bản chụp (GET /internal/listings/:id)', () => {
-    it('trả đúng 6 trường, khớp hợp đồng, kèm X-Request-ID', async () => {
+    it('trả đúng 7 trường (v2.0 thêm listingType), khớp hợp đồng, kèm X-Request-ID', async () => {
       const ownerId = randomUUID();
       const id = await insertListing(pg, {
         ownerId,
@@ -105,11 +105,20 @@ describe('API nội bộ giữ chỗ, đổi trạng thái với hạ tầng th�
         id,
         ownerId,
         title: 'Phòng 25m2',
+        listingType: 'RENT',
         depositAmountVnd: 3000000,
         status: 'AVAILABLE',
         approvalStatus: 'APPROVED',
       });
       expect(res.headers['x-request-id']).toBeDefined();
+      matches(SNAPSHOT_PATH, 'GET', 200, res.body);
+    });
+
+    it('Test 33 (v2.0): tin SALE → listingType SALE, depositAmountVnd null, khớp hợp đồng', async () => {
+      const id = await insertListing(pg, { listingType: 'SALE' });
+      const res = await snapshot(id);
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({ listingType: 'SALE', depositAmountVnd: null });
       matches(SNAPSHOT_PATH, 'GET', 200, res.body);
     });
 
@@ -200,6 +209,7 @@ describe('API nội bộ giữ chỗ, đổi trạng thái với hạ tầng th�
       ['RENTED', { status: 'RENTED', heldByDepositId: randomUUID() }],
       ['chưa duyệt', { approvalStatus: 'PENDING_REVIEW' }],
       ['bị từ chối', { approvalStatus: 'REJECTED' }],
+      ['SALE (test 31, v2.0)', { listingType: 'SALE' }],
     ])('Test 6: tin %s → 409 LISTING_NOT_AVAILABLE, không đổi', async (_name, over) => {
       const id = await insertListing(pg, over);
       const before = await row(id);

@@ -51,6 +51,12 @@ const districtNotInCity = () =>
     { field: 'districtId', errors: ['Quận/huyện không thuộc tỉnh/thành đã chọn'] },
   ]);
 
+/** `400 VALIDATION_FAILED` khi sửa cọc của tin `SALE` (`API_Spec.md §1.1`, v2.0; không thêm mã lỗi). */
+const depositNotAllowedForSale = () =>
+  new AppException(ErrorCode.VALIDATION_FAILED, 'Dữ liệu không hợp lệ', 400, [
+    { field: 'depositAmountVnd', errors: ['Tin SALE (cần bán) không có depositAmountVnd'] },
+  ]);
+
 /**
  * Thêm, sửa, ẩn, hiện, xóa mềm sản phẩm của chủ trọ (`RE.LISTING/API_Spec.md §1`, route 1–5).
  *
@@ -75,8 +81,8 @@ export class ListingCommandService {
     const [row] = await this.dataSource.query<ListingRow[]>(
       `INSERT INTO listings AS l
          (owner_id, title, description, property_type, price_vnd, deposit_amount_vnd, area_m2,
-          address, city_id, district_id, amenities, location)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::text[], ${pointSql('$13', '$12')})
+          address, city_id, district_id, amenities, location, listing_type)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::text[], ${pointSql('$13', '$12')}, $14)
        RETURNING ${listingColumns('l')}`,
       [
         ownerId,
@@ -84,7 +90,7 @@ export class ListingCommandService {
         dto.description ?? null,
         dto.propertyType,
         dto.priceVnd,
-        dto.depositAmountVnd,
+        dto.listingType === 'SALE' ? null : dto.depositAmountVnd, // DTO: SALE không có cọc, RENT bắt buộc
         dto.areaM2,
         dto.address,
         dto.cityId,
@@ -92,6 +98,7 @@ export class ListingCommandService {
         dto.amenities ?? [],
         dto.lat,
         dto.lng,
+        dto.listingType,
       ],
     );
     return (await this.presenter.present([row]))[0];
@@ -114,6 +121,10 @@ export class ListingCommandService {
 
     const row = await this.dataSource.transaction(async (manager) => {
       const current = await this.lockOwned(manager, id, ownerId);
+      // v2.0: tin SALE không có cọc (sau 404/403; dòng đã đọc, không thêm truy vấn)
+      if (current.listingType === 'SALE' && patch.depositAmountVnd !== undefined) {
+        throw depositNotAllowedForSale();
+      }
       // Mục 2a §1.2: sau 404/403. DTO bảo đảm hai trường đi cùng nhau
       if (
         patch.cityId !== undefined &&

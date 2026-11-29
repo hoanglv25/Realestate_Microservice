@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/listing/src/listing/` |
 | **Quy ước** | `standards/coding-convention.md`, `standards/non-functional-standards.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.7 (phần v1.5 chờ A duyệt: `implementation/van-de-can-quyet-dinh.md` C25) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-29 — v2.0 (phần v1.5 chờ A duyệt: C25; phần v2.0 `listingType` chờ A duyệt: C31, `implementation/van-de-can-quyet-dinh.md`) |
 
 ## 1. Cấu trúc
 
@@ -42,6 +42,24 @@ v1.5 (`cityId`, `districtId`; danh mục ở `RE.LOCATION/Component_Class_Design
 | `seed/seed-listings.ts` | Ghi `city_id`, `district_id` bằng truy vấn con theo tên |
 | `database/migrations/1733300000000-listings-location-ids.ts` | Mới (`API_Spec.md §6.1`) |
 | `test/helpers/listing-fixtures.ts` và test infra đang dùng `city`, `district` | Dùng id tra từ danh mục |
+
+v2.0 (`listingType` `RENT`/`SALE`, C31):
+
+| File | Sửa |
+|---|---|
+| `entities/listing.enums.ts` | Thêm `LISTING_TYPES = ['RENT','SALE']`, `ListingType` |
+| `entities/listing.entity.ts` | Thêm `listingType`; `depositAmountVnd: number \| null` |
+| `database/migrations/1733400000000-listings-listing-type.ts` | Mới (`API_Spec.md §6.2`) |
+| `dto/create-listing.dto.ts` | `listingType` tùy chọn (mặc định `RENT`); `depositAmountVnd` chỉ kiểm khi `RENT`; ràng buộc `SALE` không có `depositAmountVnd` |
+| `dto/update-listing.dto.ts` | `PartialType(OmitType(CreateListingDto, ['listingType']))`: gửi `listingType` → `400` (trường lạ) |
+| `dto/listing.dto.ts`, `listing-summary.dto.ts`, `internal-listing.dto.ts` | Thêm `listingType`; `depositAmountVnd` nullable |
+| `dto/search-listings.query.ts`, `services/listing-search.sql.ts` | Bộ lọc `listingType`; cột `listing_type` trong `SUMMARY_COLUMNS` |
+| `services/listing.sql.ts` | `listingColumns`, `ListingRow` thêm `listingType` |
+| `services/listing-command.service.ts` | `INSERT` ghi `listing_type`, `deposit_amount_vnd` `NULL` khi `SALE`; `update` từ chối `depositAmountVnd` trên tin `SALE` (`400 VALIDATION_FAILED`, dòng đã đọc sẵn, không thêm truy vấn) |
+| `services/listing-hold.service.ts` | `hold`: thêm `AND listing_type = 'RENT'` |
+| `services/listing-query.service.ts` | Bản chụp trả `listingType` |
+| `services/listing-edit.rules.ts` | `EditableFields.depositAmountVnd: number \| null` |
+| `seed/seed-listings.data.ts` | Không đổi (30 tin `RENT` theo mặc định cột) |
 
 ## 2. Sơ đồ lớp
 
@@ -103,6 +121,15 @@ classDiagram
 | 24 | v1.5: sửa `cityId`/`districtId` của tin `APPROVED` | `PENDING_REVIEW` (bảng §1.1 API_Spec) |
 | 25 | v1.5: migration `1733300000000` trên tin có tên khớp, tin không khớp danh mục (có ảnh), tin đã xóa mềm không khớp; rồi `down` | Khớp → có id, cột `NOT NULL`; không khớp → tin và ảnh bị xóa; `down` khôi phục cột chuỗi đúng tên cho tin còn lại |
 | 26 | v1.5: số truy vấn tạo, sửa, chi tiết, tìm kiếm | Theo `Processing_Flow.md §5` (log `query`) |
+
+| 27 | v2.0: tạo tin không gửi `listingType` | `201`, `listingType = RENT`, cọc như cũ |
+| 28 | v2.0: tạo tin `SALE` không gửi `depositAmountVnd` | `201`, `listingType = SALE`, `depositAmountVnd = null` |
+| 29 | v2.0: tạo tin `SALE` có `depositAmountVnd`; tạo tin `RENT` thiếu `depositAmountVnd`; `listingType` lạ | `400 VALIDATION_FAILED`, `details` đúng trường |
+| 30 | v2.0: sửa tin gửi `listingType`; sửa tin `SALE` gửi `depositAmountVnd` | `400 VALIDATION_FAILED`; tin không đổi |
+| 31 | v2.0: giữ chỗ tin `SALE` `APPROVED`, `AVAILABLE` | `409 LISTING_NOT_AVAILABLE`, tin vẫn `AVAILABLE` |
+| 32 | v2.0: tìm kiếm `listingType=SALE`, `RENT`, không có, giá trị lạ | Đúng tập; lạ → `400` |
+| 33 | v2.0: bản chụp nội bộ tin `SALE` | `listingType = SALE`, `depositAmountVnd = null`; khớp `listing-internal.v1.yaml` |
+| 34 | v2.0: migration `1733400000000` trên tin có sẵn; rồi `down` khi có tin `SALE` | Tin cũ `RENT`, cọc giữ; CHECK chặn `SALE` có cọc và `RENT` không cọc; `down` xóa tin `SALE` và ảnh, khôi phục `NOT NULL` |
 
 ## 4. Đã chốt
 

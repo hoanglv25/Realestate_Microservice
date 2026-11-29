@@ -2,6 +2,57 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v2.0] — 2026-11-29
+
+- **type:** MAJOR
+- **author:** Claude (theo yêu cầu người dùng 2026-11-29), chờ A duyệt (`implementation/van-de-can-quyet-dinh.md` C31)
+- **summary:** Tin đăng có loại `listingType` `RENT` (cho thuê) hoặc `SALE` (cần bán); tin `SALE` không có tiền cọc và không giữ chỗ được.
+
+### Thay đổi
+
+**1.** Trường mới `listingType` ở route 1 (tùy chọn, mặc định `RENT`), `ListingDto`, `ListingSummaryDto`, bản chụp nội bộ (route a); bộ lọc `listingType` ở route 11.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md §1.1, §1.3, §1.4, §2` | Thêm |
+
+- **Cũ:** không có loại tin; mọi tin là cho thuê.
+- **Mới:** `RENT` | `SALE`; không sửa được ở route 2.
+- **Lý do:** người dùng cần đăng tin cần bán để sau này người mua liên hệ qua chat; hệ thống vẫn chỉ nhận cọc cho thuê.
+
+**2.** `depositAmountVnd` thành nullable (đổi shape response — MAJOR).
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 2 | `API_Spec.md §1.1, §1.4, §6`, `contracts/openapi/listing-internal.v1.yaml` `ListingSnapshot` | Sửa |
+
+- **Cũ:** `int > 0`, bắt buộc, cột `NOT NULL`.
+- **Mới:** `RENT` như cũ; `SALE` không gửi, lưu và trả `null`; CHECK `CK_listings_deposit_by_type`.
+- **Lý do:** người dùng chốt 2026-11-29 (không dùng giá trị giả `0`).
+
+**3.** Giữ chỗ (route b) thêm điều kiện `listing_type = 'RENT'`; tin `SALE` → `409 LISTING_NOT_AVAILABLE` (không thêm mã lỗi).
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 3 | `API_Spec.md §2.1`, `Processing_Flow.md §1, §3` | Sửa |
+
+**4.** Migration `1733400000000-listings-listing-type.ts`, index `ix_listings_type` (`non-functional-standards.md §1`).
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 4 | `API_Spec.md §6, §6.2` | Thêm |
+
+### File design đã sửa
+
+- `API_Spec.md`, `Component_Class_Design.md` (§1 bảng v2.0, test 27–34), `Processing_Flow.md`; header 3 file v1.7 → v2.0
+- `RENTAL/RE.DEPOSIT_SAGA` v1.5 (rental chặn sớm tin `SALE` sau bản chụp)
+
+### Ảnh hưởng
+
+- Giao diện (repo `real-estate`): form tạo tin chọn loại, ẩn ô tiền cọc khi `SALE`; trang chi tiết ẩn nút đặt cọc khi `listingType = SALE`; xử lý `depositAmountVnd: null`; bộ lọc loại tin.
+- Rental (bên gọi route a): đọc `listingType`, `depositAmountVnd` nullable; sửa cùng PR.
+- Tin đã có thành `RENT`, không đổi hành vi.
+
 ## [v1.7] — 2026-11-28
 
 - **type:** PATCH

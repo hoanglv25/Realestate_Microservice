@@ -8,7 +8,10 @@ export interface ListingSnapshot {
   id: string;
   ownerId: string;
   title: string;
-  depositAmountVnd: number;
+  /** Hợp đồng 2.2.0 (`RE.LISTING` v2.0): `SALE` (cần bán) không nhận đặt cọc. */
+  listingType: 'RENT' | 'SALE';
+  /** `null` khi và chỉ khi `listingType = SALE`. */
+  depositAmountVnd: number | null;
   status: 'AVAILABLE' | 'HELD' | 'DEPOSITED' | 'RENTED' | 'HIDDEN';
   approvalStatus: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
 }

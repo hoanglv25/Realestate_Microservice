@@ -53,6 +53,7 @@ describe('ListingQueryService.snapshot (API nội bộ a)', () => {
     id: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d',
     ownerId: 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e',
     title: 'Phòng 25m2',
+    listingType: 'RENT',
     depositAmountVnd: 3000000,
     status: 'HIDDEN',
     approvalStatus: 'PENDING_REVIEW',
@@ -66,6 +67,14 @@ describe('ListingQueryService.snapshot (API nội bộ a)', () => {
     expect(params).toEqual([snap.id]);
     expect(sql).toContain('deleted_at IS NULL');
     expect(sql).not.toMatch(/approval_status\s*=/);
+  });
+
+  it('test 33: đọc listing_type và cọc (NULL khi SALE) trong cùng câu', async () => {
+    const sale = { ...snap, listingType: 'SALE', depositAmountVnd: null };
+    const { service, query } = make([sale]);
+    await expect(service.snapshot(snap.id)).resolves.toEqual(sale);
+    const [sql] = query.mock.calls[0] as [string];
+    expect(sql).toContain('listing_type AS "listingType"');
   });
 
   it('không có hoặc đã xóa mềm: 404 LISTING_NOT_FOUND', async () => {

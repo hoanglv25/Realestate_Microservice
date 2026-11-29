@@ -138,6 +138,7 @@ describe('rental với hạ tầng thật (listing, payment giả)', () => {
           id: l.id,
           ownerId: l.ownerId,
           title: l.title,
+          listingType: 'RENT',
           depositAmountVnd: l.depositAmountVnd,
           status: l.status,
           approvalStatus: l.approvalStatus,

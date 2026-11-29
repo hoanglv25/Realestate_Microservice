@@ -49,7 +49,8 @@ export class ListingQueryService {
    */
   async snapshot(id: string): Promise<ListingSnapshotDto> {
     const [row] = await this.dataSource.query<ListingSnapshotDto[]>(
-      `SELECT id, owner_id AS "ownerId", title, deposit_amount_vnd::float8 AS "depositAmountVnd",
+      `SELECT id, owner_id AS "ownerId", title, listing_type AS "listingType",
+              deposit_amount_vnd::float8 AS "depositAmountVnd",
               status, approval_status AS "approvalStatus"
          FROM listings WHERE id = $1 AND deleted_at IS NULL`,
       [id],

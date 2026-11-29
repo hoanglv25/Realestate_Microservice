@@ -65,7 +65,8 @@ erDiagram
     listings {
         uuid id PK
         uuid owner_id "chủ trọ, identity"
-        bigint deposit_amount_vnd
+        varchar listing_type "RENT, SALE (v2.0)"
+        bigint deposit_amount_vnd "NULL khi SALE"
         geography location "GiST"
         varchar status "AVAILABLE, HELD, DEPOSITED, RENTED, HIDDEN"
         varchar approval_status "PENDING_REVIEW, APPROVED, REJECTED"

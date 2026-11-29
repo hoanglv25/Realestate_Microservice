@@ -4,7 +4,7 @@
 |---|---|
 | **Chức năng** | Quản lý sản phẩm, tải ảnh, tìm kiếm, giữ chỗ và đổi trạng thái theo đơn |
 | **Tham chiếu** | `API_Spec.md`, `Component_Class_Design.md`, ADR-0010 |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.7 (phần v1.5 chờ A duyệt: `implementation/van-de-can-quyet-dinh.md` C25) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-29 — v2.0 (phần v1.5 chờ A duyệt: C25; phần v2.0 `listingType` chờ A duyệt: C31, `implementation/van-de-can-quyet-dinh.md`) |
 
 ## 1. Vòng đời trạng thái BĐS
 
@@ -19,6 +19,8 @@ stateDiagram-v2
     DEPOSITED --> RENTED: đơn RELEASED
     DEPOSITED --> AVAILABLE: đơn REFUNDED
 ```
+
+Tin `SALE` (v2.0) chỉ đi nhánh `AVAILABLE ⇄ HIDDEN`: giữ chỗ (§3) luôn trả `409 LISTING_NOT_AVAILABLE` vì câu `UPDATE` có `listing_type = 'RENT'` (`API_Spec.md §2.1`), nên không bao giờ tới `HELD`, `DEPOSITED`, `RENTED`.
 
 ## 2. Tải ảnh
 
@@ -62,7 +64,7 @@ sequenceDiagram
     L-->>R2: 409 LISTING_NOT_AVAILABLE
 ```
 
-Postgres khóa dòng khi `UPDATE`; lệnh thứ hai chờ rồi đánh giá lại `WHERE`, thấy `HELD` nên 0 dòng. Không cần khóa ứng dụng. Khóa Redis ở rental chỉ chặn bấm lặp sớm.
+Postgres khóa dòng khi `UPDATE`; lệnh thứ hai chờ rồi đánh giá lại `WHERE`, thấy `HELD` nên 0 dòng. Tin `SALE` (v2.0): 0 dòng ngay ở lệnh đầu, đọc lại thấy không phải đơn đang giữ → `409`. Không cần khóa ứng dụng. Khóa Redis ở rental chỉ chặn bấm lặp sớm.
 
 ## 4. Xóa mềm
 

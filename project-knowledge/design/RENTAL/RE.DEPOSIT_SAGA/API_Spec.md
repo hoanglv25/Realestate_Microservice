@@ -7,7 +7,7 @@
 | **Quy tắc** | BR-04, BR-05, BR-06, BR-07, BR-09, BR-18 |
 | **Quyết định** | ADR-0004 (saga tại rental), ADR-0005 (bản chụp), ADR-0009 (payOS) |
 | **CSDL** | `rental_db`: `deposits`, `saga_log`, `outbox_events`, `processed_events`; Redis (khóa theo tin, idempotency) |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-25 — v1.4 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-29 — v1.5 (phần v1.5 chờ A duyệt: `implementation/van-de-can-quyet-dinh.md` C31) |
 
 ## 1. `POST /api/v1/deposits`
 
@@ -46,7 +46,7 @@ Số tiền **không** nhận từ client (BR-04): lấy từ bản chụp listi
 |---|---|---|
 | 1 | Idempotency (interceptor) | Như template |
 | 2 | Redis `SET lock:listing:{id} <token> NX PX <DEPOSIT_LOCK_TTL_MS>` | Không lấy được → `409 RENTAL_DEPOSIT_IN_PROGRESS` |
-| 3 | `ListingClient.getSnapshot(listingId)` | `404` → `404 LISTING_NOT_FOUND`; không `APPROVED`/`AVAILABLE` → `409 LISTING_NOT_AVAILABLE`; lỗi → `503`/`504` |
+| 3 | `ListingClient.getSnapshot(listingId)` | `404` → `404 LISTING_NOT_FOUND`; không `APPROVED`/`AVAILABLE`, hoặc `listingType = SALE` (v1.5, `RE.LISTING` v2.0) → `409 LISTING_NOT_AVAILABLE` (không gọi giữ chỗ); lỗi → `503`/`504` |
 | 4 | Sinh `depositId`; `ListingClient.hold(listingId, depositId, now + HOLD_TTL_SECONDS)` | `409` → trả `409`; `503` → trả `503`; `504` → trả `504` (chưa có đơn; `held_until` tự hết) |
 | 5 | Transaction: `INSERT deposits (PENDING_PAYMENT, bản chụp)` + `saga_log HOLD_LISTING OK` + outbox `rental.deposit-created` | DB lỗi → bù trừ nhả chỗ, `500` |
 | 6 | `PaymentClient.createOrder(depositId, amountVnd, expiresAt)` | Xem `Processing_Flow.md §3` |

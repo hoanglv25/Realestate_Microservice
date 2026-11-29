@@ -31,8 +31,8 @@ export class ListingHoldService {
   constructor(private readonly dataSource: DataSource) {}
 
   /**
-   * Giữ chỗ (API_Spec §2.1). Chỉ tin đã duyệt, chưa xóa, đang `AVAILABLE` — hoặc đang `HELD` nhưng đã
-   * quá `held_until` (A9: chỗ giữ của đơn không tạo được tự hết hiệu lực).
+   * Giữ chỗ (API_Spec §2.1). Chỉ tin cho thuê (`RENT`; v2.0: tin `SALE` → `409`), đã duyệt, chưa xóa,
+   * đang `AVAILABLE` — hoặc đang `HELD` nhưng đã quá `held_until` (A9: chỗ giữ của đơn không tạo được tự hết hiệu lực).
    * 1 truy vấn; thêm 1 khi 0 dòng (gọi lại cùng đơn, hoặc `404`/`409`).
    */
   async hold(id: string, dto: HoldListingDto): Promise<HoldResultDto> {
@@ -42,6 +42,7 @@ export class ListingHoldService {
             SET status = 'HELD', held_until = $3, held_by_deposit_id = $2,
                 version = version + 1, updated_at = now()
           WHERE id = $1 AND deleted_at IS NULL AND approval_status = 'APPROVED'
+            AND listing_type = 'RENT'
             AND (status = 'AVAILABLE' OR (status = 'HELD' AND held_until < now()))
           RETURNING held_until AS "heldUntil"`,
         [id, dto.depositId, new Date(dto.heldUntil)],

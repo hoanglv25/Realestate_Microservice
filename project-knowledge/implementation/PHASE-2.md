@@ -181,3 +181,38 @@ pnpm --filter @realestate/listing openapi:export
 Qua gateway: `GET /api/v1/cities` không token trả 5 tỉnh; `GET /api/v1/districts?cityId=<Hà Nội>&pageSize=50` trả 30; tạo tin với cặp đúng trả `201` có tên tỉnh, quận.
 
 **DoD:** Test 1–9 ở `RE.LOCATION/Component_Class_Design.md §3` và test 18, 22–26 ở `RE.LISTING/Component_Class_Design.md §3` pass; test cũ của listing, gateway vẫn pass; walkthrough `RE_Listing…` cập nhật (CLAUDE.md §8).
+
+---
+
+## T2.7 listing: loại tin `listingType` (`RENT`, `SALE`)
+
+> Task ngoài kế hoạch, thêm 2026-11-29 theo yêu cầu người dùng. Chờ A duyệt C31 (`van-de-can-quyet-dinh.md`).
+
+| | |
+|---|---|
+| **Người làm** | A — tự giao lại khi cần |
+| **Thời lượng** | ~4 giờ (ước 2026-11-29) `[cần xác nhận]` |
+| **Hạn** | `[cần xác nhận]` — A chốt |
+| **Mã WBS** | Ngoài file xlsx |
+| **Đọc trước** | `design/LISTING/RE.LISTING/CHANGELOG.md` v2.0, `design/RENTAL/RE.DEPOSIT_SAGA/CHANGELOG.md` v1.5, `contracts/openapi/listing-internal.v1.yaml` 2.2.0 |
+| **Phụ thuộc** | T2.2, T2.3, T2.6 (sửa code đã merge), T3.2 (saga rental) |
+
+**Các bước:**
+
+1. Hợp đồng `listing-internal.v1.yaml` 2.2.0 (đã sửa cùng thiết kế), `pnpm contracts:check`.
+2. Migration `1733400000000-listings-listing-type.ts` (`RE.LISTING/API_Spec.md §6.2`).
+3. Listing: enum, entity, DTO, SQL, presenter, command, hold, snapshot, tìm kiếm theo bảng v2.0 ở `RE.LISTING/Component_Class_Design.md §1`.
+4. Rental: `ListingSnapshot`, bước 3 của `DepositSagaService.start` chặn `SALE`.
+5. Xuất lại `services/listing/openapi.json`; báo repo giao diện: chọn loại tin, ẩn ô cọc và nút đặt cọc khi `SALE`, bộ lọc loại tin.
+
+**Kiểm chứng:**
+
+```powershell
+pnpm contracts:check
+pnpm --filter @realestate/listing test
+pnpm --filter @realestate/listing test:infra
+pnpm --filter @realestate/rental test
+pnpm --filter @realestate/listing openapi:export
+```
+
+**DoD:** Test 27–34 `RE.LISTING/Component_Class_Design.md §3`, test 19 `RE.DEPOSIT_SAGA/Component_Class_Design.md §8` pass; test cũ của listing, rental vẫn pass; walkthrough `RE_Listing…` cập nhật (CLAUDE.md §8).

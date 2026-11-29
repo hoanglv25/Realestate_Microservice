@@ -878,4 +878,126 @@ describe('Sản phẩm, duyệt, ảnh với hạ tầng thật', () => {
       expect(res.body.data.approvalStatus).toBe('APPROVED');
     });
   });
+
+  describe('v2.0: loại tin listingType (RE.LISTING test 27–30, 32)', () => {
+    const sale = (over: Record<string, unknown> = {}) => {
+      const body: Record<string, unknown> = valid({ listingType: 'SALE', ...over });
+      if (!('depositAmountVnd' in over)) delete body.depositAmountVnd;
+      return body;
+    };
+
+    it('Test 27: không gửi listingType → 201 RENT, cọc như cũ', async () => {
+      const res = await as(landlordA.token).post('/api/v1/listings', valid());
+      expect(res.status).toBe(201);
+      expect(res.body.data).toMatchObject({ listingType: 'RENT', depositAmountVnd: 3500000 });
+      expect((await row(res.body.data.id)).listing_type).toBe('RENT');
+    });
+
+    it('Test 28: tạo tin SALE không có cọc → 201, depositAmountVnd null ở response và DB; chi tiết, "của tôi" có listingType', async () => {
+      const res = await as(landlordA.token).post('/api/v1/listings', sale());
+      expect(res.status).toBe(201);
+      expect(res.body.data).toMatchObject({
+        listingType: 'SALE',
+        depositAmountVnd: null,
+        approvalStatus: 'PENDING_REVIEW',
+        status: 'AVAILABLE',
+      });
+      const db = await row(res.body.data.id);
+      expect(db.listing_type).toBe('SALE');
+      expect(db.deposit_amount_vnd).toBeNull();
+      await as(admin.token).post(`/api/v1/admin/listings/${res.body.data.id}/approve`);
+      const detail = await t.http().get(`/api/v1/listings/${res.body.data.id}`);
+      expect(detail.body.data).toMatchObject({ listingType: 'SALE', depositAmountVnd: null });
+      const mine = await as(landlordA.token).get('/api/v1/listings/mine?pageSize=50');
+      expect(
+        (mine.body.data as Array<{ id: string; listingType: string }>).find(
+          (l) => l.id === res.body.data.id,
+        )?.listingType,
+      ).toBe('SALE');
+    });
+
+    it('Test 29: SALE có cọc, RENT thiếu cọc, listingType lạ → 400 VALIDATION_FAILED đúng trường, không tạo', async () => {
+      const before = (await pg.query(`SELECT count(*)::int AS n FROM listings`)).rows[0].n;
+      const rentNoDeposit = valid({ listingType: 'RENT' }) as Record<string, unknown>;
+      delete rentNoDeposit.depositAmountVnd;
+      for (const [body, field] of [
+        [sale({ depositAmountVnd: 1000000 }), 'depositAmountVnd'],
+        [sale({ depositAmountVnd: null }), 'depositAmountVnd'],
+        [rentNoDeposit, 'depositAmountVnd'],
+        [valid({ listingType: 'LEASE' }), 'listingType'],
+      ] as const) {
+        const res = await as(landlordA.token).post('/api/v1/listings', body);
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_FAILED');
+        expect((res.body.error.details as Array<{ field: string }>).map((d) => d.field)).toContain(
+          field,
+        );
+      }
+      expect((await pg.query(`SELECT count(*)::int AS n FROM listings`)).rows[0].n).toBe(before);
+    });
+
+    it('Test 30: sửa listingType → 400 (trường lạ); sửa cọc của tin SALE → 400; sửa giá tin SALE → 200, cọc vẫn null', async () => {
+      const rentId = await newListing(landlordA);
+      const saleId = (await as(landlordA.token).post('/api/v1/listings', sale())).body.data
+        .id as string;
+
+      const changeType = await as(landlordA.token).patch(`/api/v1/listings/${rentId}`, {
+        listingType: 'SALE',
+      });
+      expect(changeType.status).toBe(400);
+      expect((await row(rentId)).listing_type).toBe('RENT');
+
+      const before = await row(saleId);
+      const deposit = await as(landlordA.token).patch(`/api/v1/listings/${saleId}`, {
+        depositAmountVnd: 2000000,
+      });
+      expect(deposit.status).toBe(400);
+      expect(deposit.body.error.details).toEqual([
+        { field: 'depositAmountVnd', errors: ['Tin SALE (cần bán) không có depositAmountVnd'] },
+      ]);
+      expect((await row(saleId)).version).toBe(before.version);
+
+      // người khác gửi cọc lên tin SALE: 403 trước 400 (thứ tự §1.2)
+      const other = await as(landlordB.token).patch(`/api/v1/listings/${saleId}`, {
+        depositAmountVnd: 2000000,
+      });
+      expect(other.status).toBe(403);
+
+      const price = await as(landlordA.token).patch(`/api/v1/listings/${saleId}`, {
+        priceVnd: 2500000000,
+      });
+      expect(price.status).toBe(200);
+      expect(price.body.data).toMatchObject({
+        listingType: 'SALE',
+        priceVnd: 2500000000,
+        depositAmountVnd: null,
+      });
+    });
+
+    it('Test 32: tìm kiếm listingType=SALE / RENT / không có; kết quả có listingType', async () => {
+      const rentId = await newListing(landlordA, {}, true);
+      const saleRes = await as(landlordA.token).post('/api/v1/listings', sale());
+      const saleId = saleRes.body.data.id as string;
+      await as(admin.token).post(`/api/v1/admin/listings/${saleId}/approve`);
+      const ids = async (qs: string) =>
+        (
+          (await t.http().get(`/api/v1/listings?pageSize=50${qs}`)).body.data as Array<{
+            id: string;
+            listingType: string;
+          }>
+        ).reduce<Record<string, string>>((m, l) => ({ ...m, [l.id]: l.listingType }), {});
+
+      const onlySale = await ids('&listingType=SALE');
+      expect(onlySale[saleId]).toBe('SALE');
+      expect(onlySale[rentId]).toBeUndefined();
+      expect(Object.values(onlySale).every((v) => v === 'SALE')).toBe(true);
+      const onlyRent = await ids('&listingType=RENT');
+      expect(onlyRent[rentId]).toBe('RENT');
+      expect(onlyRent[saleId]).toBeUndefined();
+      expect((await t.http().get('/api/v1/listings?listingType=LEASE')).status).toBe(400);
+      const both = await ids(''); // hai tin mới nhất, nằm trong trang đầu (newest)
+      expect(both[saleId]).toBe('SALE');
+      expect(both[rentId]).toBe('RENT');
+    });
+  });
 });

@@ -99,6 +99,7 @@ describe('T3.3 bù trừ, đối soát, đồng bộ listing (hạ tầng thật
             id: m[1],
             ownerId,
             title: 'Phòng test T3.3',
+            listingType: 'RENT',
             depositAmountVnd: 2_000,
             status: listingStatus.get(m[1]) ?? 'AVAILABLE',
             approvalStatus: 'APPROVED',

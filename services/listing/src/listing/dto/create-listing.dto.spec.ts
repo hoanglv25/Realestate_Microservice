@@ -191,6 +191,62 @@ describe('UpdateListingDto', () => {
   });
 });
 
+describe('listingType (RE.LISTING v2.0)', () => {
+  it('test 27: không gửi listingType → mặc định RENT, cọc như cũ', async () => {
+    const { dto, fields } = await parse(CreateListingDto, valid);
+    expect(fields).toEqual([]);
+    expect(dto.listingType).toBe('RENT');
+    expect(dto.depositAmountVnd).toBe(3500000);
+  });
+
+  it('test 28: SALE không gửi depositAmountVnd → hợp lệ', async () => {
+    const plain: Record<string, unknown> = { ...valid, listingType: 'SALE' };
+    delete plain.depositAmountVnd;
+    const { dto, fields } = await parse(CreateListingDto, plain);
+    expect(fields).toEqual([]);
+    expect(dto.listingType).toBe('SALE');
+    expect(dto.depositAmountVnd).toBeUndefined();
+  });
+
+  it('test 29: SALE gửi depositAmountVnd (kể cả null) → lỗi ở depositAmountVnd', async () => {
+    const withAmount = await parse(CreateListingDto, { ...valid, listingType: 'SALE' });
+    expect(withAmount.fields).toEqual(['depositAmountVnd']);
+    expect(JSON.stringify(withAmount.errors[0].constraints)).toContain('SALE');
+    expect(
+      (await parse(CreateListingDto, { ...valid, listingType: 'SALE', depositAmountVnd: null }))
+        .fields,
+    ).toEqual(['depositAmountVnd']);
+  });
+
+  it('test 29: RENT (ghi rõ) thiếu depositAmountVnd → lỗi ở depositAmountVnd', async () => {
+    const plain: Record<string, unknown> = { ...valid, listingType: 'RENT' };
+    delete plain.depositAmountVnd;
+    expect((await parse(CreateListingDto, plain)).fields).toEqual(['depositAmountVnd']);
+  });
+
+  it.each([['LEASE'], ['sale'], [''], [1]])('test 29: listingType %p → từ chối', async (v) => {
+    expect((await parse(CreateListingDto, { ...valid, listingType: v })).fields).toContain(
+      'listingType',
+    );
+  });
+
+  it('test 30: UpdateListingDto không nhận listingType (trường lạ)', async () => {
+    expect((await parse(UpdateListingDto, { listingType: 'SALE' })).fields).toEqual([
+      'listingType',
+    ]);
+    expect((await parse(UpdateListingDto, { listingType: 'RENT' })).fields).toEqual([
+      'listingType',
+    ]);
+  });
+
+  it('UpdateListingDto: depositAmountVnd vẫn kiểm > 0 khi có mặt (tin SALE chặn ở service)', async () => {
+    expect((await parse(UpdateListingDto, { depositAmountVnd: 0 })).fields).toContain(
+      'depositAmountVnd',
+    );
+    expect((await parse(UpdateListingDto, { depositAmountVnd: 2000000 })).fields).toEqual([]);
+  });
+});
+
 describe('RejectListingDto', () => {
   it('reason 1–500 ký tự, đã cắt khoảng trắng', async () => {
     const { dto, fields } = await parse(RejectListingDto, { reason: '  Ảnh sai  ' });

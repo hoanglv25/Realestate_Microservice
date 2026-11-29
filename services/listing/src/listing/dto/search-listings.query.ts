@@ -18,7 +18,7 @@ import {
   ValidatorConstraintInterface,
 } from 'class-validator';
 import { PageQueryDto } from '../../common/response/page-query.dto';
-import { AMENITIES, Amenity } from '../entities/listing.enums';
+import { AMENITIES, Amenity, LISTING_TYPES, ListingType } from '../entities/listing.enums';
 
 /** Cách sắp xếp của route 11 (`RE.LISTING/API_Spec.md §1.3`). `distance` cần `lat` và `lng`. */
 export const SEARCH_SORTS = ['newest', 'price_asc', 'price_desc', 'distance'] as const;
@@ -85,6 +85,14 @@ const POINT_MESSAGE = (name: string): string =>
  * (thiếu giá trị thì bỏ qua kiểm), nên `lat`/`lng` chỉ dùng `@ValidateIf` để thiếu một trong hai bị báo lỗi.
  */
 export class SearchListingsQuery extends PageQueryDto {
+  @ApiPropertyOptional({
+    enum: LISTING_TYPES,
+    description: 'v2.0. RENT (cho thuê) hoặc SALE (cần bán). Không có: trả cả hai loại',
+  })
+  @IsOptional()
+  @IsIn(LISTING_TYPES, { message: `listingType chỉ nhận: ${LISTING_TYPES.join(', ')}` })
+  listingType?: ListingType;
+
   @ApiPropertyOptional({ type: 'integer', minimum: 0, description: 'Giá thuê tối thiểu (VND)' })
   @IsOptional()
   @Type(() => Number)

@@ -3,6 +3,13 @@
  * Khai báo một lần ở đây: DTO, entity, migration (CHECK) và service dùng chung các hằng này.
  */
 
+/**
+ * Loại tin (`listings.listing_type`, `RE.LISTING` v2.0). Chỉ `RENT` nhận đặt cọc; `SALE` (cần bán) không có
+ * tiền cọc, không giữ chỗ được (`API_Spec.md §1.1, §2.1`).
+ */
+export const LISTING_TYPES = ['RENT', 'SALE'] as const;
+export type ListingType = (typeof LISTING_TYPES)[number];
+
 /** Loại BĐS (`listings.property_type`). */
 export const PROPERTY_TYPES = ['ROOM', 'APARTMENT', 'HOUSE'] as const;
 export type PropertyType = (typeof PROPERTY_TYPES)[number];
