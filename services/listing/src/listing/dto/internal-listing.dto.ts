@@ -1,5 +1,10 @@
 import { IsIn, IsISO8601, IsUUID, Matches } from 'class-validator';
-import { ListingStatus, TARGET_STATUSES, TargetStatus } from '../entities/listing.enums';
+import {
+  ListingStatus,
+  ListingType,
+  TARGET_STATUSES,
+  TargetStatus,
+} from '../entities/listing.enums';
 
 /**
  * DTO của API nội bộ `/internal/listings/*` (`contracts/openapi/listing-internal.v1.yaml`). Controller
@@ -32,7 +37,10 @@ export interface ListingSnapshotDto {
   id: string;
   ownerId: string;
   title: string;
-  depositAmountVnd: number;
+  /** v2.0 (hợp đồng 2.2.0). */
+  listingType: ListingType;
+  /** `null` khi và chỉ khi `listingType = SALE`. */
+  depositAmountVnd: number | null;
   status: ListingStatus;
   approvalStatus: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
 }

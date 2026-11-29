@@ -8,11 +8,13 @@ import type { Client } from 'pg';
  */
 export interface FixtureListing {
   ownerId?: string;
+  /** v2.0. `SALE` mà không ghi `depositAmountVnd` → cọc `NULL` (CHECK `CK_listings_deposit_by_type`). */
+  listingType?: 'RENT' | 'SALE';
   title?: string;
   description?: string | null;
   propertyType?: 'ROOM' | 'APARTMENT' | 'HOUSE';
   priceVnd?: number;
-  depositAmountVnd?: number;
+  depositAmountVnd?: number | null;
   areaM2?: number;
   address?: string;
   district?: string;
@@ -50,20 +52,22 @@ export async function insertListing(pg: Client, over: FixtureListing = {}): Prom
     heldByDepositId: null,
     deletedAt: null,
     createdAt: new Date(),
+    listingType: 'RENT',
     ...over,
   };
+  if (f.listingType === 'SALE' && over.depositAmountVnd === undefined) f.depositAmountVnd = null;
   const res = await pg.query<{ id: string }>(
     `INSERT INTO listings
        (owner_id, title, description, property_type, price_vnd, deposit_amount_vnd, area_m2,
         address, city_id, district_id, amenities, location, status, approval_status,
-        held_until, held_by_deposit_id, deleted_at, created_at, updated_at)
+        held_until, held_by_deposit_id, deleted_at, created_at, updated_at, listing_type)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
              (SELECT id FROM cities WHERE name = $10),
              (SELECT d.id FROM districts d JOIN cities c ON c.id = d.city_id
                WHERE c.name = $10 AND d.name = $9),
              $11::text[],
              ST_SetSRID(ST_MakePoint($13, $12), 4326)::geography, $14, $15,
-             $16::timestamptz, $17::uuid, $18::timestamptz, $19::timestamptz, $19::timestamptz)
+             $16::timestamptz, $17::uuid, $18::timestamptz, $19::timestamptz, $19::timestamptz, $20)
      RETURNING id`,
     [
       f.ownerId,
@@ -85,6 +89,7 @@ export async function insertListing(pg: Client, over: FixtureListing = {}): Prom
       f.heldByDepositId,
       f.deletedAt,
       f.createdAt,
+      f.listingType,
     ],
   );
   return res.rows[0].id;

@@ -7,6 +7,7 @@ import { ListingRow } from './listing.sql';
 const row = (id: string): ListingRow => ({
   id,
   ownerId: 'owner-1',
+  listingType: 'RENT',
   title: `Tin ${id}`,
   description: null,
   propertyType: 'ROOM',
@@ -78,6 +79,7 @@ describe('ListingPresenter', () => {
     const summary = (id: string, over: Partial<SearchRow> = {}): SearchRow => ({
       id,
       ownerId: 'owner-1',
+      listingType: 'RENT',
       title: `Tin ${id}`,
       propertyType: 'ROOM',
       priceVnd: 3500000,
@@ -141,6 +143,14 @@ describe('ListingPresenter', () => {
         expect(dto).not.toHaveProperty(field);
       }
     });
+  });
+
+  it('v2.0: tin SALE giữ listingType và depositAmountVnd = null ở cả chi tiết và tìm kiếm', async () => {
+    const { presenter } = make([]);
+    const [dto] = await presenter.present([
+      { ...row('s'), listingType: 'SALE', depositAmountVnd: null },
+    ]);
+    expect(dto).toMatchObject({ listingType: 'SALE', depositAmountVnd: null });
   });
 
   it('thời gian ra ISO 8601 UTC; các trường khác giữ nguyên', async () => {

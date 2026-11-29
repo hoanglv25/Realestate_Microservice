@@ -19,6 +19,17 @@ describe('SearchListingsQuery (RE.LISTING/API_Spec.md §1.3)', () => {
     expect(query.skip).toBe(0);
   });
 
+  it('test 32: listingType RENT, SALE hợp lệ; giá trị lạ → 400 ở listingType; không có → không lọc', async () => {
+    expect((await parse({ listingType: 'RENT' })).fields).toEqual([]);
+    const { query, fields } = await parse({ listingType: 'SALE' });
+    expect(fields).toEqual([]);
+    expect(query.listingType).toBe('SALE');
+    expect((await parse({})).query.listingType).toBeUndefined();
+    for (const bad of ['LEASE', 'sale', '']) {
+      expect((await parse({ listingType: bad })).fields).toEqual(['listingType']);
+    }
+  });
+
   it('ép kiểu từ chuỗi query: số, boolean, CSV tiện ích', async () => {
     const { query, fields } = await parse({
       minPrice: '2000000',

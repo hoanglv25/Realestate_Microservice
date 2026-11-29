@@ -47,6 +47,20 @@ describe('ListingHoldService.hold (API_Spec §2.1)', () => {
     expect(sql).toContain('version = version + 1');
   });
 
+  it('test 31: chỉ tin RENT giữ chỗ được (tin SALE: 0 dòng)', async () => {
+    const { service, query } = make(updated([{ heldUntil: new Date(HELD_UNTIL) }]));
+    await service.hold(ID, dto);
+    expect((query.mock.calls[0] as [string])[0]).toContain(`listing_type = 'RENT'`);
+  });
+
+  it('test 31: tin SALE (0 dòng, đọc lại AVAILABLE, không ai giữ): 409 LISTING_NOT_AVAILABLE', async () => {
+    const { service, query } = make(updated([]), [
+      { status: 'AVAILABLE', heldByDepositId: null, heldUntil: null },
+    ]);
+    await expectApp(service.hold(ID, dto), 409, 'LISTING_NOT_AVAILABLE');
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
   it('SELECT thẳng (không bọc [rows, n]) cũng được nhận: rowsOf', async () => {
     const { service } = make([{ heldUntil: new Date(HELD_UNTIL) }]);
     await expect(service.hold(ID, dto)).resolves.toMatchObject({ status: 'HELD' });

@@ -15,18 +15,60 @@ import {
   Max,
   MaxLength,
   Min,
+  Validate,
+  ValidateIf,
+  ValidationArguments,
+  ValidatorConstraint,
+  ValidatorConstraintInterface,
 } from 'class-validator';
-import { AMENITIES, Amenity, PROPERTY_TYPES, PropertyType } from '../entities/listing.enums';
+import {
+  AMENITIES,
+  Amenity,
+  LISTING_TYPES,
+  ListingType,
+  PROPERTY_TYPES,
+  PropertyType,
+} from '../entities/listing.enums';
 import { trim } from './trim';
 
 /** Tiền VND tối đa: số nguyên an toàn của JS (cột `bigint`, `database/transformers.ts`). */
 const MAX_VND = Number.MAX_SAFE_INTEGER;
 
 /**
+ * Tin `SALE` không có tiền cọc (`RE.LISTING/API_Spec.md §1.1`, v2.0): có `depositAmountVnd` (kể cả `null`)
+ * là lỗi ở chính trường đó. `UpdateListingDto` không có `listingType` nên ràng buộc này luôn qua; tin `SALE`
+ * khi sửa do `ListingCommandService.update` chặn (cần loại tin đã lưu).
+ */
+@ValidatorConstraint({ name: 'noDepositForSale', async: false })
+class NoDepositForSale implements ValidatorConstraintInterface {
+  validate(_value: unknown, args: ValidationArguments): boolean {
+    return (args.object as { listingType?: ListingType }).listingType !== 'SALE';
+  }
+
+  defaultMessage(): string {
+    return 'Tin SALE (cần bán) không có depositAmountVnd';
+  }
+}
+
+/** Kiểm `depositAmountVnd` khi tin cho thuê, hoặc khi tin `SALE` lại gửi trường này (để báo lỗi). */
+const checksDeposit = (o: { listingType?: ListingType; depositAmountVnd?: unknown }): boolean =>
+  o.listingType !== 'SALE' || o.depositAmountVnd !== undefined;
+
+/**
  * Body của `POST /listings` (`RE.LISTING/API_Spec.md §1.1, §1.4`). Không có `ownerId`, `status`,
- * `approvalStatus`: chỉ tin `sub` trong JWT, trạng thái do service đặt.
+ * `approvalStatus`: chỉ tin `sub` trong JWT, trạng thái do service đặt. `listingType` mặc định `RENT`
+ * (v2.0).
  */
 export class CreateListingDto {
+  @ApiPropertyOptional({
+    enum: LISTING_TYPES,
+    default: 'RENT',
+    description:
+      'v2.0. RENT: cho thuê (nhận đặt cọc). SALE: cần bán (không có tiền cọc, không đặt cọc được). Không sửa được sau khi tạo',
+  })
+  @IsIn(LISTING_TYPES, { message: `listingType chỉ nhận: ${LISTING_TYPES.join(', ')}` })
+  listingType: ListingType = 'RENT';
+
   @ApiProperty({ example: 'Phòng 25m2 gần ĐH Bách Khoa', minLength: 5, maxLength: 200 })
   @Transform(trim)
   @IsString()
@@ -43,17 +85,27 @@ export class CreateListingDto {
   @IsIn(PROPERTY_TYPES)
   propertyType!: PropertyType;
 
-  @ApiProperty({ type: 'integer', example: 3500000, description: 'Giá thuê tháng (VND)' })
+  @ApiProperty({
+    type: 'integer',
+    example: 3500000,
+    description: 'RENT: giá thuê tháng (VND); SALE: giá bán (VND)',
+  })
   @IsInt()
   @Min(1)
   @Max(MAX_VND)
   priceVnd!: number;
 
-  @ApiProperty({ type: 'integer', example: 3500000, description: 'Tiền cọc (VND, BR-04)' })
+  @ApiPropertyOptional({
+    type: 'integer',
+    example: 3500000,
+    description: 'Tiền cọc (VND, BR-04). Bắt buộc khi RENT; không gửi khi SALE (v2.0)',
+  })
+  @ValidateIf(checksDeposit)
   @IsInt()
   @Min(1)
   @Max(MAX_VND)
-  depositAmountVnd!: number;
+  @Validate(NoDepositForSale)
+  depositAmountVnd?: number;
 
   @ApiProperty({
     type: 'number',

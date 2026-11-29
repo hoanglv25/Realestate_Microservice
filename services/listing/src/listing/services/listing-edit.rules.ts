@@ -18,7 +18,8 @@ export interface EditableFields {
   description: string | null;
   propertyType: PropertyType | string;
   priceVnd: number;
-  depositAmountVnd: number;
+  /** `null` khi tin `SALE` (v2.0); route 2 không đổi được giá trị này của tin `SALE`. */
+  depositAmountVnd: number | null;
   areaM2: number;
   address: string | null;
   cityId: string;

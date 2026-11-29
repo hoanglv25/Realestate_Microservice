@@ -58,6 +58,12 @@ describe('pointSql, listingColumns', () => {
     }
   });
 
+  it('v2.0: listingColumns có listingType; cọc ép float8 (NULL vẫn là NULL khi SALE)', () => {
+    const sql = listingColumns('l');
+    expect(sql).toContain('l.listing_type AS "listingType"');
+    expect(sql).toContain('l.deposit_amount_vnd::float8 AS "depositAmountVnd"');
+  });
+
   it('v1.5: listingColumns lấy cityId, districtId và tên bằng truy vấn con theo PK', () => {
     const sql = listingColumns('x');
     expect(sql).toContain(locationColumns('x'));

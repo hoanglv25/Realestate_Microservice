@@ -1,4 +1,9 @@
-import { ApprovalStatus, ListingStatus, PropertyType } from '../entities/listing.enums';
+import {
+  ApprovalStatus,
+  ListingStatus,
+  ListingType,
+  PropertyType,
+} from '../entities/listing.enums';
 
 /**
  * Một dòng `listings` đọc bằng SQL thuần (có `lat`, `lng` tách từ `location`). Tên cột đã đổi sang
@@ -7,11 +12,13 @@ import { ApprovalStatus, ListingStatus, PropertyType } from '../entities/listing
 export interface ListingRow {
   id: string;
   ownerId: string;
+  listingType: ListingType;
   title: string;
   description: string | null;
   propertyType: PropertyType;
   priceVnd: number;
-  depositAmountVnd: number;
+  /** `null` khi `SALE` (v2.0). */
+  depositAmountVnd: number | null;
   areaM2: number;
   address: string | null;
   cityId: string;
@@ -41,12 +48,14 @@ export const locationColumns = (alias: string): string =>
 
 /**
  * Danh sách cột của `ListingRow`, dùng cho `SELECT` và `RETURNING` (`alias` là bí danh bảng `listings`).
- * `bigint`, `numeric` ép về `float8` để pg trả number (tiền VND < 2^53, `database/transformers.ts`).
+ * `bigint`, `numeric` ép về `float8` để pg trả number (tiền VND < 2^53, `database/transformers.ts`); `NULL` ép vẫn
+ * là `NULL` (cọc của tin `SALE`, v2.0).
  * `location` là `geography`: `::geometry` rồi `ST_Y` (vĩ độ), `ST_X` (kinh độ).
  */
 export const listingColumns = (alias: string): string => `
   ${alias}.id,
   ${alias}.owner_id AS "ownerId",
+  ${alias}.listing_type AS "listingType",
   ${alias}.title,
   ${alias}.description,
   ${alias}.property_type AS "propertyType",

@@ -78,11 +78,11 @@ describe('Migration địa giới (v1.5) với Postgres thật', () => {
   });
 
   it('Test 25 (RE.LISTING) và test 7 (RE.LOCATION): up ánh xạ, xóa tin không khớp; down khôi phục', async () => {
-    // 1. Chạy mọi migration TRỪ v1.5
+    // 1. Chạy mọi migration TRƯỚC v1.5 (không chạy migration sau nó, như v2.0 `listing_type`)
     const files = readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.ts'));
     expect(files).toContain(`${V15}.ts`);
     const pre = dataSource(
-      files.filter((f) => !f.startsWith(V15)).map((f) => join(MIGRATIONS_DIR, f)),
+      files.filter((f) => f < `${V15}.ts`).map((f) => join(MIGRATIONS_DIR, f)),
     );
     await pre.initialize();
     await pre.runMigrations();
@@ -106,8 +106,10 @@ describe('Migration địa giới (v1.5) với Postgres thật', () => {
       [owner],
     );
 
-    // 3. Chạy v1.5
-    const ds = dataSource([join(MIGRATIONS_DIR, '*.ts')]);
+    // 3. Chạy v1.5 (chỉ tới v1.5: migration sau nó, như v2.0 `listing_type`, không thuộc test này)
+    const ds = dataSource(
+      files.filter((f) => f <= `${V15}.ts`).map((f) => join(MIGRATIONS_DIR, f)),
+    );
     await ds.initialize();
     await ds.runMigrations();
 

@@ -2,7 +2,9 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   AMENITIES,
   LISTING_STATUSES,
+  LISTING_TYPES,
   ListingStatus,
+  ListingType,
   PROPERTY_TYPES,
   PropertyType,
 } from '../entities/listing.enums';
@@ -15,10 +17,17 @@ import {
 export class ListingSummaryDto {
   @ApiProperty() id!: string;
   @ApiProperty() ownerId!: string;
+  @ApiProperty({ enum: LISTING_TYPES, description: 'v2.0: RENT (cho thuê) | SALE (cần bán)' })
+  listingType!: ListingType;
   @ApiProperty() title!: string;
   @ApiProperty({ enum: PROPERTY_TYPES }) propertyType!: PropertyType;
   @ApiProperty({ type: 'integer' }) priceVnd!: number;
-  @ApiProperty({ type: 'integer' }) depositAmountVnd!: number;
+  @ApiProperty({
+    type: 'integer',
+    nullable: true,
+    description: 'null khi listingType = SALE (v2.0)',
+  })
+  depositAmountVnd!: number | null;
   @ApiProperty({ type: 'number' }) areaM2!: number;
   @ApiPropertyOptional({ nullable: true, type: String }) address!: string | null;
   @ApiProperty({ format: 'uuid', description: 'Tỉnh/thành (RE.LOCATION)' }) cityId!: string;

@@ -7,7 +7,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { bigintToNumber } from '../../database/transformers';
-import { ApprovalStatus, ListingStatus, PropertyType } from './listing.enums';
+import { ApprovalStatus, ListingStatus, ListingType, PropertyType } from './listing.enums';
 
 /** `numeric(8,2)` về number (driver pg trả chuỗi). Chỉ cột diện tích dùng nên đặt ở đây, không đưa vào `database/`. */
 const numericToNumber = {
@@ -32,6 +32,10 @@ export class Listing {
   @Column({ name: 'owner_id', type: 'uuid' })
   ownerId!: string;
 
+  /** v2.0: `RENT` | `SALE` (CHECK ở migration `1733400000000`). Không sửa được sau khi tạo. */
+  @Column({ name: 'listing_type', type: 'varchar', length: 10, default: 'RENT' })
+  listingType!: ListingType;
+
   @Column({ type: 'varchar', length: 200 })
   title!: string;
 
@@ -44,8 +48,14 @@ export class Listing {
   @Column({ name: 'price_vnd', type: 'bigint', transformer: bigintToNumber })
   priceVnd!: number;
 
-  @Column({ name: 'deposit_amount_vnd', type: 'bigint', transformer: bigintToNumber })
-  depositAmountVnd!: number;
+  /** `NULL` khi và chỉ khi `listingType = SALE` (`CK_listings_deposit_by_type`, v2.0). */
+  @Column({
+    name: 'deposit_amount_vnd',
+    type: 'bigint',
+    nullable: true,
+    transformer: bigintToNumber,
+  })
+  depositAmountVnd!: number | null;
 
   @Column({
     name: 'area_m2',

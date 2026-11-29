@@ -80,6 +80,15 @@ describe('buildSearchSql (RE.LISTING/API_Spec.md §1.3)', () => {
       expect(built.countParams).toEqual([0]);
     });
 
+    it('test 32: listingType so khớp l.listing_type bằng tham số; không có thì không lọc', () => {
+      const sale = buildSearchSql(query({ listingType: 'SALE' }));
+      for (const sql of [sale.countSql, sale.dataSql]) expect(sql).toContain('l.listing_type = $1');
+      expect(sale.countParams).toEqual(['SALE']);
+      expect(sale.countSql).not.toContain(`'SALE'`);
+      expectParamsMatch(sale.dataSql, sale.dataParams);
+      expect(buildSearchSql(query()).countSql).not.toContain('listing_type');
+    });
+
     it('v1.5: cityId, districtId so khớp cột id, giá trị chỉ nằm ở tham số', () => {
       const built = buildSearchSql(
         query({
@@ -230,6 +239,10 @@ describe('buildSearchSql (RE.LISTING/API_Spec.md §1.3)', () => {
     expect(dataSql).not.toContain('l.description');
     expect(dataSql).not.toContain('reject_reason');
     expect(dataSql).not.toMatch(/AS "approvalStatus"/);
+  });
+
+  it('v2.0: có listingType trong cột của ListingSummaryDto', () => {
+    expect(buildSearchSql(query()).dataSql).toContain('l.listing_type AS "listingType"');
   });
 
   it('v1.5: có cityId, districtId và tên tỉnh, quận bằng truy vấn con theo PK (không cột chuỗi cũ)', () => {
