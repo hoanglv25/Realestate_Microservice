@@ -58,10 +58,12 @@ describe('API nội bộ payment order với hạ tầng thật (payOS giả)', 
     expiresAt: inMinutes(10).toISOString(),
     ...over,
   });
-  const create = (b: Record<string, unknown>) => t.http().post('/internal/payment-orders').set(internalAuth()).send(b);
+  const create = (b: Record<string, unknown>) =>
+    t.http().post('/internal/payment-orders').set(internalAuth()).send(b);
   const cancel = (depositId: string) =>
     t.http().post(`/internal/payment-orders/${depositId}/cancel`).set(internalAuth());
-  const get = (depositId: string) => t.http().get(`/internal/payment-orders/${depositId}`).set(internalAuth());
+  const get = (depositId: string) =>
+    t.http().get(`/internal/payment-orders/${depositId}`).set(internalAuth());
   const row = async (depositId: string) =>
     (await pg.query(`SELECT * FROM payment_orders WHERE deposit_id = $1`, [depositId])).rows[0];
   const rowCount = async (depositId: string) =>
@@ -522,7 +524,13 @@ describe('API nội bộ payment order với hạ tầng thật (payOS giả)', 
       const res = await t.http().get(`/internal/payment-orders/${randomUUID()}`);
       expect(res.status).toBe(401);
       expect(res.body.error.code).toBe('INTERNAL_AUTH_INVALID');
-      expectResponseMatchesOpenApi(SPEC, 'GET', '/internal/payment-orders/{depositId}', 401, res.body);
+      expectResponseMatchesOpenApi(
+        SPEC,
+        'GET',
+        '/internal/payment-orders/{depositId}',
+        401,
+        res.body,
+      );
     });
 
     it('token của service khác (không phải rental) -> 403 INTERNAL_CALLER_FORBIDDEN, khớp hợp đồng', async () => {
@@ -532,7 +540,13 @@ describe('API nội bộ payment order với hạ tầng thật (payOS giả)', 
         .set(internalAuth(OTHER_INTERNAL_TOKEN));
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe('INTERNAL_CALLER_FORBIDDEN');
-      expectResponseMatchesOpenApi(SPEC, 'GET', '/internal/payment-orders/{depositId}', 403, res.body);
+      expectResponseMatchesOpenApi(
+        SPEC,
+        'GET',
+        '/internal/payment-orders/{depositId}',
+        403,
+        res.body,
+      );
     });
   });
 });

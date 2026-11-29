@@ -37,7 +37,8 @@ describe('API nội bộ tài khoản nhận tiền với hạ tầng thật', (
   let redis: Redis;
   const queries: string[] = [];
 
-  const internal = (id: string) => t.http().get(`/internal/users/${id}/bank-account`).set(internalAuth());
+  const internal = (id: string) =>
+    t.http().get(`/internal/users/${id}/bank-account`).set(internalAuth());
   async function newUser(): Promise<{ userId: string; token: string }> {
     const email = `internal-${randomUUID().slice(0, 8)}@example.com`;
     const reg = await t

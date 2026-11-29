@@ -80,18 +80,18 @@ Mỗi service **chỉ** được kết nối DB của mình, không đọc DB c�
 
 ## 2. Quy ước mà template thể hiện
 
-| Chủ đề         | Quy ước                                                                                                                                                                                                     |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API công khai  | Prefix `/api/v1`.                                                                                                                                                                                           |
-| API nội bộ     | Prefix `/internal/...`, chỉ service gọi service, **gateway không expose**, không có trong Swagger. Gắn `@InternalApi('<bên gọi>')` (không `@Public()`): `InternalServiceGuard` kiểm `X-Internal-Token` (ADR-0017).                                                                                                          |
-| Health         | `GET /health` (cho Docker) và alias `GET /api/v1/health`. Body `{ status, service, version, uptime, checks }`, 200 khi ổn, 503 khi phụ thuộc chết.                                                          |
-| Response       | Thành công: `{ data, meta }`. Lỗi: `{ error: { code, message, details? }, meta }`. `meta` luôn có `correlationId`, `timestamp`; danh sách phân trang thêm `page, pageSize, total, totalPages`. Xem mục 2.1. |
-| Lỗi            | Mã lỗi nằm trong `error.code`. 4xx nghiệp vụ, 503/504 hạ tầng, 5xx không lộ stack/message.                                                                                                                  |
-| Correlation ID | Đọc header `X-Request-ID` (gateway sinh), thiếu thì tự sinh UUID v4. Có ở response header, mọi dòng log, và tự truyền khi gọi service khác.                                                                 |
-| Log            | JSON một dòng ra stdout: `level, time (ISO UTC), service, correlationId, msg` (+ `method, url, statusCode, responseTime` cho request).                                                                      |
-| Tiền           | **Số nguyên VND** (`bigint` trong DB, `@IsInt()` trong DTO). Không bao giờ dùng float/decimal.                                                                                                              |
-| Thời gian      | Luôn UTC, ISO-8601 (`2026-11-05T10:00:00.000Z`); cột DB là `timestamptz`.                                                                                                                                   |
-| Validation     | `ValidationPipe` toàn cục: bỏ trường thừa → báo lỗi (`forbidNonWhitelisted`), tự ép kiểu.                                                                                                                   |
+| Chủ đề         | Quy ước                                                                                                                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| API công khai  | Prefix `/api/v1`.                                                                                                                                                                                                  |
+| API nội bộ     | Prefix `/internal/...`, chỉ service gọi service, **gateway không expose**, không có trong Swagger. Gắn `@InternalApi('<bên gọi>')` (không `@Public()`): `InternalServiceGuard` kiểm `X-Internal-Token` (ADR-0017). |
+| Health         | `GET /health` (cho Docker) và alias `GET /api/v1/health`. Body `{ status, service, version, uptime, checks }`, 200 khi ổn, 503 khi phụ thuộc chết.                                                                 |
+| Response       | Thành công: `{ data, meta }`. Lỗi: `{ error: { code, message, details? }, meta }`. `meta` luôn có `correlationId`, `timestamp`; danh sách phân trang thêm `page, pageSize, total, totalPages`. Xem mục 2.1.        |
+| Lỗi            | Mã lỗi nằm trong `error.code`. 4xx nghiệp vụ, 503/504 hạ tầng, 5xx không lộ stack/message.                                                                                                                         |
+| Correlation ID | Đọc header `X-Request-ID` (gateway sinh), thiếu thì tự sinh UUID v4. Có ở response header, mọi dòng log, và tự truyền khi gọi service khác.                                                                        |
+| Log            | JSON một dòng ra stdout: `level, time (ISO UTC), service, correlationId, msg` (+ `method, url, statusCode, responseTime` cho request).                                                                             |
+| Tiền           | **Số nguyên VND** (`bigint` trong DB, `@IsInt()` trong DTO). Không bao giờ dùng float/decimal.                                                                                                                     |
+| Thời gian      | Luôn UTC, ISO-8601 (`2026-11-05T10:00:00.000Z`); cột DB là `timestamptz`.                                                                                                                                          |
+| Validation     | `ValidationPipe` toàn cục: bỏ trường thừa → báo lỗi (`forbidNonWhitelisted`), tự ép kiểu.                                                                                                                          |
 
 ### 2.1 Khung response `{ data, meta }`
 

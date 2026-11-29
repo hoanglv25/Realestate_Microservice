@@ -678,7 +678,8 @@ describe('T3.5 vòng đời đơn (hạ tầng thật, listing/payment giả)', 
   });
 
   describe('withdrawal-eligibility (payment hỏi, BR-15 sửa)', () => {
-    const get = (id: string) => t.http().get(`/internal/deposits/${id}/withdrawal-eligibility`).set(internalAuth());
+    const get = (id: string) =>
+      t.http().get(`/internal/deposits/${id}/withdrawal-eligibility`).set(internalAuth());
     const PATH = '/internal/deposits/{id}/withdrawal-eligibility';
 
     it('test 13: RELEASED thiếu từng mốc -> missing đúng; đủ hai mốc -> eligible; khớp rental-internal.v1.yaml; 1 truy vấn', async () => {
@@ -753,7 +754,13 @@ describe('T3.5 vòng đời đơn (hạ tầng thật, listing/payment giả)', 
       const res = await t.http().get(`/internal/deposits/${randomUUID()}/withdrawal-eligibility`);
       expect(res.status).toBe(401);
       expect(res.body.error.code).toBe('INTERNAL_AUTH_INVALID');
-      expectResponseMatchesOpenApi('rental-internal.v1.yaml', 'GET', '/internal/deposits/{id}/withdrawal-eligibility', 401, res.body);
+      expectResponseMatchesOpenApi(
+        'rental-internal.v1.yaml',
+        'GET',
+        '/internal/deposits/{id}/withdrawal-eligibility',
+        401,
+        res.body,
+      );
     });
 
     it('token của service khác (không phải payment) -> 403 INTERNAL_CALLER_FORBIDDEN, khớp hợp đồng', async () => {
@@ -763,7 +770,13 @@ describe('T3.5 vòng đời đơn (hạ tầng thật, listing/payment giả)', 
         .set(internalAuth(OTHER_INTERNAL_TOKEN));
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe('INTERNAL_CALLER_FORBIDDEN');
-      expectResponseMatchesOpenApi('rental-internal.v1.yaml', 'GET', '/internal/deposits/{id}/withdrawal-eligibility', 403, res.body);
+      expectResponseMatchesOpenApi(
+        'rental-internal.v1.yaml',
+        'GET',
+        '/internal/deposits/{id}/withdrawal-eligibility',
+        403,
+        res.body,
+      );
     });
   });
 });

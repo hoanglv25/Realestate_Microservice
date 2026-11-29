@@ -31,7 +31,8 @@ describe('API nội bộ giữ chỗ, đổi trạng thái với hạ tầng th�
   const hold = (id: string, depositId: string, heldUntil: Date = inMinutes(10)) =>
     t
       .http()
-      .post(`/internal/listings/${id}/holds`).set(internalAuth())
+      .post(`/internal/listings/${id}/holds`)
+      .set(internalAuth())
       .send({ depositId, heldUntil: heldUntil.toISOString() });
   const changeStatus = (id: string, depositId: string, status: string) =>
     t.http().put(`/internal/listings/${id}/status`).set(internalAuth()).send({ depositId, status });
@@ -277,7 +278,11 @@ describe('API nội bộ giữ chỗ, đổi trạng thái với hạ tầng th�
         { depositId: randomUUID(), heldUntil: inMinutes(10).toISOString(), status: 'HELD' }, // trường lạ
       ];
       for (const body of bodies) {
-        const res = await t.http().post(`/internal/listings/${id}/holds`).set(internalAuth()).send(body);
+        const res = await t
+          .http()
+          .post(`/internal/listings/${id}/holds`)
+          .set(internalAuth())
+          .send(body);
         expect(res.status).toBe(400);
         expect(res.body.error.code).toBe('VALIDATION_FAILED');
         matches(HOLD_PATH, 'POST', 400, res.body);
@@ -402,7 +407,11 @@ describe('API nội bộ giữ chỗ, đổi trạng thái với hạ tầng th�
         expect(res.body.error.code).toBe('VALIDATION_FAILED');
         matches(STATUS_PATH, 'PUT', 400, res.body);
       }
-      const missing = await t.http().put(`/internal/listings/${id}/status`).set(internalAuth()).send({});
+      const missing = await t
+        .http()
+        .put(`/internal/listings/${id}/status`)
+        .set(internalAuth())
+        .send({});
       expect(missing.status).toBe(400);
       const bad = await changeStatus('khong-phai-uuid', randomUUID(), 'AVAILABLE');
       expect(bad.status).toBe(400);

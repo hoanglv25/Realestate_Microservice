@@ -958,20 +958,36 @@ describe('T3.6 payout (hạ tầng thật, rental/identity giả, S3 giả)', ()
 
   describe('xác thực API nội bộ (ADR-0017)', () => {
     it('không có X-Internal-Token -> 401 INTERNAL_AUTH_INVALID, khớp hợp đồng', async () => {
-      const res = await t.http().post('/internal/refund-requests').send({ depositId: randomUUID() });
+      const res = await t
+        .http()
+        .post('/internal/refund-requests')
+        .send({ depositId: randomUUID() });
       expect(res.status).toBe(401);
       expect(res.body.error.code).toBe('INTERNAL_AUTH_INVALID');
-      expectResponseMatchesOpenApi('payment-internal.v1.yaml', 'POST', '/internal/refund-requests', 401, res.body);
+      expectResponseMatchesOpenApi(
+        'payment-internal.v1.yaml',
+        'POST',
+        '/internal/refund-requests',
+        401,
+        res.body,
+      );
     });
 
     it('token của service khác (không phải rental) -> 403 INTERNAL_CALLER_FORBIDDEN, khớp hợp đồng', async () => {
       const res = await t
         .http()
         .post('/internal/refund-requests')
-        .set(internalAuth(OTHER_INTERNAL_TOKEN)).send({ depositId: randomUUID() });
+        .set(internalAuth(OTHER_INTERNAL_TOKEN))
+        .send({ depositId: randomUUID() });
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe('INTERNAL_CALLER_FORBIDDEN');
-      expectResponseMatchesOpenApi('payment-internal.v1.yaml', 'POST', '/internal/refund-requests', 403, res.body);
+      expectResponseMatchesOpenApi(
+        'payment-internal.v1.yaml',
+        'POST',
+        '/internal/refund-requests',
+        403,
+        res.body,
+      );
     });
   });
 });
