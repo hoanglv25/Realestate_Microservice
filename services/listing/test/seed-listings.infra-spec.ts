@@ -6,6 +6,7 @@ import { SearchListingsQuery } from '../src/listing/dto/search-listings.query';
 import { buildSearchSql } from '../src/listing/services/listing-search.sql';
 import { SEED_LISTINGS } from '../src/listing/seed/seed-listings.data';
 import { seedListings } from '../src/listing/seed/seed-listings';
+import { depositOf } from '../src/listing/services/listing-deposit.rules';
 import { INFRA_TEST_SCHEMA } from './helpers/infra';
 import { haversineM } from './helpers/listing-fixtures';
 
@@ -76,7 +77,7 @@ describe('seedListings với Postgres thật', () => {
         title: seed.title,
         property_type: seed.propertyType,
         price: seed.priceVnd,
-        deposit: seed.depositAmountVnd,
+        deposit: depositOf(seed.priceVnd), // v2.2 test 47: seed ghi cọc tự tính
         area: seed.areaM2,
         district: seed.district,
         city: 'Hà Nội',

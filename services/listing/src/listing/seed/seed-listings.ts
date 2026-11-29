@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { depositOf } from '../services/listing-deposit.rules';
 import { SEED_LISTINGS } from './seed-listings.data';
 
 export interface SeedListingsResult {
@@ -54,7 +55,7 @@ export async function seedListings(dataSource: DataSource): Promise<SeedListings
           l.description,
           l.propertyType,
           l.priceVnd,
-          l.depositAmountVnd,
+          depositOf(l.priceVnd), // v2.2: cùng hàm với route 1 (RE.LISTING §6.4)
           l.areaM2,
           l.address,
           l.district,
