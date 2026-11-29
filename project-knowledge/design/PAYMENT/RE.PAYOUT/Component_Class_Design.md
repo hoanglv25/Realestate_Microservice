@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/payment/src/payment/` (cấu trúc chung ở `RE.PAYMENT/Component_Class_Design.md §1`) |
 | **Quy ước** | `standards/coding-convention.md §4`, `standards/security-policy.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-25 — v1.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.4 |
 
 ## 1. Thành phần
 

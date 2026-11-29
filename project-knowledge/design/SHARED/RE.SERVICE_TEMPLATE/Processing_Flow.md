@@ -4,7 +4,7 @@
 |---|---|
 | **Chức năng** | Vòng đời request, gọi service khác, idempotency, lỗi về client |
 | **Tham chiếu** | `API_Spec.md`, `Component_Class_Design.md`, `standards/reliability-standard.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-26 — v2.2 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v2.3 |
 
 ## 1. Vòng đời một request
 
@@ -20,6 +20,7 @@ sequenceDiagram
     C->>M: request + X-Request-ID
     M->>M: correlationId (thiếu thì sinh UUID), access log
     M->>G: 
+    Note over G: Trước JwtAuthGuard: InternalServiceGuard (v2.3) — route /internal/* kiểm X-Internal-Token, 401/403/503 (API_Spec §3a)
     alt token thiếu/sai/hết hạn, thiếu vai trò
         G-->>F: AppException 401/403
     end
@@ -42,10 +43,13 @@ sequenceDiagram
     participant H as InternalHttpService
     participant B as Service B
     S->>H: post(url, body, { idempotent: true, timeoutMs })
-    H->>B: + X-Request-ID
+    H->>B: + X-Request-ID, X-Internal-Token (v2.3)
     alt 2xx
         B-->>H: { data, meta }
         H-->>S: data
+    else 401/403/503 xác thực nội bộ (v2.3)
+        B-->>H: { error: INTERNAL_* }
+        H-->>S: 503 UPSTREAM_UNAVAILABLE, outcome NOT_EXECUTED (không thử lại, log error)
     else 4xx
         B-->>H: { error }
         H-->>S: AppException (status, code giữ nguyên)

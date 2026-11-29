@@ -28,6 +28,23 @@ Phủ mọi lời gọi đồng bộ ở `project-knowledge/architecture.md` §7
 Tên file giữ hậu tố `v1`; `info.version` ghi phiên bản nội dung. `GET /internal/reservations/{id}` của
 luồng reservation cũ đã xóa (chưa ai gọi).
 
+## Xác thực API nội bộ (ADR-0017, 2026-11-28)
+
+Mọi file khai `securitySchemes.InternalToken` (header `X-Internal-Token`) và `security` cấp file. Bên gọi gửi token
+của chính nó (`INTERNAL_AUTH_TOKEN`, `InternalHttpService` tự gắn); bên nhận so với `INTERNAL_CALLER_TOKENS` và chỉ
+cho bên gọi có tên trong `@InternalApi(...)` của route:
+
+| File                        | Bên gọi được phép |
+| --------------------------- | ----------------- |
+| `identity-internal.v1.yaml` | payment           |
+| `listing-internal.v1.yaml`  | rental            |
+| `payment-internal.v1.yaml`  | rental            |
+| `rental-internal.v1.yaml`   | payment           |
+
+Mọi operation có thêm `401 INTERNAL_AUTH_INVALID` (thiếu/sai token), `403 INTERNAL_CALLER_FORBIDDEN` (bên gọi khác) và
+`503 INTERNAL_AUTH_NOT_CONFIGURED` (bên nhận chưa cấu hình; với operation đã có `503` khác thì ghi trong mô tả của response
+đó). Bên gọi nhận các lỗi này thành `503 UPSTREAM_UNAVAILABLE` `NOT_EXECUTED` (`RE.SERVICE_TEMPLATE/API_Spec.md §3`).
+
 ## Quy ước
 
 - OpenAPI **3.1** (schema là JSON Schema 2020-12, cùng chuẩn với `contracts/events`).

@@ -17,7 +17,7 @@ function run(env: Record<string, string>) {
   const baseEnv = { ...process.env } as Record<string, string | undefined>;
   for (const key of Object.keys(baseEnv)) {
     if (
-      /^(SERVICE_NAME|PORT|LOG_LEVEL|REDIS_URL|DATABASE_URL|JWT_.*|HTTP_.*|NODE_ENV|BANK_ACCOUNT_ENCRYPTION_KEY|SMTP_.*|MAIL_FROM|GOOGLE_CLIENT_ID|OTP_.*|PASSWORD_RESET_.*)$/.test(
+      /^(SERVICE_NAME|INTERNAL_AUTH_TOKEN|INTERNAL_CALLER_TOKENS|PORT|LOG_LEVEL|REDIS_URL|DATABASE_URL|JWT_.*|HTTP_.*|NODE_ENV|BANK_ACCOUNT_ENCRYPTION_KEY|SMTP_.*|MAIL_FROM|GOOGLE_CLIENT_ID|OTP_.*|PASSWORD_RESET_.*)$/.test(
         key,
       )
     ) {
@@ -77,6 +77,7 @@ describe('env.bootstrap (khởi động tiến trình)', () => {
       RABBITMQ_URL: 'amqp://u:p@localhost:5672/%2F',
       REDIS_URL: 'redis://:p@localhost:6379',
       JWT_ISSUER: 'realestate-identity',
+      INTERNAL_CALLER_TOKENS: 'caller:ttttttttttttttttttttttttttttttttttttttttttt',
       JWT_PRIVATE_KEY_PATH: '../../secrets/jwt-private.pem',
       JWT_PUBLIC_KEY_PATH: '../../secrets/jwt-public.pem',
       BANK_ACCOUNT_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
@@ -94,6 +95,7 @@ describe('env.bootstrap (khởi động tiến trình)', () => {
       RABBITMQ_URL: 'amqp://u:p@localhost:5672/%2F',
       REDIS_URL: 'redis://:p@localhost:6379',
       JWT_ISSUER: 'realestate-identity',
+      INTERNAL_CALLER_TOKENS: 'caller:ttttttttttttttttttttttttttttttttttttttttttt',
       JWT_PRIVATE_KEY_PATH: '../../secrets/jwt-private.pem',
       JWT_PUBLIC_KEY_PATH: '../../secrets/jwt-public.pem',
       BANK_ACCOUNT_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
@@ -112,6 +114,7 @@ describe('env.bootstrap (khởi động tiến trình)', () => {
       RABBITMQ_URL: 'amqp://u:p@localhost:5672/%2F',
       REDIS_URL: 'redis://:p@localhost:6379',
       JWT_ISSUER: 'realestate-identity',
+      INTERNAL_CALLER_TOKENS: 'caller:ttttttttttttttttttttttttttttttttttttttttttt',
       JWT_PRIVATE_KEY_PATH: '../../secrets/jwt-private.pem',
       JWT_PUBLIC_KEY_PATH: '../../secrets/jwt-public.pem',
       BANK_ACCOUNT_ENCRYPTION_KEY: badKey,

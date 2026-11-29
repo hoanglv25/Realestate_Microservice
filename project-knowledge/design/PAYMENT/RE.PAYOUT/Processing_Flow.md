@@ -4,7 +4,7 @@
 |---|---|
 | **Chức năng** | Rút tiền, hoàn tiền, chứng từ, bất biến ví |
 | **Tham chiếu** | `API_Spec.md`, `Component_Class_Design.md`, Báo cáo v2 §3.2.3–3.2.4, Hình 3.5 |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-25 — v1.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.4 |
 
 ## 1. Rút tiền
 

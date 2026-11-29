@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
-import { Public } from '../../common/auth/public.decorator';
+import { InternalApi } from '../../common/auth/internal-api.decorator';
 import { createUuidParamPipe } from '../../common/errors/uuid-param.pipe';
 import {
   ChangeStatusDto,
@@ -17,10 +17,10 @@ import { ListingQueryService } from '../services/listing-query.service';
  * prefix /api/v1, không có trong Swagger công khai, gateway trả 404 cho /internal/* từ bên ngoài.
  * Hợp đồng: contracts/openapi/listing-internal.v1.yaml. Thiết kế: `RE.LISTING/API_Spec.md §2`.
  *
- * @Public(): tin mạng Docker (hạn chế đã biết, `security-policy.md §6`).
+ * @InternalApi('rental'): chỉ rental gọi được, xác thực bằng header X-Internal-Token (ADR-0017).
  */
 @ApiExcludeController()
-@Public()
+@InternalApi('rental')
 @Controller('internal/listings')
 export class ListingsInternalController {
   constructor(

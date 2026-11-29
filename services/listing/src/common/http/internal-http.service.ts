@@ -5,6 +5,7 @@ import { AxiosError, AxiosRequestConfig, isAxiosError } from 'axios';
 import { PinoLogger } from 'nestjs-pino';
 import { firstValueFrom } from 'rxjs';
 import { EnvVars } from '../../config/env.validation';
+import { INTERNAL_TOKEN_HEADER } from '../auth/internal-auth.config';
 import { AppException } from '../errors/app.exception';
 import { codeFromStatus, ErrorCode } from '../errors/error-codes';
 import { CORRELATION_HEADER, getCorrelationId } from '../logging/correlation-id.middleware';
@@ -40,6 +41,17 @@ const RETRYABLE_STATUS = new Set([502, 503, 504]);
 
 const outcomeDetails = (outcome: CallOutcome): { outcome: CallOutcome } => ({ outcome });
 
+/**
+ * Lỗi xác thực API nội bộ của service đích (ADR-0017): guard từ chối trước handler nên lệnh chưa chạy.
+ * Không thử lại (cấu hình sai không tự hết), không chuyển nguyên `401`/`403` cho người dùng cuối.
+ */
+const INTERNAL_AUTH_REJECTIONS: ReadonlyMap<number, string> = new Map([
+  [401, ErrorCode.INTERNAL_AUTH_INVALID],
+  [403, ErrorCode.INTERNAL_CALLER_FORBIDDEN],
+  [503, ErrorCode.INTERNAL_AUTH_NOT_CONFIGURED],
+]);
+const INTERNAL_TOKEN_KEY = INTERNAL_TOKEN_HEADER.toLowerCase();
+
 const asRecord = (v: unknown): Record<string, unknown> | undefined =>
   typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : undefined;
 
@@ -57,7 +69,10 @@ function unwrapData<T>(body: unknown): T {
  * - Timeout mặc định HTTP_TIMEOUT_MS (3000ms), ghi đè được theo từng lần gọi.
  * - Retry tối đa HTTP_MAX_RETRIES (2) lần, CHỈ cho GET/HEAD/OPTIONS/PUT/DELETE hoặc khi gọi
  *   với `{ idempotent: true }`; chỉ thử lại khi timeout, mất kết nối hoặc upstream trả 502/503/504.
- * - Tự gắn X-Request-ID = correlation ID hiện tại (lấy từ AsyncLocalStorage).
+ * - Tự gắn X-Request-ID = correlation ID hiện tại (lấy từ AsyncLocalStorage) và X-Internal-Token =
+ *   INTERNAL_AUTH_TOKEN (ADR-0017; `options.headers` không ghi đè được).
+ * - Đích từ chối xác thực nội bộ (401 INTERNAL_AUTH_INVALID, 403 INTERNAL_CALLER_FORBIDDEN, 503
+ *   INTERNAL_AUTH_NOT_CONFIGURED) -> không thử lại, log error, 503 UPSTREAM_UNAVAILABLE `NOT_EXECUTED`.
  * - Thành công: trả `data` bên trong khung { data, meta } của service đích.
  * - Chuẩn hóa lỗi thành AppException (không lộ địa chỉ nội bộ ra client):
  *     timeout -> 504 UPSTREAM_TIMEOUT          mất kết nối -> 503 UPSTREAM_UNAVAILABLE
@@ -108,6 +123,11 @@ export class InternalHttpService {
     const maxRetries = this.config.getOrThrow('HTTP_MAX_RETRIES', { infer: true });
     const canRetry = IDEMPOTENT_METHODS.has(method) || options.idempotent === true;
     const correlationId = getCorrelationId();
+    const internalToken = this.config.get('INTERNAL_AUTH_TOKEN', { infer: true });
+    // Bỏ mọi biến thể chữ hoa/thường của X-Internal-Token người gọi tự truyền: chỉ token của service được gửi
+    const extra = Object.fromEntries(
+      Object.entries(options.headers ?? {}).filter(([k]) => k.toLowerCase() !== INTERNAL_TOKEN_KEY),
+    );
 
     const axiosConfig: AxiosRequestConfig = {
       method,
@@ -117,8 +137,9 @@ export class InternalHttpService {
       timeout: options.timeoutMs ?? this.config.getOrThrow('HTTP_TIMEOUT_MS', { infer: true }),
       maxRedirects: 0,
       headers: {
-        ...options.headers,
+        ...extra,
         ...(correlationId && { [CORRELATION_HEADER]: correlationId }),
+        ...(internalToken && { [INTERNAL_TOKEN_HEADER]: internalToken }),
       },
     };
 
@@ -132,6 +153,8 @@ export class InternalHttpService {
         return unwrapData<T>(response.data);
       } catch (error) {
         if (!isAxiosError(error)) throw error;
+        const rejected = this.internalAuthRejection(error);
+        if (rejected) throw this.internalAuthFailure(method, url, rejected, maybeExecuted);
         if (!this.isNotSent(error)) maybeExecuted = true;
         if (canRetry && attempt < maxRetries && this.isRetryable(error)) {
           this.logger.warn(
@@ -150,6 +173,37 @@ export class InternalHttpService {
         throw this.toAppException(error, method, url, maybeExecuted);
       }
     }
+  }
+
+  /** Mã lỗi xác thực nội bộ nếu đích trả đúng cặp status + `error.code` của guard, ngược lại undefined. */
+  private internalAuthRejection(error: AxiosError): string | undefined {
+    const status = error.response?.status;
+    const expected = status === undefined ? undefined : INTERNAL_AUTH_REJECTIONS.get(status);
+    if (!expected) return undefined;
+    const code = asRecord(asRecord(error.response?.data)?.error)?.code;
+    return code === expected ? expected : undefined;
+  }
+
+  /**
+   * Cấu hình token giữa hai service sai: log `error` để người vận hành thấy ngay (không có token trong log),
+   * trả người gọi 503. Guard đích từ chối trước handler: `NOT_EXECUTED`, trừ khi lần thử trước có thể đã chạy.
+   */
+  private internalAuthFailure(
+    method: Method,
+    url: string,
+    code: string,
+    maybeExecuted: boolean,
+  ): AppException {
+    this.logger.error(
+      { method, target: this.describe(url), code },
+      'Service đích từ chối xác thực nội bộ: kiểm INTERNAL_AUTH_TOKEN của service này và INTERNAL_CALLER_TOKENS của đích',
+    );
+    return new AppException(
+      ErrorCode.UPSTREAM_UNAVAILABLE,
+      'Service phụ thuộc đang gặp sự cố, vui lòng thử lại sau',
+      503,
+      outcomeDetails(maybeExecuted ? 'UNKNOWN' : 'NOT_EXECUTED'),
+    );
   }
 
   /** Lỗi xảy ra trước khi request tới được đích (ECONNREFUSED, ENOTFOUND, không có response). */

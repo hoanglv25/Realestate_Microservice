@@ -7,7 +7,7 @@
 | **Quy tắc** | BR-04, BR-07, BR-08, BR-09, BR-10 |
 | **Quyết định** | ADR-0009 |
 | **CSDL** | `payment_db` / `payment_user`: `payment_orders`, `payos_webhook_events`, `late_payments` (ví: `RE.PAYOUT`) |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-22 — v1.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.4 |
 
 ## 1. API công khai
 
@@ -40,6 +40,8 @@ Trả `200` khi đã lưu webhook để payOS không gửi lại vô hạn; tr�
 `INSERT refund_requests (requester_type='SYSTEM', amount 100%, status='PENDING_ADMIN')` → `INSERT late_payments (… refund_request_id)` → `wallet_transactions LATE_PAYMENT_IN` + `balance_vnd += amount` → outbox `payment.late-payment-credited`. Đơn bên rental giữ `EXPIRED`. Yêu cầu hoàn ghi trước để `late_payments` có ngay `refund_request_id` (chốt 2026-11-22).
 
 ## 2. API nội bộ
+
+> **Xác thực (v1.4, ADR-0017):** mọi route ở mục này cần header `X-Internal-Token`; chỉ **rental** được gọi (`@InternalApi('rental')`). Thiếu hoặc sai token → `401 INTERNAL_AUTH_INVALID`; token của service khác → `403 INTERNAL_CALLER_FORBIDDEN`; service chưa cấu hình `INTERNAL_CALLER_TOKENS` → `503 INTERNAL_AUTH_NOT_CONFIGURED` (`RE.SERVICE_TEMPLATE/API_Spec.md §3a`, `contracts/openapi/`).
 
 Tạo `contracts/openapi/payment-internal.v1.yaml` ở T0.3 (A6, A7).
 
@@ -95,6 +97,8 @@ Body: `{ depositId, tenantId, ownerId, listingTitle, amountVnd, expiresAt }`.
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
+| `INTERNAL_CALLER_TOKENS` | (bắt buộc) | Bên được gọi API nội bộ: `rental:<token>`; compose ghép từ `INTERNAL_TOKEN_RENTAL` của `.env` gốc (ADR-0017) |
+| `INTERNAL_AUTH_TOKEN` | (bắt buộc) | Token gửi trong `X-Internal-Token` khi gọi service khác (ADR-0017) |
 | `PORT` | `3004` | |
 | `DATABASE_URL` | `postgres://payment_user:…@localhost:5433/payment_db` | |
 | `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` | bắt buộc | Môi trường thử nghiệm payOS |

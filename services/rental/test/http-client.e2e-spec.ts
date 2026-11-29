@@ -7,6 +7,7 @@ import {
   stopUpstream,
   TestHttpController,
 } from './helpers/http-upstream';
+import { TEST_INTERNAL_TOKEN } from './helpers/internal-auth';
 
 beforeAll(startUpstream);
 afterAll(stopUpstream);
@@ -170,6 +171,47 @@ describe('InternalHttpService (HTTP client gọi service khác)', () => {
       expect(conflict.body.error.details).toEqual({ depositId: 'd-1' });
       const plain = await t.http().get('/api/v1/test-http/get?path=/plain404');
       expect(plain.body.error).not.toHaveProperty('details');
+    });
+  });
+
+  describe('xác thực API nội bộ (ADR-0017)', () => {
+    it('tự gắn X-Internal-Token = INTERNAL_AUTH_TOKEN', async () => {
+      const res = await t.http().get('/api/v1/test-http/get?path=/ok');
+      expect(res.status).toBe(200);
+      expect(seen[0].headers['x-internal-token']).toBe(TEST_INTERNAL_TOKEN);
+    });
+
+    it('options.headers không ghi đè được X-Internal-Token', async () => {
+      await t.http().get('/api/v1/test-http/get-override-token?path=/ok');
+      expect(seen[0].headers['x-internal-token']).toBe(TEST_INTERNAL_TOKEN);
+    });
+
+    it.each([
+      ['/internal-auth-401', 'INTERNAL_AUTH_INVALID'],
+      ['/internal-auth-403', 'INTERNAL_CALLER_FORBIDDEN'],
+      ['/internal-auth-503', 'INTERNAL_AUTH_NOT_CONFIGURED'],
+    ])(
+      'đích trả %s -> 503 UPSTREAM_UNAVAILABLE, outcome NOT_EXECUTED, không retry, log error',
+      async (path, code) => {
+        const res = await t.http().get(`/api/v1/test-http/get?path=${path}`);
+        expect(res.status).toBe(503);
+        expect(res.body.error).toEqual({
+          code: 'UPSTREAM_UNAVAILABLE',
+          message: 'Service phụ thuộc đang gặp sự cố, vui lòng thử lại sau',
+          details: { outcome: 'NOT_EXECUTED' },
+        });
+        expect(hitsOf(path)).toBe(1);
+        const line = t.logs.find((l) => l.includes('từ chối xác thực nội bộ') && l.includes(code));
+        expect(line).toBeDefined();
+        expect(JSON.parse(line as string)).toMatchObject({ level: 'error', code });
+        expect(t.logs.join('\n')).not.toContain(TEST_INTERNAL_TOKEN);
+      },
+    );
+
+    it('401 không phải của lớp nội bộ (AUTH_TOKEN_INVALID) vẫn đi nguyên văn', async () => {
+      const res = await t.http().get('/api/v1/test-http/get?path=/user-auth-401');
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe('AUTH_TOKEN_INVALID');
     });
   });
 });

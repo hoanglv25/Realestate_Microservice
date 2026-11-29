@@ -7,7 +7,7 @@
 | **Quy tắc** | BR-03, BR-05, BR-06, BR-14 |
 | **Quyết định** | ADR-0010 (gộp sản phẩm vào listing), ADR-0007 (S3) |
 | **CSDL** | `listing_db` / `listing_user` (PostGIS, pgcrypto); S3 bucket `listing-images` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-26 — v1.6 (phần v1.5 chờ A duyệt: `implementation/van-de-can-quyet-dinh.md` C25) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.7 (phần v1.5 chờ A duyệt: `implementation/van-de-can-quyet-dinh.md` C25) |
 
 > Báo cáo v2 Bảng 3.8 chỉ liệt kê **thao tác**. Đường dẫn chốt 2026-11-12 (A6); tên trường, giá trị chốt 2026-11-16.
 
@@ -137,6 +137,8 @@ Không có `description`, `images[]`, `approvalStatus`, `rejectReason`, `updated
 
 ## 2. API nội bộ
 
+> **Xác thực (v1.7, ADR-0017):** mọi route ở mục này cần header `X-Internal-Token`; chỉ **rental** được gọi (`@InternalApi('rental')`). Thiếu hoặc sai token → `401 INTERNAL_AUTH_INVALID`; token của service khác → `403 INTERNAL_CALLER_FORBIDDEN`; service chưa cấu hình `INTERNAL_CALLER_TOKENS` → `503 INTERNAL_AUTH_NOT_CONFIGURED` (`RE.SERVICE_TEMPLATE/API_Spec.md §3a`, `contracts/openapi/`).
+
 Hợp đồng: `contracts/openapi/listing-internal.v1.yaml` (viết lại ở T0.3, 2026-11-13). Hợp đồng là nguồn chi tiết cho request, response, example.
 
 | # | Method, đường dẫn | Bên gọi | Kết quả |
@@ -210,6 +212,7 @@ Không phát, không nghe (Báo cáo v2 §4.2).
 
 | Biến | Mặc định dev | Ý nghĩa |
 |---|---|---|
+| `INTERNAL_CALLER_TOKENS` | (bắt buộc) | Bên được gọi API nội bộ: `rental:<token>`; compose ghép từ `INTERNAL_TOKEN_RENTAL` của `.env` gốc (ADR-0017) |
 | `PORT` | `3002` | |
 | `DATABASE_URL` | `postgres://listing_user:…@localhost:5433/listing_db` | |
 | `S3_*`, `S3_BUCKETS` | `listing-images` | |

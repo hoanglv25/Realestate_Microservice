@@ -17,6 +17,8 @@ export const identityRequiredSchema = Joi.object({
   RABBITMQ_URL: Joi.string().required(),
   REDIS_URL: Joi.string().required(),
   JWT_ISSUER: Joi.string().required(),
+  // API nội bộ (ADR-0017): payment gọi /internal/* của service này. Dạng kiểm ở config/env.validation.ts
+  INTERNAL_CALLER_TOKENS: Joi.string().required(),
   // Khóa AES-256-GCM mã hóa số tài khoản nhận tiền: base64 của đúng 32 byte. Dùng lại parseEncryptionKey
   // (cùng bộ kiểm với lúc tạo BankAccountCipher), không viết bộ kiểm thứ hai.
   BANK_ACCOUNT_ENCRYPTION_KEY: Joi.string()

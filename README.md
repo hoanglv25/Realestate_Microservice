@@ -66,6 +66,10 @@ pnpm build
 pnpm keys:generate     # một lần: tạo secrets/jwt-private.pem và jwt-public.pem (khóa ký JWT, không commit)
 ```
 
+API nội bộ `/internal/*` cần token theo service gọi (ADR-0017): `.env` gốc có `INTERNAL_TOKEN_RENTAL`, `INTERNAL_TOKEN_PAYMENT`
+(giá trị trong `.env.example` chỉ dùng local). `.env` tạo trước 2026-11-28 phải thêm hai biến này, và `services/<service>/.env`
+thêm `INTERNAL_AUTH_TOKEN` / `INTERNAL_CALLER_TOKENS` như `.env.example` của service; thiếu thì service dừng lúc khởi động.
+
 ## Chạy hệ thống
 
 Yêu cầu: Docker Desktop đang chạy. Lần đầu, tạo `.env` từ file mẫu (không commit `.env`):

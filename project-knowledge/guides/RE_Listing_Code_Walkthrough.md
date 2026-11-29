@@ -128,7 +128,7 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | `src/listing/services/listing-hold.rules.ts` | Hàm thuần: `STATUS_TRANSITIONS` (4 cặp §2.2), `sourcesFor`, `decideWhenNoMatch` (`IDEMPOTENT` / `CONFLICT`) | `ListingHoldService` | Có spec 30 ca |
 | `src/listing/services/listing-hold.service.ts` | `hold` (§2.1) và `changeStatus` (§2.2): mỗi cái một `UPDATE ... WHERE`, 0 dòng thì đọc lại đúng một lần | `ListingsInternalController` | Không transaction nhiều câu, không khóa ứng dụng, không gọi service khác |
 | `src/listing/controllers/listings.controller.ts` | Route 1–8, 11, 12 và `mine` | | `mine` khai báo trước `:id`; `confirmImage` đặt `201` hoặc `200` bằng `@Res({ passthrough })`; route 11 là `@Public()` |
-| `src/listing/controllers/listings.internal.controller.ts` | `GET :id`, `POST :id/holds`, `PUT :id/status` dưới `/internal/listings` | rental (S1) | `@Public()` + `@ApiExcludeController()`: tin mạng Docker (`security-policy §6`), không lộ ở Swagger, không có prefix `/api/v1` |
+| `src/listing/controllers/listings.internal.controller.ts` | `GET :id`, `POST :id/holds`, `PUT :id/status` dưới `/internal/listings` | rental (S1) | `@InternalApi('rental')` (T1.6, ADR-0017: chỉ rental, header `X-Internal-Token`) + `@ApiExcludeController()`: không lộ ở Swagger, không có prefix `/api/v1` |
 | `src/listing/controllers/listings.admin.controller.ts` | Route 9–10, `@Roles('ADMIN')` | | |
 | `src/listing/listing.module.ts` | Ghép controller, service; T2.6 thêm `LocationsController`, `LocationQueryService`, entity `City`, `District` | `app.module.ts` | |
 | `src/database/migrations/1733200000000-create-locations.ts` | T2.6: `cities`, `districts` (UNIQUE `(city_id, name)`, FK, `ix_cities_sort`, `ix_districts_city`) và nạp 5 tỉnh, 80 quận/huyện bằng hai `INSERT ... unnest` | `pnpm migration:run` | Comment ghi nguồn đối chiếu (QĐ 790/QĐ-TTg, QĐ 586/QĐ-TTg) |
@@ -181,7 +181,7 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | Giữ chỗ là một `UPDATE ... WHERE status = 'AVAILABLE' OR (HELD AND held_until < now())` | Postgres khóa dòng: lệnh thứ hai chờ rồi đánh giá lại `WHERE`. Chỗ giữ của đơn không tạo được tự hết hạn (A9). Đơn bị gọi lại cùng `depositId` thì 0 dòng, đọc lại thấy cùng đơn → `200` | `SELECT FOR UPDATE` rồi ghi; khóa Redis ở listing | BR-05, BR-06, `Processing_Flow §3` |
 | Đổi trạng thái: một `UPDATE ... status = ANY(nguồn hợp lệ)` cho mỗi đích | Tập nguồn của đích lấy từ bảng `STATUS_TRANSITIONS`, một truy vấn thay vì thử từng cặp | Mỗi cặp một `UPDATE` | `API_Spec §2.2` |
 | Đích `AVAILABLE` mà tin đã `AVAILABLE` → `200` với mọi `depositId` | Về `AVAILABLE` xóa `held_by_deposit_id` nên không còn kiểm "cùng đơn"; rental retry bù trừ vẫn phải nhận `200`. Tin của đơn khác → `409 LISTING_INVALID_STATUS` kèm `details`. Hệ quả cho rental ghi ở `van-de-can-quyet-dinh.md` C20 | Bắt buộc cùng `depositId` (rental retry sẽ `409`) | A chốt 2026-11-20 |
-| `/internal/*` là `@Public()` | Tin mạng Docker; gateway chặn từ ngoài (smoke: `404`) | Xác thực service-to-service | `security-policy §6` |
+| `/internal/*` dùng `@InternalApi('rental')` (T1.6) | Không tin mạng: thiếu/sai `X-Internal-Token` `401`, service khác `403`; gateway vẫn chặn từ ngoài (smoke: `404`) | Tin mạng Docker (`@Public()`, trước T1.6); JWT service; mTLS | ADR-0017 |
 | `rowsOf` bọc mọi `UPDATE ... RETURNING` | TypeORM + Postgres trả `[dòng, số]` cho UPDATE/DELETE, mảng dòng cho SELECT/INSERT | Đoán kiểu ở từng chỗ | Lỗi 500 phát hiện ở infra test |
 | Seed không ghi đè tin đã có (`ON CONFLICT (id) DO NOTHING`) | Đang demo, chạy thử saga hay sửa tin xong chạy lại seed không được mất dữ liệu. Muốn về gốc thì reset DB | `ON CONFLICT DO UPDATE` | A duyệt 2026-11-20 |
 | Seed tin không đọc `identity_db`, id chủ trọ viết cứng ở hai nơi | listing không import code hay DB của identity (ADR-0005); bảng id ở `RE_Docker_Local_Guide.md §5` là nguồn đối chiếu | Dùng file chung giữa hai service | `architecture.md §6` |
@@ -225,7 +225,7 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 |---|---|---|
 | Ảnh lấy upload-url nhưng không xác nhận nằm lại trên S3 | Tốn dung lượng | Job dọn hoặc lifecycle rule (`tech-debt.md` #14) |
 | `listing_db` có bảng `outbox_events`, `processed_events` không dùng | Không ảnh hưởng | `tech-debt.md` #15 |
-| `/internal/*` tin mạng Docker, không xác thực | Container nào trong mạng cũng gọi được giữ chỗ | `security-policy §6`; hướng: xác thực service-to-service hoặc mTLS |
+| `/internal/*` xác thực bằng token tĩnh (T1.6); `heldUntil` không giới hạn | Lộ `INTERNAL_TOKEN_RENTAL` là giữ chỗ được tới năm bất kỳ | Xoay tay token (ADR-0017); giới hạn `heldUntil` ngoài phạm vi T1.6 |
 | `EXPLAIN` chỉ chứng minh GiST ổn định trên dữ liệu đủ lớn (~5.000 dòng) | Seed ~30 dòng: planner có thể đổi plan khi thống kê khác. Trên seed thật (2026-11-20, sau `ANALYZE`): `Bitmap Heap Scan` ← `Bitmap Index Scan on ix_listings_location`, 15 dòng, 6,5 ms | Test 4 (T2.3) là bằng chứng chính |
 | Tìm kiếm phân trang bằng `OFFSET` | Trang rất sâu chậm dần (chặn `pageSize ≤ 50`, dữ liệu đồ án nhỏ) | Phân trang theo con trỏ nếu cần |
 | Danh mục theo địa giới trước 1/7/2025, chỉ 5 tỉnh | Không đúng pháp lý hiện hành; tin ngoài 5 tỉnh không đăng được | Thêm tỉnh bằng migration; địa giới mới cần ADR thay ADR-0015 |

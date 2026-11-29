@@ -16,7 +16,7 @@ function run(env: Record<string, string>) {
   const baseEnv = { ...process.env } as Record<string, string | undefined>;
   for (const key of Object.keys(baseEnv)) {
     if (
-      /^(SERVICE_NAME|PORT|LOG_LEVEL|REDIS_URL|DATABASE_URL|JWT_.*|HTTP_.*|NODE_ENV|RABBITMQ_.*|INTERNAL_.*)$/.test(
+      /^(SERVICE_NAME|INTERNAL_AUTH_TOKEN|INTERNAL_CALLER_TOKENS|PORT|LOG_LEVEL|REDIS_URL|DATABASE_URL|JWT_.*|HTTP_.*|NODE_ENV|RABBITMQ_.*|INTERNAL_.*)$/.test(
         key,
       )
     ) {
@@ -83,6 +83,8 @@ describe('env.bootstrap (khởi động tiến trình)', () => {
       INTERNAL_LISTING_URL: 'http://localhost:3002',
       INTERNAL_PAYMENT_URL: 'http://localhost:3004',
       JWT_ISSUER: 'realestate-identity',
+      INTERNAL_AUTH_TOKEN: 'ttttttttttttttttttttttttttttttttttttttttttt',
+      INTERNAL_CALLER_TOKENS: 'caller:ttttttttttttttttttttttttttttttttttttttttttt',
       JWT_PUBLIC_KEY_PATH: '../../secrets/jwt-public.pem',
     });
     expect(r.stderr).toBe('');

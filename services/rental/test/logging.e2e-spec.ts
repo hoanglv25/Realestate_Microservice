@@ -86,6 +86,22 @@ describe('Log JSON và correlation ID', () => {
     }
   });
 
+  it('ẩn x-internal-token (API nội bộ, ADR-0017) ở mọi độ sâu tới 3 cấp', () => {
+    PinoLogger.root.info(
+      {
+        'x-internal-token': 'it-lv0',
+        headers: { 'x-internal-token': 'it-lv1', 'X-Internal-Token': 'it-lv1b' },
+        req: { headers: { 'x-internal-token': 'it-lv2' } },
+        a: { b: { c: { 'x-internal-token': 'it-lv3' } } },
+      },
+      'redact-internal',
+    );
+    const line = t.logs.find((l) => l.includes('redact-internal')) ?? '';
+    for (const secret of ['it-lv0', 'it-lv1', 'it-lv1b', 'it-lv2', 'it-lv3']) {
+      expect(line).not.toContain(secret);
+    }
+  });
+
   it('ẩn password/token lồng sâu tới 3 cấp', () => {
     PinoLogger.root.info(
       {

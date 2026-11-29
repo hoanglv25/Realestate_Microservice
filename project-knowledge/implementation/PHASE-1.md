@@ -167,3 +167,42 @@ pnpm infra:up
 `docker ps` không có `re-mailpit`. identity `pnpm dev` với SMTP Gmail: đăng ký qua Swagger → OTP về hộp thư thật → `verify-otp` trả cặp token.
 
 **DoD:** Không còn container `mailpit`; identity `test`, `test:e2e`, `test:infra` pass không cần SMTP; tài liệu, Báo cáo v2 (`business-spec/`) và walkthrough cập nhật (CLAUDE.md §8).
+
+---
+
+## T1.6 Xác thực service-to-service cho `/internal/*`
+
+> Task ngoài kế hoạch, thêm 2026-11-28 theo ADR-0017 và C30 (A chốt 2026-11-28, review C1).
+
+| | |
+|---|---|
+| **Người làm** | A |
+| **Thời lượng** | ~1 ngày (ước 2026-11-28) `[cần xác nhận]` |
+| **Hạn** | `[cần xác nhận]` — A chốt; cần xong trước khi deploy lên Render |
+| **Mã WBS** | Ngoài file xlsx |
+| **Đọc trước** | `decisions/0017-xac-thuc-service-to-service-bang-token.md`, `van-de-can-quyet-dinh.md` C30 và mục D 2026-11-28, `standards/security-policy.md` §2, §6, `design/SHARED/RE.SERVICE_TEMPLATE/` (v2.3), `contracts/openapi/README.md` |
+| **Phụ thuộc** | T2.1, T2.3, T3.1, T3.5, T3.6 (sửa API nội bộ đã merge) |
+
+**Các bước:**
+
+1. Sửa tài liệu trước: ADR-0017, `security-policy.md`, `RE.SERVICE_TEMPLATE` v2.3 + `CHANGELOG.md`, mục API nội bộ của `RE.IDENTITY`, `RE.LISTING`, `RE.PAYMENT`, `RE.PAYOUT`, `RE.DEPOSIT_LIFECYCLE` + `CHANGELOG.md`.
+2. `contracts/openapi/*-internal.v1.yaml` (4 file): `securitySchemes.InternalToken`, `security`, response `401`/`403`/`503`; README; `pnpm contracts:check`.
+3. `services/_template-nest` (TDD): `common/auth/internal-auth.config.ts`, `internal-api.decorator.ts`, `internal-service.guard.ts` (APP_GUARD trước `JwtAuthGuard`), 3 mã lỗi, `InternalHttpService` gắn `X-Internal-Token` và đổi lỗi xác thực nội bộ của đích thành `503 NOT_EXECUTED`, redact log, biến `INTERNAL_AUTH_TOKEN`, `INTERNAL_CALLER_TOKENS`; route mẫu `example-internal.controller.ts`.
+4. Chép `common/`, `config/env.validation.ts` sang api-gateway, identity, listing, payment, rental (ADR-0014).
+5. identity, listing, payment, rental: `@InternalApi(...)` thay `@Public()` trên controller nội bộ; biến token bắt buộc ở `config/<miền>.env.ts`; test hạ tầng gửi header, thêm ca `401`/`403`.
+6. `infra/compose/docker-compose.yml`, `.env.example` gốc và của service, README, `RE_Docker_Local_Guide.md`; walkthrough.
+
+**Kiểm chứng:**
+
+```powershell
+pnpm --filter @realestate/template-nest test; pnpm --filter @realestate/template-nest test:e2e
+pnpm --filter @realestate/identity test:infra
+pnpm --filter @realestate/listing test:infra
+pnpm --filter @realestate/payment test:infra
+pnpm --filter @realestate/rental test:infra
+pnpm lint; pnpm format:check; pnpm build; pnpm contracts:check
+```
+
+Compose profile `apps` (đã thêm `INTERNAL_TOKEN_RENTAL`, `INTERNAL_TOKEN_PAYMENT` vào `.env`): đặt cọc và rút tiền chạy hết luồng; `docker exec re-rental wget -S -qO- http://identity:3001/internal/users/<id>/bank-account` → `401`.
+
+**DoD:** Mọi `/internal/*` của identity, listing, payment, rental từ chối request thiếu, sai token hoặc sai bên gọi; luồng đặt cọc, hoàn, rút vẫn chạy; test 6 gói và `test:infra` 4 service pass; tài liệu và walkthrough cập nhật (CLAUDE.md §8).

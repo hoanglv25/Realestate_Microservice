@@ -164,7 +164,7 @@ services/rental/
 | `dto/deposit.dto.ts` (T3.5) | `ListDepositsQuery` (phân trang + `status`), `DepositDto.from` (danh sách trắng; link thanh toán chỉ cho người thuê khi `PENDING_PAYMENT`), `WithdrawalEligibilityDto` | Service | |
 | `controllers/deposits.controller.ts` | `POST /deposits` (saga); T3.5: `GET mine`, `GET :id`, `POST :id/confirm-move-in`, `POST :id/refund-request` (`@Idempotent()`), `POST :id/acknowledge` | Saga, query, lifecycle | `GET mine` khai trước `GET :id` |
 | `controllers/deposits.admin.controller.ts` (T3.5) | `GET /admin/deposits`, `POST /admin/deposits/:id/hand-over`; `@Roles('ADMIN')` cấp lớp | Query, lifecycle | Gateway đã định tuyến `/api/v1/admin/deposits/*` mức admin |
-| `controllers/deposits.internal.controller.ts` (T3.5) | `GET /internal/deposits/:id/withdrawal-eligibility`; `@Public()`, `@ApiExcludeController()` | payment (S4) | Khớp `rental-internal.v1.yaml` (test kiểm bằng `expectResponseMatchesOpenApi`) |
+| `controllers/deposits.internal.controller.ts` (T3.5) | `GET /internal/deposits/:id/withdrawal-eligibility`; `@InternalApi('payment')` (T1.6, ADR-0017), `@ApiExcludeController()` | payment (S4) | Khớp `rental-internal.v1.yaml` (test kiểm bằng `expectResponseMatchesOpenApi`) |
 | `entities/audit-log.entity.ts` (T3.5) | Bảng `audit_log` (B12): `HAND_OVER` trên `DEPOSIT`, `before`/`after` jsonb, `correlation_id` | `handOver` | Ghi cùng transaction với mốc bàn giao |
 | `jobs/auto-release.job.ts` (T3.5) | `runOnce()`: ≤ 50 đơn `PAID` đã tới `auto_release_at` → transaction `RELEASED` trigger `AUTO` + đích `RENTED` + outbox; rồi đẩy `RENTED` | Kế thừa `IntervalJob`, tên lịch `auto-release` | `UPDATE ... WHERE status='PAID' AND auto_release_at <= now()`: thua cuộc đua với yêu cầu hoàn thì 0 dòng (E7) |
 | `jobs/deadline.job.ts` (T3.5) | `runOnce()`: đơn `PAID` chưa nhắc, `now < auto_release_at <= now + RELEASE_REMINDER_SECONDS` → transaction `release_reminded_at` + outbox `rental.release-reminder` | Kế thừa `IntervalJob`, tên lịch `deadline` | Đúng một sự kiện mỗi đơn (`release_reminded_at IS NULL` trong `WHERE`) |
@@ -184,6 +184,8 @@ services/rental/
 | `.env.example` (rental, gốc), `infra/compose/docker-compose.yml`, `.github/workflows/ci.yml` | Biến rental; service `rental` profile `apps`; CI chạy test rental | `.env.example` gốc bỏ 4 biến luồng cũ (A3) |
 
 ### 3.3 Phần chép từ template (không giải thích lại)
+
+(T1.6) `InternalServiceGuard`, `@InternalApi`, `InternalHttpService` gắn `X-Internal-Token`: xem `RE_Template_Code_Walkthrough.md` §1.2, §3.2.
 
 `src/common/*`, `src/messaging/*`, `src/redis/*`, `src/storage/*`, `src/health/*`, `src/app.setup.ts`, `src/main.ts`, `src/swagger.setup.ts`, `src/database/{data-source,database.module,database.health,transformers}.ts`, migration messaging, `test/*.e2e-spec.ts`, `test/messaging.infra-spec.ts`, `test/storage.infra-spec.ts`, `test/helpers/*`: xem `services/_template-nest/README.md §3`. Đã xóa module mẫu.
 

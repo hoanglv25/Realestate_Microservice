@@ -1,6 +1,9 @@
 import { checkPaymentEnv } from './payment.env';
 
 const full = {
+  // API nội bộ (ADR-0017): checkXxxEnv chỉ kiểm có mặt, dạng kiểm ở env.validation.ts
+  INTERNAL_CALLER_TOKENS: 'caller:ttttttttttttttttttttttttttttttttttttttttttt',
+  INTERNAL_AUTH_TOKEN: 'ttttttttttttttttttttttttttttttttttttttttttt',
   DATABASE_URL: 'postgres://payment_user:x@localhost:5433/payment_db',
   RABBITMQ_URL: 'amqp://u:p@localhost:5672/',
   PAYOS_CLIENT_ID: 'client-id',
@@ -79,4 +82,15 @@ describe('checkPaymentEnv', () => {
     const errors = checkPaymentEnv({ DATABASE_URL: 'postgres://x', PAYOS_API_KEY: 'bi-mat-123' });
     expect(errors.join('\n')).not.toContain('bi-mat-123');
   });
+
+  it.each(['INTERNAL_CALLER_TOKENS', 'INTERNAL_AUTH_TOKEN'])(
+    'thiếu %s (API nội bộ, ADR-0017): báo đúng tên biến',
+    (name) => {
+      const env: Record<string, unknown> = { ...full };
+      delete env[name];
+      const errors = checkPaymentEnv(env);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain(name);
+    },
+  );
 });

@@ -1,6 +1,6 @@
 import { Controller, Get, Param } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
-import { Public } from '../../common/auth/public.decorator';
+import { InternalApi } from '../../common/auth/internal-api.decorator';
 import { createUuidParamPipe } from '../../common/errors/uuid-param.pipe';
 import { WithdrawalEligibilityDto } from '../dto/deposit.dto';
 import { DepositLifecycleService } from '../services/deposit-lifecycle.service';
@@ -10,10 +10,10 @@ import { DepositLifecycleService } from '../services/deposit-lifecycle.service';
  * Swagger công khai, gateway trả 404 cho /internal/* từ bên ngoài. Hợp đồng: `contracts/openapi/rental-internal.v1.yaml`.
  * Thiết kế: `RE.DEPOSIT_LIFECYCLE/API_Spec.md §2`.
  *
- * @Public(): tin mạng Docker (hạn chế đã biết, `security-policy.md §6`), như `/internal/*` của listing, payment.
+ * @InternalApi('payment'): chỉ payment gọi được, xác thực bằng header X-Internal-Token (ADR-0017).
  */
 @ApiExcludeController()
-@Public()
+@InternalApi('payment')
 @Controller('internal/deposits')
 export class DepositsInternalController {
   constructor(private readonly lifecycle: DepositLifecycleService) {}

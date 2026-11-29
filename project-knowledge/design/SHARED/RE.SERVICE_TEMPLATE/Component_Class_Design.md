@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/_template-nest/src/` |
 | **Quy ước** | `standards/coding-convention.md`, `standards/reliability-standard.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-26 — v2.2 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v2.3 |
 
 ## 1. Cấu trúc
 
@@ -18,7 +18,8 @@ src/
 ├─ common/
 │  ├─ errors/                 # AppException, error-codes.ts, AllExceptionsFilter, createValidationPipe, createUuidParamPipe
 │  ├─ logging/                # logger.module (pino), correlation-id.middleware, access-log.middleware
-│  ├─ auth/                   # JwtAuthGuard, JwtTokenVerifier, RolesGuard, @Public, @Roles, @CurrentUser, jwt.config
+│  ├─ auth/                   # JwtAuthGuard, JwtTokenVerifier, RolesGuard, @Public, @Roles, @CurrentUser, jwt.config,
+│  │                          #   InternalServiceGuard, @InternalApi, internal-auth.config (v2.3)
 │  ├─ idempotency/            # @Idempotent, IdempotencyInterceptor, request-fingerprint
 │  ├─ http/                   # InternalHttpService, InternalHttpModule
 │  ├─ response/               # ResponseEnvelopeInterceptor, @RawResponse, @ApiEnvelope, Paginated, PageQueryDto
@@ -62,6 +63,9 @@ classDiagram
       +verify(token) AuthUser
     }
     class RolesGuard
+    class InternalServiceGuard {
+      +canActivate(ctx) boolean
+    }
     class HealthRegistry {
       +register(name, check)
     }
@@ -75,6 +79,7 @@ classDiagram
     AllExceptionsFilter ..> AppException
     InternalHttpService ..> AppException
     JwtAuthGuard --> JwtTokenVerifier
+    InternalServiceGuard ..> AppException
     JwtTokenVerifier ..> AppException
     IdempotencyInterceptor --> RedisService
 ```
@@ -103,6 +108,8 @@ Làm theo `services/_template-nest/README.md §1` (PowerShell, robocopy). Việc
 
 `StorageService.headObject(bucket, key)` (v2.1): `HeadObject`, trả `{ contentLength, contentType }`, hoặc `null` khi không có object (S3 `NotFound`/`NoSuchKey`, HTTP 404); lỗi khác ném lại. Dùng để kiểm kích thước và loại file sau khi client tải lên bằng presigned PUT (presigned PUT không giới hạn được kích thước).
 
+`InternalServiceGuard`, `@InternalApi(...callers)`, `parseInternalCallerTokens` (`common/auth/`, v2.3, ADR-0017): xác thực route `/internal/*` theo bảng `API_Spec.md §3a`. Guard đăng ký `APP_GUARD` trong `AuthModule`, **trước** `JwtAuthGuard`. Cấu hình đọc một lần lúc khởi động từ `INTERNAL_CALLER_TOKENS` (token DI `INTERNAL_AUTH_CONFIG`, `null` khi không có biến). So token: sha256 hai bên rồi `timingSafeEqual`, duyệt hết danh sách không dừng sớm. Template chỉ chứa cơ chế; tên bên gọi và việc bắt buộc biến nằm ở service (`config/<miền>.env.ts`, controller nội bộ). `InternalHttpService` gắn `X-Internal-Token` và đổi lỗi xác thực nội bộ của đích thành `503 NOT_EXECUTED` (`API_Spec.md §3`). Logger ẩn `x-internal-token` (độ sâu 0–3 như các khóa nhạy cảm khác).
+
 `StorageService` không tạo bucket (v2.2, ADR-0016): bucket trong `S3_BUCKETS` phải có sẵn trên kho (tạo tay trên dashboard R2); service khởi động không gửi lệnh S3 nào. `S3_BUCKETS` chỉ dùng cho health check `s3` (`HeadBucket` bucket đầu, rỗng thì `ListBuckets`) và để service kiểm biến bắt buộc. Token chỉ cần quyền đọc/ghi object, không cần quyền tạo bucket.
 
 `createUuidParamPipe(field = 'id')` (`common/errors/uuid-param.pipe.ts`, v1.3, phạm vi v2.0): pipe kiểm tham số đường dẫn là UUID, lỗi trả `400 VALIDATION_FAILED`, message "<field> phải là UUID", `details: [{ field, errors }]`, đúng hợp đồng `contracts/openapi/*-internal.v1.yaml`. Dùng cho **mọi** tham số đường dẫn kiểu UUID, công khai và nội bộ (C19, 2026-11-19). Không dùng `new ParseUUIDPipe()` trần (trả `BAD_REQUEST`); luật ESLint `no-restricted-imports` ở `eslint.config.mjs` gốc chặn import `ParseUUIDPipe` trong `services/*/src` (bắt cả `new ParseUUIDPipe()` lẫn truyền class), trừ chính `uuid-param.pipe.ts`.
@@ -122,10 +129,13 @@ Làm theo `services/_template-nest/README.md §1` (PowerShell, robocopy). Việc
 | `test/contracts-helper.e2e-spec.ts` | `expectResponseMatchesOpenApi`: khớp, thừa trường, thiếu trường, sai format, `$ref` response, status/đường dẫn/spec không có |
 | `src/common/response/page-query.dto.spec.ts` | `PageQueryDto`: mặc định `page=1`, `pageSize=20`; ép kiểu query; từ chối `page < 1`, `pageSize` ngoài 1–50; `skip` |
 | `test/idempotency.e2e-spec.ts` | Replay, `422`, `409` |
-| `test/http-client.e2e-spec.ts`, `http-client-defaults.e2e-spec.ts` | Retry, timeout, giữ nguyên `4xx`, truyền `X-Request-ID` |
-| `test/logging.e2e-spec.ts` | Log JSON có `correlationId` |
+| `test/http-client.e2e-spec.ts`, `http-client-defaults.e2e-spec.ts` | Retry, timeout, giữ nguyên `4xx`, truyền `X-Request-ID`; gắn `X-Internal-Token`, đích trả lỗi xác thực nội bộ → `503 NOT_EXECUTED` không retry (v2.3) |
+| `test/logging.e2e-spec.ts` | Log JSON có `correlationId`; `x-internal-token` bị ẩn (v2.3) |
 | `test/health.e2e-spec.ts` | `200`/`503` theo phụ thuộc |
 | `test/auth.e2e-spec.ts` | Guard JWT, vai trò (chạy qua `JwtTokenVerifier`, kết quả không đổi) |
+| `src/common/auth/internal-auth.config.spec.ts` | `parseInternalCallerTokens`: trống → `null`; đúng dạng → map; sai tên, token ngắn, trùng tên, trùng token → lỗi không chứa token (v2.3) |
+| `src/common/auth/internal-service.guard.spec.ts` | 6 dòng của `API_Spec.md §3a`; token độ dài khác vẫn `401` không ném; nhiều bên gọi, khớp mục cuối (v2.3) |
+| `test/internal-auth.e2e-spec.ts` | Route mẫu nội bộ qua HTTP: không/sai token `401`, bên khác `403`, đúng `200`, chưa cấu hình `503`, route `/internal` thiếu `@InternalApi` `403`; route công khai không đổi (v2.3) |
 | `test/messaging.infra-spec.ts` | Outbox, inbox, DLQ với RabbitMQ thật |
 | `src/storage/storage.service.spec.ts` | `headObject`: có object → `{ contentLength, contentType }`; `NotFound`/`NoSuchKey` → `null`; lỗi khác ném lại (v2.1). Khởi động app có `S3_BUCKETS` không gửi lệnh S3 nào (v2.2) |
 | `test/storage.infra-spec.ts` | Health `s3`, presign PUT/GET, `headObject` với S3 thật, bucket có sẵn `S3_TEST_BUCKET`, chỉ xóa key của lượt chạy. `.env` gốc thiếu `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` hoặc `S3_TEST_BUCKET` → bỏ qua cả file (v2.2) |

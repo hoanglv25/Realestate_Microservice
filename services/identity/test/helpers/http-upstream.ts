@@ -63,6 +63,35 @@ export function startUpstream(): Promise<void> {
           },
           meta: { correlationId: 'upstream-own', timestamp: new Date().toISOString() },
         });
+      // Đích từ chối xác thực nội bộ (ADR-0017): bên gọi phải đổi thành 503 NOT_EXECUTED, không retry
+      case '/internal-auth-401':
+        return json(401, {
+          error: { code: 'INTERNAL_AUTH_INVALID', message: 'Thiếu hoặc sai token xác thực nội bộ' },
+          meta: { correlationId: 'upstream-own', timestamp: new Date().toISOString() },
+        });
+      case '/internal-auth-403':
+        return json(403, {
+          error: {
+            code: 'INTERNAL_CALLER_FORBIDDEN',
+            message: 'Service gọi không được phép dùng API nội bộ này',
+            details: { caller: 'example-caller' },
+          },
+          meta: { correlationId: 'upstream-own', timestamp: new Date().toISOString() },
+        });
+      case '/internal-auth-503':
+        return json(503, {
+          error: {
+            code: 'INTERNAL_AUTH_NOT_CONFIGURED',
+            message: 'Service chưa cấu hình xác thực API nội bộ',
+          },
+          meta: { correlationId: 'upstream-own', timestamp: new Date().toISOString() },
+        });
+      // 401 khác (không phải lớp nội bộ) vẫn đi nguyên văn như mọi 4xx
+      case '/user-auth-401':
+        return json(401, {
+          error: { code: 'AUTH_TOKEN_INVALID', message: 'Token không hợp lệ' },
+          meta: { correlationId: 'upstream-own', timestamp: new Date().toISOString() },
+        });
       case '/plain404':
         res.writeHead(404, { 'Content-Type': 'text/plain' });
         return res.end('not here');
@@ -112,6 +141,12 @@ export class TestHttpController {
   @Delete('delete')
   remove(@Query('path') path: string): Promise<unknown> {
     return this.http.delete(`${baseUrl}${path}`);
+  }
+
+  /** Cố ghi đè X-Internal-Token qua options.headers: wrapper phải giữ token của service. */
+  @Get('get-override-token')
+  getOverrideToken(@Query('path') path: string): Promise<unknown> {
+    return this.http.get(`${baseUrl}${path}`, { headers: { 'x-internal-token': 'gia-mao' } });
   }
 
   @Get('timeout')

@@ -7,6 +7,7 @@ import { Client } from 'pg';
 import { DataSource } from 'typeorm';
 import type { DomainEvent } from '../src/messaging/domain-event';
 import { expectEventMatchesContract } from './helpers/contracts';
+import { TEST_INTERNAL_TOKEN } from './helpers/internal-auth';
 import type { TestApp } from './helpers/create-test-app';
 import { INFRA_TEST_SCHEMA, readRootEnv } from './helpers/infra';
 
@@ -66,7 +67,12 @@ describe('rental với hạ tầng thật (listing, payment giả)', () => {
   const jwt = new JwtService();
 
   const listings = new Map<string, FakeListing>();
-  const calls: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
+  const calls: Array<{
+    method: string;
+    path: string;
+    body: Record<string, unknown>;
+    token?: string | string[];
+  }> = [];
   /** payment giả trả lỗi `paymentFailStatus` cho `paymentFailTimes` lần tạo order kế tiếp (wrapper có retry). */
   let paymentFailStatus = 0;
   let paymentFailTimes = 0;
@@ -123,7 +129,7 @@ describe('rental với hạ tầng thật (listing, payment giả)', () => {
     void (async () => {
       const body = await readJson(req);
       const path = req.url ?? '';
-      calls.push({ method: req.method ?? '', path, body });
+      calls.push({ method: req.method ?? '', path, body, token: req.headers['x-internal-token'] });
       let m = /^\/internal\/listings\/([^/]+)$/.exec(path);
       if (m && req.method === 'GET') {
         const l = listings.get(m[1]);
@@ -372,6 +378,8 @@ describe('rental với hạ tầng thật (listing, payment giả)', () => {
       // listing giả nhận đúng depositId, hạn giữ chỗ = expiresAt của đơn
       const hold = calls.find((c) => c.path === `/internal/listings/${l.id}/holds`)!;
       expect(hold.body).toEqual({ depositId: data.depositId, heldUntil: data.expiresAt });
+      // ADR-0017: ListingClient, PaymentClient gửi token của rental qua InternalHttpService
+      expect(calls.every((c) => c.token === TEST_INTERNAL_TOKEN)).toBe(true);
     });
 
     it('test 2: số tiền, chủ tin, tiêu đề lấy từ bản chụp listing (BR-04); body có amountVnd bị từ chối', async () => {

@@ -5,6 +5,7 @@ import { DataSource } from 'typeorm';
 import type { DomainEvent } from '../src/messaging/domain-event';
 import { expectEventMatchesContract } from './helpers/contracts';
 import type { TestApp } from './helpers/create-test-app';
+import { internalAuth } from './helpers/internal-auth';
 import { INFRA_TEST_SCHEMA } from './helpers/infra';
 
 /**
@@ -332,7 +333,7 @@ describe('Webhook payOS với hạ tầng thật', () => {
       const body = await webhook({ orderCode: o.orderCode, amount: 2_000, reference: ref() });
       const [hook, cancel] = await Promise.all([
         post(body),
-        t.http().post(`/internal/payment-orders/${o.depositId}/cancel`),
+        t.http().post(`/internal/payment-orders/${o.depositId}/cancel`).set(internalAuth()),
       ]);
       expect(hook.status).toBe(200);
       const final = await order(o.id);

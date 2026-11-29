@@ -35,7 +35,7 @@ Hình thức: mục lục tự động, đánh số hình và bảng, trích d�
 - [ ] Bảng 5.3 không còn "Chưa đo".
 - [ ] Phụ lục A cột "Kết quả thực hiện" đã điền; Phụ lục C khai báo AI theo thực tế.
 
-**Hạn chế ghi thật** (Báo cáo v2 Bảng 7.1, cập nhật theo kết quả): chuyển khoản tay, phụ thuộc payOS và đường hầm, giữ chỗ 10 phút, người xem trực tiếp bị người đặt web vượt trước, một container Postgres, một gateway, `/internal` tin mạng Docker, access token không thu hồi được, chưa có circuit breaker (nếu chưa làm X1), image Silo bên thứ ba, queue dự phòng chưa dùng.
+**Hạn chế ghi thật** (Báo cáo v2 Bảng 7.1, cập nhật theo kết quả): chuyển khoản tay, phụ thuộc payOS và đường hầm, giữ chỗ 10 phút, người xem trực tiếp bị người đặt web vượt trước, một container Postgres, một gateway, token API nội bộ tĩnh, không mTLS (ADR-0017), access token không thu hồi được, chưa có circuit breaker (nếu chưa làm X1), image Silo bên thứ ba, queue dự phòng chưa dùng.
 
 Thêm từ quyết định 2026-11-12 (`implementation/van-de-can-quyet-dinh.md` D): **không có hồ sơ người thuê** (Báo cáo §1.3, Bảng 2.3, §3.1, §4.5 có nhắc "nộp hồ sơ"); **mỗi tài khoản một vai trò**, ai vừa thuê vừa cho thuê phải dùng hai email.
 

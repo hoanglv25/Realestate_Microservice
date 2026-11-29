@@ -4,7 +4,7 @@
 |---|---|
 | **Chức năng** | Tạo link, nhận webhook, hủy link khi hết hạn, tiền đến muộn |
 | **Tham chiếu** | `API_Spec.md`, `Component_Class_Design.md`, ADR-0009, Báo cáo v2 Hình 3.7, 3.9, 3.11 |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-22 — v1.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.4 |
 
 ## 1. Tạo link
 
