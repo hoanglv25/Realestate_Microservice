@@ -1,4 +1,5 @@
 import { QueryFailedError } from 'typeorm';
+import type { ListingSnapshot } from '../clients/listing.client';
 import { AppException } from '../../common/errors/app.exception';
 import { RentalError } from '../errors/rental.errors';
 import { DepositSagaService } from './deposit-saga.service';
@@ -6,10 +7,11 @@ import { DepositSagaService } from './deposit-saga.service';
 const TENANT = '11111111-1111-4111-8111-111111111111';
 const OWNER = '22222222-2222-4222-8222-222222222222';
 const LISTING = '33333333-3333-4333-8333-333333333333';
-const SNAPSHOT = {
+const SNAPSHOT: ListingSnapshot = {
   id: LISTING,
   ownerId: OWNER,
   title: 'Phòng 25m2',
+  listingType: 'RENT',
   depositAmountVnd: 3_000_000,
   status: 'AVAILABLE',
   approvalStatus: 'APPROVED',
@@ -166,9 +168,12 @@ describe('DepositSagaService.start: lỗi trước khi có đơn (Processing_Flo
     ['chưa duyệt', { approvalStatus: 'PENDING_REVIEW' }],
     ['đang HELD', { status: 'HELD' }],
     ['HIDDEN', { status: 'HIDDEN' }],
+    // test 19 (v1.5, RE.LISTING v2.0): tin cần bán không nhận đặt cọc
+    ['SALE (cần bán)', { listingType: 'SALE', depositAmountVnd: null }],
+    ['cọc null (phòng thủ)', { depositAmountVnd: null }],
   ])('bản chụp %s -> 409 LISTING_NOT_AVAILABLE, không giữ chỗ, vẫn nhả khóa', async (_, over) => {
     const { service, listing, lock } = setup();
-    listing.getSnapshot.mockResolvedValueOnce({ ...SNAPSHOT, ...over });
+    listing.getSnapshot.mockResolvedValueOnce({ ...SNAPSHOT, ...over } as ListingSnapshot);
     expect(await codeOf(service.start(TENANT, LISTING))).toBe(RentalError.LISTING_NOT_AVAILABLE);
     expect(listing.hold).not.toHaveBeenCalled();
     expect(lock.release).toHaveBeenCalledWith(LISTING, 'tok');

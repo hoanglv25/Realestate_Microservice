@@ -57,9 +57,16 @@ export class DepositSagaService {
     const token = await this.lock.acquire(listingId); // 409 RENTAL_DEPOSIT_IN_PROGRESS
     try {
       const snap = await this.listing.getSnapshot(listingId); // 404/503/504 chuyển nguyên
-      if (snap.approvalStatus !== 'APPROVED' || snap.status !== 'AVAILABLE') {
+      // RE.DEPOSIT_SAGA v1.5: tin SALE (cần bán, cọc null) không nhận đặt cọc; không gọi giữ chỗ
+      if (
+        snap.approvalStatus !== 'APPROVED' ||
+        snap.status !== 'AVAILABLE' ||
+        snap.listingType === 'SALE' ||
+        snap.depositAmountVnd === null
+      ) {
         throw listingNotAvailable();
       }
+      const amountVnd = snap.depositAmountVnd; // BR-04: bản chụp, không nhận từ client
       const depositId = randomUUID();
       const expiresAt = new Date(Date.now() + this.config.holdTtlSeconds * 1000);
       await this.listing.hold(listingId, depositId, expiresAt); // không retry; lỗi chuyển nguyên, chưa có đơn
@@ -70,7 +77,7 @@ export class DepositSagaService {
         tenantId,
         ownerId: snap.ownerId,
         listingTitle: snap.title,
-        amountVnd: snap.depositAmountVnd, // BR-04: bản chụp, không nhận từ client
+        amountVnd,
         status: 'PENDING_PAYMENT',
         expiresAt,
       };
@@ -83,7 +90,7 @@ export class DepositSagaService {
             listingId,
             tenantId,
             ownerId: snap.ownerId,
-            amountVnd: snap.depositAmountVnd,
+            amountVnd,
             expiresAt: expiresAt.toISOString(),
           });
         });
@@ -99,7 +106,7 @@ export class DepositSagaService {
         depositId,
         status: 'PENDING_PAYMENT',
         listingId,
-        amountVnd: snap.depositAmountVnd,
+        amountVnd,
         expiresAt: expiresAt.toISOString(),
         holdRemainingSeconds: Math.max(0, Math.floor((expiresAt.getTime() - Date.now()) / 1000)),
         checkoutUrl: order.checkoutUrl,
