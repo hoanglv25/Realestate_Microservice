@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
+import { depositOf } from '../../src/listing/services/listing-deposit.rules';
 
 /**
  * Tin dựng bằng SQL trực tiếp cho test hạ tầng (đặt được `status`, `approval_status`, `held_*` mà API không cho).
@@ -8,7 +9,10 @@ import type { Client } from 'pg';
  */
 export interface FixtureListing {
   ownerId?: string;
-  /** v2.0. `SALE` mà không ghi `depositAmountVnd` → cọc `NULL` (CHECK `CK_listings_deposit_by_type`). */
+  /**
+   * v2.0. `SALE` mà không ghi `depositAmountVnd` → cọc `NULL` (CHECK `CK_listings_deposit_by_type`).
+   * v2.2: `RENT` mà không ghi → `depositOf(priceVnd)` như service; ghi số tùy ý được (test migration).
+   */
   listingType?: 'RENT' | 'SALE';
   title?: string;
   description?: string | null;
@@ -41,7 +45,7 @@ export async function insertListing(pg: Client, over: FixtureListing = {}): Prom
     description: null,
     propertyType: 'ROOM',
     priceVnd: 3500000,
-    depositAmountVnd: 3500000,
+    depositAmountVnd: null as number | null,
     areaM2: 25.5,
     address: '1 Đại Cồ Việt',
     district: 'Hai Bà Trưng',
@@ -60,7 +64,9 @@ export async function insertListing(pg: Client, over: FixtureListing = {}): Prom
     bathrooms: null as number | null,
     ...over,
   };
-  if (f.listingType === 'SALE' && over.depositAmountVnd === undefined) f.depositAmountVnd = null;
+  if (over.depositAmountVnd === undefined) {
+    f.depositAmountVnd = f.listingType === 'SALE' ? null : depositOf(f.priceVnd);
+  }
   const res = await pg.query<{ id: string }>(
     `INSERT INTO listings
        (owner_id, title, description, property_type, price_vnd, deposit_amount_vnd, area_m2,

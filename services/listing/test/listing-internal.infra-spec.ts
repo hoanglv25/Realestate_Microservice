@@ -114,6 +114,16 @@ describe('API nội bộ giữ chỗ, đổi trạng thái với hạ tầng th�
       matches(SNAPSHOT_PATH, 'GET', 200, res.body);
     });
 
+    it('Test 45 (v2.2): tin RENT → depositAmountVnd là số tự tính 10% giá, khớp hợp đồng', async () => {
+      // Route 2 ghi deposit_amount_vnd cùng price_vnd (listing-crud test 44); bản chụp đọc thẳng cột
+      // (Test 20), nên sau khi sửa giá đơn mới nhận cọc mới. Ở đây dựng tin có cọc theo luật v2.2.
+      const id = await insertListing(pg, { priceVnd: 4000000 });
+      const res = await snapshot(id);
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({ listingType: 'RENT', depositAmountVnd: 400000 });
+      matches(SNAPSHOT_PATH, 'GET', 200, res.body);
+    });
+
     it('Test 33 (v2.0): tin SALE → listingType SALE, depositAmountVnd null, khớp hợp đồng', async () => {
       const id = await insertListing(pg, { listingType: 'SALE' });
       const res = await snapshot(id);

@@ -78,7 +78,6 @@ describe('Sản phẩm, duyệt, ảnh với hạ tầng thật', () => {
     description: 'Sạch sẽ',
     propertyType: 'ROOM',
     priceVnd: 3500000,
-    depositAmountVnd: 3500000,
     areaM2: 25.5,
     address: '1 Đại Cồ Việt',
     cityId: cid('Hà Nội'),
@@ -283,7 +282,7 @@ describe('Sản phẩm, duyệt, ảnh với hạ tầng thật', () => {
         approvalStatus: 'PENDING_REVIEW',
         status: 'AVAILABLE',
         priceVnd: 3500000,
-        depositAmountVnd: 3500000,
+        depositAmountVnd: 350000, // v2.2: 10% giá thuê, service tự tính
         areaM2: 25.5,
         amenities: ['WIFI', 'FRIDGE'],
         rejectReason: null,
@@ -364,11 +363,10 @@ describe('Sản phẩm, duyệt, ảnh với hạ tầng thật', () => {
       expect(results.filter((r) => r.status === 409)).toHaveLength(4);
     });
 
-    it('sửa tin APPROVED: nội dung hiển thị → PENDING_REVIEW và hết công khai; giá/cọc/diện tích/tiện ích → giữ APPROVED', async () => {
+    it('sửa tin APPROVED: nội dung hiển thị → PENDING_REVIEW và hết công khai; giá (cọc tính lại)/diện tích/tiện ích → giữ APPROVED', async () => {
       const id = await newListing(landlordA, {}, true);
       for (const patch of [
         { priceVnd: 4000000 },
-        { depositAmountVnd: 5000000 },
         { areaM2: 30 },
         { amenities: ['WIFI', 'PARKING'] },
         { title: 'Phòng 25m2 gần ĐH Bách Khoa' }, // gửi lại đúng giá trị cũ
@@ -880,16 +878,12 @@ describe('Sản phẩm, duyệt, ảnh với hạ tầng thật', () => {
   });
 
   describe('v2.0: loại tin listingType (RE.LISTING test 27–30, 32)', () => {
-    const sale = (over: Record<string, unknown> = {}) => {
-      const body: Record<string, unknown> = valid({ listingType: 'SALE', ...over });
-      if (!('depositAmountVnd' in over)) delete body.depositAmountVnd;
-      return body;
-    };
+    const sale = (over: Record<string, unknown> = {}) => valid({ listingType: 'SALE', ...over });
 
-    it('Test 27: không gửi listingType → 201 RENT, cọc như cũ', async () => {
+    it('Test 27: không gửi listingType → 201 RENT, cọc tự tính (v2.2)', async () => {
       const res = await as(landlordA.token).post('/api/v1/listings', valid());
       expect(res.status).toBe(201);
-      expect(res.body.data).toMatchObject({ listingType: 'RENT', depositAmountVnd: 3500000 });
+      expect(res.body.data).toMatchObject({ listingType: 'RENT', depositAmountVnd: 350000 });
       expect((await row(res.body.data.id)).listing_type).toBe('RENT');
     });
 
@@ -916,14 +910,11 @@ describe('Sản phẩm, duyệt, ảnh với hạ tầng thật', () => {
       ).toBe('SALE');
     });
 
-    it('Test 29: SALE có cọc, RENT thiếu cọc, listingType lạ → 400 VALIDATION_FAILED đúng trường, không tạo', async () => {
+    it('Test 29: SALE có cọc (v2.2: trường lạ), listingType lạ → 400 VALIDATION_FAILED đúng trường, không tạo', async () => {
       const before = (await pg.query(`SELECT count(*)::int AS n FROM listings`)).rows[0].n;
-      const rentNoDeposit = valid({ listingType: 'RENT' }) as Record<string, unknown>;
-      delete rentNoDeposit.depositAmountVnd;
       for (const [body, field] of [
         [sale({ depositAmountVnd: 1000000 }), 'depositAmountVnd'],
         [sale({ depositAmountVnd: null }), 'depositAmountVnd'],
-        [rentNoDeposit, 'depositAmountVnd'],
         [valid({ listingType: 'LEASE' }), 'listingType'],
       ] as const) {
         const res = await as(landlordA.token).post('/api/v1/listings', body);
@@ -936,7 +927,7 @@ describe('Sản phẩm, duyệt, ảnh với hạ tầng thật', () => {
       expect((await pg.query(`SELECT count(*)::int AS n FROM listings`)).rows[0].n).toBe(before);
     });
 
-    it('Test 30: sửa listingType → 400 (trường lạ); sửa cọc của tin SALE → 400; sửa giá tin SALE → 200, cọc vẫn null', async () => {
+    it('Test 30: sửa listingType → 400 (trường lạ); sửa cọc → 400 (v2.2: trường lạ); sửa giá tin SALE → 200, cọc vẫn null', async () => {
       const rentId = await newListing(landlordA);
       const saleId = (await as(landlordA.token).post('/api/v1/listings', sale())).body.data
         .id as string;
@@ -952,16 +943,10 @@ describe('Sản phẩm, duyệt, ảnh với hạ tầng thật', () => {
         depositAmountVnd: 2000000,
       });
       expect(deposit.status).toBe(400);
-      expect(deposit.body.error.details).toEqual([
-        { field: 'depositAmountVnd', errors: ['Tin SALE (cần bán) không có depositAmountVnd'] },
+      expect((deposit.body.error.details as Array<{ field: string }>).map((d) => d.field)).toEqual([
+        'depositAmountVnd',
       ]);
       expect((await row(saleId)).version).toBe(before.version);
-
-      // người khác gửi cọc lên tin SALE: 403 trước 400 (thứ tự §1.2)
-      const other = await as(landlordB.token).patch(`/api/v1/listings/${saleId}`, {
-        depositAmountVnd: 2000000,
-      });
-      expect(other.status).toBe(403);
 
       const price = await as(landlordA.token).patch(`/api/v1/listings/${saleId}`, {
         priceVnd: 2500000000,
@@ -998,6 +983,158 @@ describe('Sản phẩm, duyệt, ảnh với hạ tầng thật', () => {
       const both = await ids(''); // hai tin mới nhất, nằm trong trang đầu (newest)
       expect(both[saleId]).toBe('SALE');
       expect(both[rentId]).toBe('RENT');
+    });
+  });
+
+  describe('v2.2: tiền cọc tự tính 10% giá thuê (RE.LISTING test 41–44, 47; C33)', () => {
+    const count = async () => (await pg.query(`SELECT count(*)::int AS n FROM listings`)).rows[0].n;
+
+    it.each([
+      [3500000, 350000],
+      [500000, 50000], // đúng giá tối thiểu
+      [2345000, 235000], // .5 làm tròn lên
+      [2344999, 234000],
+    ])('Test 41: tạo tin RENT giá %d → 201, cọc %d ở response và DB', async (priceVnd, deposit) => {
+      const res = await as(landlordA.token).post('/api/v1/listings', valid({ priceVnd }));
+      expect(res.status).toBe(201);
+      expect(res.body.data).toMatchObject({
+        listingType: 'RENT',
+        priceVnd,
+        depositAmountVnd: deposit,
+      });
+      expect(Number((await row(res.body.data.id)).deposit_amount_vnd)).toBe(deposit);
+    });
+
+    it('Test 42: tạo tin gửi depositAmountVnd (RENT, SALE, null) → 400 trường lạ, không tạo; sửa tin gửi cọc → 400, tin không đổi', async () => {
+      const before = await count();
+      for (const body of [
+        valid({ depositAmountVnd: 350000 }),
+        valid({ listingType: 'SALE', depositAmountVnd: 350000 }),
+        valid({ depositAmountVnd: null }),
+      ]) {
+        const res = await as(landlordA.token).post('/api/v1/listings', body);
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_FAILED');
+        expect((res.body.error.details as Array<{ field: string }>).map((d) => d.field)).toEqual([
+          'depositAmountVnd',
+        ]);
+      }
+      expect(await count()).toBe(before);
+
+      const id = await newListing(landlordA);
+      const old = await row(id);
+      const res = await as(landlordA.token).patch(`/api/v1/listings/${id}`, {
+        depositAmountVnd: 9000000,
+      });
+      expect(res.status).toBe(400);
+      expect((res.body.error.details as Array<{ field: string }>).map((d) => d.field)).toEqual([
+        'depositAmountVnd',
+      ]);
+      const now = await row(id);
+      expect(now.version).toBe(old.version);
+      expect(Number(now.deposit_amount_vnd)).toBe(350000);
+    });
+
+    it('Test 43: tạo tin RENT giá 499 999 → 400 priceVnd (thông báo dùng chung), không tạo; SALE giá 1 → 201, cọc null', async () => {
+      const before = await count();
+      for (const over of [{ priceVnd: 499999 }, { listingType: 'RENT', priceVnd: 499999 }]) {
+        const res = await as(landlordA.token).post('/api/v1/listings', valid(over));
+        expect(res.status).toBe(400);
+        expect(res.body.error.details).toEqual([
+          { field: 'priceVnd', errors: ['Giá thuê tối thiểu 500.000 đ'] },
+        ]);
+      }
+      expect(await count()).toBe(before);
+
+      const sale = await as(landlordA.token).post(
+        '/api/v1/listings',
+        valid({ listingType: 'SALE', priceVnd: 1 }),
+      );
+      expect(sale.status).toBe(201);
+      expect(sale.body.data).toMatchObject({
+        listingType: 'SALE',
+        priceVnd: 1,
+        depositAmountVnd: null,
+      });
+    });
+
+    it('Test 44: sửa giá tin RENT APPROVED → cọc tính lại cùng UPDATE, giữ APPROVED; sửa trường khác → cọc giữ', async () => {
+      const id = await newListing(landlordA, {}, true);
+      const price = await as(landlordA.token).patch(`/api/v1/listings/${id}`, {
+        priceVnd: 4000000,
+      });
+      expect(price.status).toBe(200);
+      expect(price.body.data).toMatchObject({
+        priceVnd: 4000000,
+        depositAmountVnd: 400000,
+        approvalStatus: 'APPROVED',
+      });
+      expect(Number((await row(id)).deposit_amount_vnd)).toBe(400000);
+
+      const area = await as(landlordA.token).patch(`/api/v1/listings/${id}`, { areaM2: 40 });
+      expect(area.status).toBe(200);
+      expect(area.body.data.depositAmountVnd).toBe(400000);
+
+      // gửi lại đúng giá cũ: không ghi gì (classifyEdit), cọc giữ
+      const v = (await row(id)).version;
+      await as(landlordA.token).patch(`/api/v1/listings/${id}`, { priceVnd: 4000000 });
+      expect((await row(id)).version).toBe(v);
+    });
+
+    it('Test 44: sửa giá tin RENT xuống 499 999 → 400 priceVnd, tin không đổi; thứ tự 404 → 403 → 2b', async () => {
+      const id = await newListing(landlordA);
+      const old = await row(id);
+      const low = await as(landlordA.token).patch(`/api/v1/listings/${id}`, { priceVnd: 499999 });
+      expect(low.status).toBe(400);
+      expect(low.body.error).toMatchObject({
+        code: 'VALIDATION_FAILED',
+        details: [{ field: 'priceVnd', errors: ['Giá thuê tối thiểu 500.000 đ'] }],
+      });
+      const now = await row(id);
+      expect(now.version).toBe(old.version);
+      expect(Number(now.price_vnd)).toBe(3500000);
+      expect(Number(now.deposit_amount_vnd)).toBe(350000);
+
+      const other = await as(landlordB.token).patch(`/api/v1/listings/${id}`, { priceVnd: 499999 });
+      expect(other.status).toBe(403);
+      const missing = await as(landlordA.token).patch(`/api/v1/listings/${randomUUID()}`, {
+        priceVnd: 499999,
+      });
+      expect(missing.status).toBe(404);
+
+      // 2b trước 2a: giá sai và cặp tỉnh/quận sai cùng lúc → báo giá
+      const both = await as(landlordA.token).patch(`/api/v1/listings/${id}`, {
+        priceVnd: 499999,
+        cityId: cid('Hà Nội'),
+        districtId: randomUUID(),
+      });
+      expect(both.status).toBe(400);
+      expect((both.body.error.details as Array<{ field: string }>).map((d) => d.field)).toEqual([
+        'priceVnd',
+      ]);
+    });
+
+    it('Test 44: sửa giá tin SALE về 1 → 200, cọc vẫn null (không áp giá tối thiểu)', async () => {
+      const saleId = (
+        await as(landlordA.token).post('/api/v1/listings', valid({ listingType: 'SALE' }))
+      ).body.data.id as string;
+      const res = await as(landlordA.token).patch(`/api/v1/listings/${saleId}`, { priceVnd: 1 });
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({ priceVnd: 1, depositAmountVnd: null });
+      expect((await row(saleId)).deposit_amount_vnd).toBeNull();
+    });
+
+    it('Test 47: số truy vấn tạo tin, sửa giá không tăng (Processing_Flow.md §5: tạo ≤ 4, sửa ≤ 4)', async () => {
+      const owner = as(landlordA.token);
+      let id = '';
+      const create = await countQueries(async () => {
+        id = (await owner.post('/api/v1/listings', valid())).body.data.id;
+      });
+      const updatePrice = await countQueries(() =>
+        owner.patch(`/api/v1/listings/${id}`, { priceVnd: 5000000 }),
+      );
+      expect(create).toBeLessThanOrEqual(4);
+      expect(updatePrice).toBeLessThanOrEqual(3); // đọc khóa, UPDATE, ảnh — không thêm truy vấn
     });
   });
 
