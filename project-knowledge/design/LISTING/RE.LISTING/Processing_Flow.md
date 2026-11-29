@@ -4,7 +4,7 @@
 |---|---|
 | **Chức năng** | Quản lý sản phẩm, tải ảnh, tìm kiếm, giữ chỗ và đổi trạng thái theo đơn |
 | **Tham chiếu** | `API_Spec.md`, `Component_Class_Design.md`, ADR-0010 |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-29 — v2.1 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31; v2.1 `bedrooms`/`bathrooms`: C32 — `implementation/van-de-can-quyet-dinh.md`) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.2 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33 — `implementation/van-de-can-quyet-dinh.md`) |
 
 ## 1. Vòng đời trạng thái BĐS
 
@@ -78,8 +78,8 @@ Một câu `UPDATE listings SET deleted_at = now() WHERE id AND owner_id AND sta
 | Bản chụp nội bộ | 1 |
 | Chi tiết | 2 (tin + ảnh) |
 | Của tôi | 3 (count + data + ảnh của trang) |
-| Thêm, ẩn, hiện | 1–3 (ghi có điều kiện, 0 dòng thì đọc lại để chọn lỗi, đọc ảnh cho response); thêm tin cộng 1 kiểm cặp `cityId`/`districtId` (v1.5) → tối đa 4 |
-| Sửa | 3 (đọc tin, `UPDATE ... RETURNING`, ảnh); cộng 1 kiểm cặp khi body có `cityId`/`districtId` (v1.5) → tối đa 4 |
+| Thêm, ẩn, hiện | 1–3 (ghi có điều kiện, 0 dòng thì đọc lại để chọn lỗi, đọc ảnh cho response); thêm tin cộng 1 kiểm cặp `cityId`/`districtId` (v1.5) → tối đa 4. v2.2: cọc tính trong bộ nhớ, ghi cùng `INSERT` → không thêm truy vấn |
+| Sửa | 3 (đọc tin, `UPDATE ... RETURNING`, ảnh); cộng 1 kiểm cặp khi body có `cityId`/`districtId` (v1.5) → tối đa 4. v2.2: kiểm giá tối thiểu trên dòng đã đọc, cọc tính trong bộ nhớ và ghi cùng `UPDATE` → không thêm truy vấn |
 | Xóa mềm | 1, cộng 1 khi 0 dòng |
 | Xác nhận ảnh | 5 (đọc tin, khóa tin + đếm + thêm ảnh + đổi duyệt trong một transaction; `HeadObject` ngoài transaction) |
 | Duyệt, từ chối | 3 (`UPDATE ... RETURNING`, đọc lại khi 0 dòng, ảnh) |

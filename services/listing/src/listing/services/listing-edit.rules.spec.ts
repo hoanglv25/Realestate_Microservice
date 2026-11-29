@@ -1,4 +1,4 @@
-import { classifyEdit, EditClassification, resubmits } from './listing-edit.rules';
+import { classifyEdit, EditableFields, EditClassification, resubmits } from './listing-edit.rules';
 import { ApprovalStatus } from '../entities/listing.enums';
 
 const current = {
@@ -6,7 +6,6 @@ const current = {
   description: 'Sạch sẽ',
   propertyType: 'ROOM',
   priceVnd: 3000000,
-  depositAmountVnd: 3000000,
   areaM2: 25,
   bedrooms: 1,
   bathrooms: null,
@@ -19,6 +18,15 @@ const current = {
 } as const;
 
 describe('classifyEdit', () => {
+  it('v2.2: tiền cọc không còn là trường người dùng sửa (service tính từ priceVnd)', () => {
+    const fields: Array<keyof EditableFields> = ['priceVnd', 'areaM2'];
+    expect(fields).not.toContain('depositAmountVnd');
+    expect(classifyEdit(current, { priceVnd: 3500000 })).toEqual({
+      changed: ['priceVnd'],
+      display: false,
+    });
+  });
+
   it('test 37 (v2.1): đổi bedrooms, bathrooms (kể cả về null) không phải nội dung hiển thị', () => {
     const result = classifyEdit(current, { bedrooms: 2, bathrooms: 1 });
     expect(result).toEqual({ changed: ['bedrooms', 'bathrooms'], display: false });
@@ -55,7 +63,6 @@ describe('classifyEdit', () => {
 
   it.each([
     ['priceVnd', { priceVnd: 3500000 }],
-    ['depositAmountVnd', { depositAmountVnd: 4000000 }],
     ['areaM2', { areaM2: 30 }],
     ['amenities', { amenities: ['WIFI', 'PARKING'] }],
   ])('đổi %s không phải nội dung hiển thị', (field, patch) => {

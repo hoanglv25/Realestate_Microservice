@@ -1,84 +1,115 @@
 ---
-task: T1.5 Gỡ Mailpit, email identity qua SMTP thật
-created: 2026-11-28
+task: T1.7 Tiền cọc tự tính bằng 10% giá thuê
+created: 2026-11-30
 status: in_progress
-phase: implementation/PHASE-1.md#T1.5 (task ngoài kế hoạch, A đồng ý 2026-11-28; mục PHASE-1 thêm ở Bước 2)
-branch: feature/T1.5-remove-mailpit (từ `develop` tại `9afb803`)
+phase: implementation/PHASE-1.md#T1.7 (task ngoài kế hoạch, A đồng ý — C33 2026-11-29, bổ sung 2026-11-30)
+branch: feature/T1.7-deposit-ten-percent (từ `develop` tại `35586e4`)
 ---
 
 ## Mô tả
 
-Bỏ container Mailpit khỏi hạ tầng dev. identity gửi OTP, link đặt lại mật khẩu qua SMTP thật (Gmail App Password) cấu hình ở `.env`; `test:infra` của identity không còn phụ thuộc Mailpit. Đảo quyết định 2026-11-12 "Email qua Mailpit — hạ tầng bắt buộc của identity" (`van-de-can-quyet-dinh.md`). Người làm: A cùng Claude.
+Tin `RENT`: listing tự tính `depositAmountVnd = round(priceVnd / 10 000) × 1 000` khi tạo tin và khi sửa `priceVnd`; chủ trọ không nhập (gửi → `400`). Giá thuê tin `RENT` ≥ 500.000 đ. Tin `SALE` không đổi. Migration tính lại mọi tin `RENT`, thêm CHECK giá tối thiểu. Người làm: A cùng Claude.
 
 ## Thiết kế liên quan
 
-`design/IDENTITY/RE.IDENTITY/` (API_Spec, Component_Class_Design, Processing_Flow nhắc Mailpit) — sửa tài liệu + `CHANGELOG.md` trước code. Báo cáo v2 (`business-spec/RE.SRS.md`, `RE.BUSINESS_RULES.md`) có nhắc Mailpit → ghi lệch vào `van-de-can-quyet-dinh.md`.
+`design/LISTING/RE.LISTING/` v2.2 (`API_Spec.md §1.1, §1.2 mục 2b, §1.4, §6, §6.4, §7 mục 22–28`; `Component_Class_Design.md` bảng v2.2, test 40–47; `Processing_Flow.md §5`). Đã qua `architect-reviewer` 2026-11-30 (0 CRITICAL, 0 MAJOR; 5 MINOR đã sửa ở `1c5493d`).
 
 ## Đánh giá sơ bộ
 
-- Loại: hạ tầng + test + tài liệu. Service chạm: identity (test hạ tầng, comment/env), `infra/compose`, `.env.example` gốc và identity.
-- Migration: không. Hợp đồng `contracts/`: không.
-- Phần người khác sở hữu: không (mọi task giao A, chốt 2026-11-18).
+- Loại: nghiệp vụ + migration + seed + test. Service chạm: **listing** (chỉ). Không đổi `contracts/`, API nội bộ, sự kiện, mã lỗi. Không chạm phần người khác.
+- Có migration (`1733600000000`). Phụ thuộc T2.2, T2.4, T2.7 đã merge.
 
 ## Definition of Done
 
-- [x] Không còn service `mailpit` trong `infra/compose/docker-compose.yml`; identity (profile `apps`) lấy `SMTP_*`, `MAIL_FROM` từ `.env`, không `depends_on: mailpit` (`docker compose config` dev/demo/apps hợp lệ, không còn chữ mailpit; 2026-11-28)
-- [x] identity `test`, `test:e2e`, `test:infra` pass không cần Mailpit (2026-11-28, máy A, đã `docker rm -f re-mailpit`): `test` 32 suite / 357 PASS; `test:e2e` 11 / 97 PASS; `test:infra` 14 / 201 PASS. Độ nhạy: transport giả bỏ thư → `otp.infra-spec` 13/23 đỏ, khôi phục
-- [x] `RE.IDENTITY` + `CHANGELOG.md`, `van-de-can-quyet-dinh.md`, `PHASE-1.md` (mục T1.5), README, guide, walkthrough identity cập nhật; không còn hướng dẫn trỏ tới Mailpit (2026-11-28; còn nhắc Mailpit chỉ ở lịch sử: `PHASE-2.md` T2.5, mục D 2026-11-12 đã ghi "bị thay bởi C27", CHANGELOG)
-- [x] `pnpm lint`, `pnpm format:check`, `pnpm build`, `pnpm contracts:check` không lỗi (2026-11-28: build, contracts xanh; lint xanh khi bỏ `.claude/logs/**` — lỗi duy nhất ở `.claude/logs/upload-test/server.mjs` cục bộ, đã ignore git; format xanh trên file của task, cảnh báo duy nhất ở `listing-service-overview.md` chưa track của A)
-- [ ] Kiểm chứng: `pnpm infra:up` không còn `re-mailpit`; đăng ký qua Swagger → OTP về hộp thư thật; `docker compose config` hợp lệ cho profile `dev`, `demo`, `apps`
+- [x] Test 40–47 của `RE.LISTING/Component_Class_Design.md §3` pass (dán output)
+- [x] Mọi test listing (`test`, `test:e2e`, `test:infra`) và `rental test` pass
+- [ ] DB dev và seed có cọc = 10% giá thuê
+- [x] `pnpm lint`, `pnpm format:check`, `pnpm build`, `pnpm contracts:check` không lỗi (phạm vi listing)
+- [ ] Lệnh "Kiểm chứng" của T1.7 chạy đúng (compose: tạo tin 3.500.000 → cọc 350.000; gửi cọc → `400`)
+- [ ] Walkthrough listing cập nhật (gồm ghi chú payOS thật ≥ 50.000 đ); báo nhóm giao diện bỏ ô tiền cọc
 
 ## Các bước thực hiện (tổng quan)
-- [x] 1. Đọc context, đối chiếu thiết kế (2026-11-28)
-- [x] 2. Quét tái sử dụng + kế hoạch chi tiết (A duyệt 2026-11-28)
-- [x] 3. Sửa tài liệu: quyết định, thiết kế + CHANGELOG, PHASE-1 (2026-11-28)
-- [x] 4. Code + test theo playbook đang bật (test hạ tầng thay Mailpit; compose; env) (2026-11-28)
-- [ ] 5. Chạy test và lệnh kiểm chứng, xác nhận PASS
-- [ ] 6. Walkthrough identity, `code-review` 5 chiều, chuẩn bị PR (walkthrough + review xong 2026-11-28; chờ commit, PR)
+
+- [x] 1. Đọc context, đối chiếu thiết kế
+- [x] 2. Quét tái sử dụng + kế hoạch chi tiết (chờ duyệt)
+- [x] 3. Code + test theo TDD (playbook `tdd` bật, `warn`)
+- [x] 4. Migration + seed + test hạ tầng
+- [x] 5. Chạy test và lệnh kiểm chứng, xác nhận PASS (trừ compose: A chạy sau merge hoặc trước PR)
+- [x] 6. Walkthrough, `code-review` 5 chiều, chuẩn bị PR
 
 ## Tái sử dụng
-> Quét 2026-11-28 · Nguồn: `services/identity/src`, `services/identity/test/helpers`, `services/_template-nest` (src, test/helpers), `services/*/src` + `test` khác, `package.json` gốc và identity · Cách tra: grep `sendMail|MailTransport|fake.*mail|captur|smtp-server|nodemailer`, đọc `test/helpers/{infra,identity-infra,mailpit}.ts`, `mail.service(.spec).ts`, `identity.module.ts`
-> Từ khóa: mail, sendMail, transport, smtp, capture, fake · Vùng mù: không
+
+> Quét 2026-11-30 · Nguồn: `services/listing/src`, `services/_template-nest/src`, `services/{payment,rental,identity,api-gateway}/src` (chỉ phát hiện trùng), `package.json` · Cách tra: Grep regex + đọc file ứng viên
+> Từ khóa: `deposit`, `depositOf`, `calculate`, `compute`, `Math.round`, `Math.floor`, `percent`, `PERCENT`, `_RATE`, `MIN_`, `MAX_`, `VND`, `ValidatorConstraint`, `ValidateIf`, `registerDecorator`, `*.rules.ts` · Vùng mù: không
 
 | Thành phần cần | Nhóm | Vị trí đã có / lý do viết mới |
 |---|---|---|
-| Chờ có kết quả (hỏi lại) | DÙNG LẠI | `services/identity/test/helpers/infra.ts#waitFor` |
-| Thay provider khi dựng app test | DÙNG LẠI | `services/identity/test/helpers/identity-infra.ts#StartOptions.overrides` (truyền vào `createTestApp`) |
-| Token DI + kiểu transport | DÙNG LẠI | `services/identity/src/identity/services/mail.service.ts#MAIL_TRANSPORT`, `#MailTransport` |
-| Transport giả ghi nhận thư trong bộ nhớ + `waitForMails`/`otpOf`/`resetTokenOf`/`expectNoMail` | MỞ RỘNG | Thay `services/identity/test/helpers/mailpit.ts` (đọc API Mailpit) bằng `test/helpers/mail-capture.ts` giữ nguyên tên hàm, nguồn thư là bộ nhớ thay vì HTTP Mailpit. Chỉ là helper test của identity, không phải phần kỹ thuật chung của template (template không gửi mail) |
-| Thư viện SMTP giả (`smtp-server`) | — | Không dùng (chưa có trong `architecture.md §5`; chỉ cần nếu chọn phương án B ở kế hoạch) |
+| Hàm tính cọc `depositOf(priceVnd)` | VIẾT MỚI | Không có hàm tính cọc ở listing/template. Gần nhất: `services/payment/src/payment/domain/refund-amount.ts#REFUND_PERCENT, refundAmount` (hằng + hàm thuần) — khác service, không import chéo, là luật nghiệp vụ nên không đưa vào template. Theo cùng mẫu, đặt ở `services/listing/src/listing/services/listing-deposit.rules.ts` cạnh `listing-edit.rules.ts`, `listing-hold.rules.ts` |
+| Hằng `MIN_RENT_PRICE_VND`, `MIN_RENT_PRICE_MESSAGE` | VIẾT MỚI | Chưa có hằng giá tối thiểu (`create-listing.dto.ts#MAX_VND` là hằng nội bộ file; `listing.enums.ts#MAX_ROOMS` là hằng giới hạn trường). Đặt cùng file `listing-deposit.rules.ts` vì là một luật (BR-04) dùng ở DTO, service, seed |
+| Ràng buộc DTO "giá ≥ tối thiểu khi `RENT`" | MỞ RỘNG (trong file) | Thay `create-listing.dto.ts#NoDepositForSale` (cùng mẫu `@ValidatorConstraint` đọc `args.object.listingType`) bằng `MinRentPrice`; mẫu tương tự `search-listings.query.ts#IsNotLessThanField`. Không chạm phần kỹ thuật chung |
+| Lỗi `400 VALIDATION_FAILED` kèm `details` ở service | DÙNG LẠI | `listing-command.service.ts#districtNotInCity` (mẫu `AppException(ErrorCode.VALIDATION_FAILED, ..., 400, [{ field, errors }])`); thêm `rentPriceTooLow` cùng mẫu, bỏ `depositNotAllowedForSale` |
+| Báo lỗi trường lạ `depositAmountVnd` | DÙNG LẠI | `services/listing/src/common/errors/validation-pipe.factory.ts#createValidationPipe` (`forbidNonWhitelisted`, `flattenValidationErrors` → `field: depositAmountVnd`) |
+| Migration | DÙNG LẠI mẫu | `src/database/migrations/1733500000000-listings-rooms.ts` (một transaction mặc định TypeORM, glob ở `data-source.ts`) |
+| Fixture test | MỞ RỘNG | `test/helpers/listing-fixtures.ts#insertListing`: mặc định cọc tin `RENT` = `depositOf(priceVnd)` khi test không truyền `depositAmountVnd` |
 
 ## Kế hoạch chi tiết
 
-> Trình A 2026-11-28. **A duyệt 2026-11-28: Q1 = A (transport giả), Q2 = đồng ý, Q3 = 587, Q4 = sửa luôn 2 dòng `business-spec/` (không cần mục B).** Playbook bật: `tdd` (warn) — thay đổi hành vi duy nhất ở `src` là mặc định `SMTP_PORT`: sửa test trước (RED) rồi code (GREEN). Phần test hạ tầng: đổi nguồn thư, chạy lại để thấy xanh. Không endpoint, truy vấn DB, migration, `contracts/` nào bị chạm (số truy vấn không đổi).
+Playbook bật: `tdd` (`enforcement: warn`) → mỗi hành vi RED → GREEN → REFACTOR, `progress-tracker` sau mỗi vòng.
 
-**Quyết định cần A chốt (Q1–Q4):**
-- Q1 Thay Mailpit trong `test:infra`: **A (đề xuất)** transport giả trong bộ nhớ, `startIdentityInfra` mặc định override `MAIL_TRANSPORT`, giữ nguyên các assert (from, subject, OTP, token, đúng số thư, không có thư); không thêm thư viện; mất phần kiểm giao thức SMTP thật (vốn chỉ là `createTransport` của nodemailer). B: thêm devDependency `smtp-server`, dựng SMTP giả trong tiến trình test ở cổng ngẫu nhiên (giữ đường SMTP thật, thêm thư viện cần duyệt). C: bỏ assert email (không đề xuất).
-- Q2 identity trong Docker (profile `apps`): `SMTP_HOST`, `SMTP_PORT` (mặc định 465), `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` lấy từ `.env` gốc bằng `${X:-}` (không `:?` để `infra:up` của người chưa có SMTP không hỏng); thiếu `SMTP_HOST`/`MAIL_FROM` thì identity tự báo thiếu và dừng như hiện nay. Hệ quả: ai chạy identity (host hay Docker) đều cần thông tin SMTP (Gmail chung của nhóm, chia sẻ qua kênh riêng).
-- Q3 Mặc định `SMTP_PORT` trong `env.validation.ts`: 1025 (cổng Mailpit) → **587** (đề xuất; STARTTLS chuẩn). Hoặc giữ 1025.
-- Q4 Báo cáo v2 (`business-spec/RE.SRS.md` dòng 111, `RE.BUSINESS_RULES.md` dòng 163 ghi "Mailpit khi dev"): **ghi mục B (lệch) trong `van-de-can-quyet-dinh.md`, không sửa `business-spec/`** (đề xuất; A cập nhật báo cáo Word rồi đồng bộ sau). Hoặc sửa luôn hai dòng.
+**Nơi chạy test:** `test`, `test:e2e`, `lint`, `build` chạy được trong bản sao Linux của Claude (`pnpm install` riêng, không đụng `node_modules` của máy A). `test:infra` cần Postgres/PostGIS Docker trên máy A → **A chạy** `pnpm --filter @realestate/listing test:infra` và dán output; compose kiểm chứng cũng do A chạy.
 
-**Các bước con (theo thứ tự):**
-1. Tài liệu quyết định: `implementation/van-de-can-quyet-dinh.md` thêm C27 (đã chốt, gạch) + dòng mục D 2026-11-28 đảo quyết định 2026-11-12 "Email qua Mailpit"; (Q4) sửa `business-spec/RE.SRS.md` dòng 111, `RE.BUSINESS_RULES.md` dòng 163. `implementation/PHASE-1.md` thêm mục T1.5 (khuôn T1.4: Đọc trước, các bước, Kiểm chứng, DoD). `implementation/progress.md` thêm dòng `- [ ] T1.5`.
-2. Thiết kế trước code: `design/IDENTITY/RE.IDENTITY/` v2.5 PATCH — `API_Spec.md` dòng 8 và §5 (dòng 230: mặc định dev), `Processing_Flow.md` participant "SMTP (Mailpit)" → "SMTP", `Component_Class_Design.md` test 13 "Mailpit nhận" → "transport ghi nhận"; `CHANGELOG.md` mục [v2.5].
-3. TDD `SMTP_PORT` (nếu Q3 = 587): sửa `src/config/env.validation.spec.ts` (mặc định 587) → chạy, thấy FAIL → sửa `src/config/env.validation.ts` (default 587, comment) → PASS. Không chép sang `_template-nest`: `services/_template-nest/src/config/env.validation.ts` không có biến SMTP (đã grep 2026-11-28).
-4. Test hạ tầng: tạo `test/helpers/mail-capture.ts`, xóa `test/helpers/mailpit.ts`; `test/helpers/identity-infra.ts` mặc định override `MAIL_TRANSPORT` bằng transport giả (cho phép `overrides` của từng test ghi đè), xóa thư cũ khi `close()`; `otp.infra-spec.ts`, `password-reset.infra-spec.ts` đổi import; `setup-infra-env.ts` bỏ `MAILPIT_SMTP_PORT`, SMTP trỏ `localhost:1025` không có máy chủ (spec không dùng `startIdentityInfra` chỉ ghi log `warn`, như khi chưa bật Mailpit). (Q1 = B thì thay bằng `smtp-server`.)
-5. Comment trong `src/identity/services/mail.service.ts` (dòng 35) và `env.validation.ts` (dòng 50): bỏ "Mailpit".
-6. Hạ tầng: `infra/compose/docker-compose.yml` xóa service `mailpit`, comment profile `dev` (dòng 9), `depends_on: mailpit` của identity; env identity theo Q2. `.env.example` gốc: bỏ `MAILPIT_*`, mẫu Gmail (`smtp.gmail.com`, 465, `SMTP_USER`, `SMTP_PASSWORD` trống, `MAIL_FROM` trống + hướng dẫn App Password). `services/identity/.env.example` tương tự. Kiểm `docker compose config` cho `dev`, `demo`, `apps`.
-7. Tài liệu: `README.md` gốc (dòng 81), `services/identity/README.md` (dòng 26–27, 167, 181), `architecture.md` dòng 89, `domain-glossary.md` dòng 17, `guides/RE_Docker_Local_Guide.md` (24, 35, 76, 170), `guides/RE_Report_Defense_Guide.md` dòng 55, `implementation/README.md` dòng 137 (X3: "email thông báo qua SMTP"). Giữ nguyên `PHASE-2.md` T2.5 (lịch sử việc đã làm).
-8. Kiểm chứng (Bước 4 developer): `pnpm --filter @realestate/identity test`, `test:e2e`, `test:infra` (không chạy container Mailpit: `docker rm -f re-mailpit` trước); `pnpm lint; pnpm format:check; pnpm build; pnpm contracts:check`; `pnpm infra:up` không có `re-mailpit`; identity `pnpm dev` với Gmail của A → đăng ký qua Swagger, OTP về hộp thư thật.
-9. `guides/RE_Identity_Code_Walkthrough.md` cập nhật (dòng 18, 50, 92, 156–157, 193; thêm file `mail-capture.ts`), `project-knowledge/CLAUDE.md §2.5` dòng 197; `code-review` 5 chiều; commit theo Conventional Commits, không dòng ghi công; PR vào `develop`.
+### Vòng TDD (theo thứ tự)
 
-**Không làm trong task:** sửa `.env` thật của A (A tự điền App Password; Claude chỉ nhắc), `scripts/run-identity-dev.cmd` (file local chưa commit; Claude bỏ bước chờ `re-mailpit` riêng, không đưa vào PR trừ khi A muốn).
+| # | Hành vi | Test (tầng) | File code |
+|---|---|---|---|
+| 1 | `depositOf`: 500 000 → 50 000; 2 344 999 → 234 000; 2 345 000 → 235 000; 3 500 000 → 350 000; `MAX_SAFE_INTEGER` → số nguyên an toàn (test 40) | `listing-deposit.rules.spec.ts` (`test`) | **mới** `src/listing/services/listing-deposit.rules.ts` |
+| 2 | DTO tạo tin: gửi `depositAmountVnd` (`RENT`, `SALE`, `null`) → lỗi trường `depositAmountVnd` (whitelist); `RENT` 499 999 → lỗi `priceVnd` với `MIN_RENT_PRICE_MESSAGE`; `RENT` 500 000 hợp lệ; `SALE` giá 1 hợp lệ (test 42, 43 phần DTO) | `create-listing.dto.spec.ts` (`test`, parse với `forbidNonWhitelisted` như pipe thật) | `src/listing/dto/create-listing.dto.ts` (bỏ `depositAmountVnd`, `NoDepositForSale`, `checksDeposit`; thêm `MinRentPrice`; Swagger `priceVnd`) |
+| 3 | DTO sửa tin: gửi `depositAmountVnd` → lỗi trường lạ; `priceVnd` 1 qua DTO (giá tối thiểu kiểm ở service) | `create-listing.dto.spec.ts` (`test`) | `update-listing.dto.ts` không sửa (thừa hưởng) |
+| 4 | `EditableFields` bỏ `depositAmountVnd`; `priceVnd` vẫn giữ `APPROVED` | `listing-edit.rules.spec.ts` (`test`) | `src/listing/services/listing-edit.rules.ts` |
+| 5 | Route 1 tạo tin `RENT` → cọc tự tính, `SALE` → `null` (test 41, 43) | `listing-crud.infra-spec.ts` (`test:infra`, A chạy) | `listing-command.service.ts#create` |
+| 6 | Route 2: sửa `priceVnd` tin `RENT` → cọc tính lại cùng `UPDATE`, giữ `APPROVED`; sửa trường khác → cọc giữ; `priceVnd` 499 999 → `400 priceVnd` sau `404`/`403`, tin không đổi; tin `SALE` sửa giá 1 → `200`, cọc `null`; gửi cọc → `400` (test 42, 44) | `listing-crud.infra-spec.ts` (`test:infra`) | `listing-command.service.ts#update` (bỏ `depositNotAllowedForSale`, thêm `rentPriceTooLow` trên dòng đã khóa trước mục 2a; `COLUMN_OF`, `toEditable` bỏ `depositAmountVnd`; khi `priceVnd ∈ edit.changed` và `RENT` thêm `deposit_amount_vnd = $n`) |
+| 7 | Bản chụp nội bộ sau sửa giá trả cọc mới, khớp `listing-internal.v1.yaml` (test 45) | `listing-internal.infra-spec.ts` (`test:infra`) | không sửa code |
+| 8 | Migration: tin `RENT` (kể cả xóa mềm) tính lại, `SALE` `null`, `updated_at` giữ; có tin `RENT` < 500 000 → lỗi, dữ liệu không đổi; CHECK chặn `INSERT` 499 999; `down` bỏ CHECK (test 46) | **mới** `test/listing-deposit-migration.infra-spec.ts` (`test:infra`) | **mới** `src/database/migrations/1733600000000-listings-deposit-ten-percent.ts` |
+| 9 | Seed 30 tin: cọc = `depositOf(priceVnd)` (test 47) | `seed-listings.spec.ts` (`test`), `seed-listings.infra-spec.ts` (`test:infra`) | `seed/seed-listings.data.ts` (bỏ `depositAmountVnd` của 30 tin và trong kiểu), `seed/seed-listings.ts` |
+| 10 | Số truy vấn tạo, sửa không tăng (test 47) | ca đếm truy vấn có sẵn ở `listing-crud.infra-spec.ts` (`test:infra`) | — |
+
+### Sửa test đang có (không thêm hành vi)
+
+- `test/helpers/listing-fixtures.ts`: mặc định `depositAmountVnd` = `depositOf(priceVnd)` cho `RENT` (vẫn cho test truyền số tùy ý, dùng ở test migration).
+- `test/listing-crud.infra-spec.ts`, `listing-internal.infra-spec.ts`: bỏ `depositAmountVnd` khỏi body POST/PATCH; test 27–30 viết lại theo v2.2.
+- `listing-type-migration.infra-spec.ts`, `listing-location-migration.infra-spec.ts`, `listing-rooms-migration.infra-spec.ts`, `listing-search.infra-spec.ts`: chạy migration cũ trên DB tạm — kiểm lại sau khi thêm `1733600000000` (fixture có giá ≥ 2 triệu nên CHECK không chặn).
+- `listing.presenter.spec.ts`, `listing-query.service.spec.ts`, `listing.sql.spec.ts`: chỉ đọc `depositAmountVnd` từ DB → không đổi.
+
+### Số truy vấn (ngưỡng `non-functional-standards.md §1`)
+
+| Endpoint | Trước | Sau | Ghi chú |
+|---|---|---|---|
+| Route 1 tạo tin | ≤ 4 | ≤ 4 | cọc tính trong bộ nhớ, ghi cùng `INSERT` |
+| Route 2 sửa tin | ≤ 4 | ≤ 4 | kiểm giá trên dòng đã khóa; cọc cùng `UPDATE` |
+| Route a bản chụp | 1 | 1 | không đổi |
+
+### Tài liệu, kết thúc
+
+- `project-knowledge/guides/RE_Listing_Code_Walkthrough.md`: tiền cọc tự tính, file mới, migration, câu hỏi vấn đáp, ghi chú payOS thật ≥ 50.000 đ (`API_Spec.md §7` mục 28).
+- `code-review` 5 chiều → commit theo ý (`feat(listing)`, `test(listing)`, `docs(guides)`) → PR vào `develop` → sau merge tick T1.7 ở `progress.md`.
+- Không đổi: `contracts/`, rental, payment, gateway, `.env`, compose.
 
 ## Blockers / Ghi chú
-- Shell của Claude (VM) không có `git config user.email`; commit dùng `-c user.name="hoanq" -c user.email="luuviethoang2005@gmail.com"` giống các commit trước.
 
-## Code review 5 chiều (2026-11-28)
+- `test:infra` và compose chỉ chạy được trên máy A (Docker). Claude chạy `test`, `test:e2e`, `lint`, `format:check`, `build`, `contracts:check` trong bản sao Linux.
+- Push và mở PR do A làm (môi trường của Claude không push được).
 
-- **Security:** không secret nào vào repo (`.env.example` để trống `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`); compose truyền `SMTP_PASSWORD` từ `.env` như các mật khẩu khác; log của `MailService` không đổi (không OTP, link, địa chỉ). Không vấn đề.
-- **Performance:** không chạm endpoint, truy vấn; số truy vấn test 13–19 giữ nguyên (đếm trong `otp`/`password-reset.infra-spec` vẫn xanh). Không vấn đề.
-- **Correctness:** `SMTP_PORT` 587 + nodemailer `secure: port === 465` → 587 STARTTLS, 465 TLS; `SMTP_USER` rỗng → `optionalString` → không `auth`. Override `MAIL_TRANSPORT` đặt trước `options.overrides` nên test vẫn ghi đè được. Độ nhạy đã kiểm (13/23 đỏ khi bỏ thư). MINOR: `setup-infra-env.ts` vẫn trỏ `localhost:1025` cho spec tự dựng app — nếu máy còn container Mailpit cũ thì thư của các spec đó vào đó; vô hại.
-- **Style:** helper đặt ở `test/helpers/` cạnh `identity-infra.ts`, tên theo vai trò; comment compose không dấu như phần còn lại của file. Không vấn đề.
-- **Reuse:** có Reuse Report; dùng lại `waitFor`, `StartOptions.overrides`, `MAIL_TRANSPORT`; `mailpit.ts` bị thay, không có bản song song; không import chéo service.
-- Kết luận: không CRITICAL/MAJOR.
+## Kết quả kiểm (2026-11-30)
+
+- Máy A: `pnpm --filter @realestate/listing test:infra` → 11 suite, **168/168 PASS** (gồm `listing-deposit-migration` test 46; log "Migration … failed" là ca lỗi cố ý). Số truy vấn: create 3, updateContent 3, updateLocation 4. `pnpm --filter @realestate/rental test` → 30 suite, **699/699 PASS**.
+- Bản sao Linux của Claude: `test` 471 PASS / 6 fail môi trường (`env.bootstrap.spec.ts`, có từ trước, mốc 459/6); `test:e2e` 114/114; `tsc` src + test 0 lỗi; eslint 0; prettier sạch; `build` OK; `contracts:check` 4 spec OK.
+- Chưa chạy: compose kiểm chứng (tạo tin qua gateway, đặt cọc payOS) — A chạy trên máy có Docker.
+
+## Code review 5 chiều (2026-11-30)
+
+- **Security:** không secret, không log mới; SQL có tham số (`deposit_amount_vnd = $n`); không đổi quyền, gateway, `/internal/*`. Không vấn đề.
+- **Performance:** đo thật: tạo 3, sửa 3–4 truy vấn (ngưỡng ghi 6); cọc tính trong bộ nhớ, không thêm truy vấn. Không vấn đề.
+- **Correctness:** khớp `RE.LISTING` v2.2 và BR-04 mới; 2b sau `404`/`403`, trước 2a (test 44); tin `SALE` không tính cọc; migration một transaction, dừng khi có tin `RENT` < 500.000 đ (test 46); `bigint` qua transformer/`Number()`. MINOR có từ trước: `PATCH priceVnd: null` lọt DTO (`PartialType` → `@IsOptional`); nay tin `RENT` nhận `400 priceVnd` thay `500`, tin `SALE` vẫn `500` do `NOT NULL` — cùng nhóm "route 2 gửi `null`" đã ghi ở walkthrough từ T2.2, không sửa trong T1.7.
+- **Style:** tên file theo mẫu `listing-*.rules.ts`; thứ tự import đã sửa; controller không đổi; không biến môi trường, mã lỗi mới.
+- **Reuse:** có Reuse Report; không trùng `_template-nest`; một hàm `depositOf` dùng ở DTO, service, seed, fixture. Không import chéo service.
+- Kết luận: 0 CRITICAL, 0 MAJOR, 1 MINOR có từ trước (ghi chú, không chặn).

@@ -66,7 +66,7 @@ erDiagram
         uuid id PK
         uuid owner_id "chủ trọ, identity"
         varchar listing_type "RENT, SALE (v2.0)"
-        bigint deposit_amount_vnd "NULL khi SALE"
+        bigint deposit_amount_vnd "RENT: 10% giá thuê, listing tự tính (v2.2); NULL khi SALE"
         smallint bedrooms "0..50, NULL = chưa khai (v2.1)"
         smallint bathrooms "0..50, NULL = chưa khai (v2.1)"
         geography location "GiST"

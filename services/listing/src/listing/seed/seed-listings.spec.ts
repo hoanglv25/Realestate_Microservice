@@ -1,3 +1,4 @@
+import { MIN_RENT_PRICE_VND } from '../services/listing-deposit.rules';
 import {
   AMENITIES,
   APPROVAL_STATUSES,
@@ -71,13 +72,11 @@ describe('SEED_LISTINGS: dữ liệu seed', () => {
     }
   });
 
-  it('tiền: giá > 0, cọc > 0 và cọc ≤ giá, đều là số nguyên; diện tích trong (0, 999999.99]', () => {
+  it('tiền (v2.2): giá thuê nguyên ≥ 500.000 đ, không khai cọc (seed ghi depositOf); diện tích trong (0, 999999.99]', () => {
     for (const l of SEED_LISTINGS) {
       expect(Number.isInteger(l.priceVnd)).toBe(true);
-      expect(Number.isInteger(l.depositAmountVnd)).toBe(true);
-      expect(l.priceVnd).toBeGreaterThan(0);
-      expect(l.depositAmountVnd).toBeGreaterThan(0);
-      expect(l.depositAmountVnd).toBeLessThanOrEqual(l.priceVnd);
+      expect(l.priceVnd).toBeGreaterThanOrEqual(MIN_RENT_PRICE_VND);
+      expect(l).not.toHaveProperty('depositAmountVnd');
       expect(l.areaM2).toBeGreaterThan(0);
       expect(l.areaM2).toBeLessThanOrEqual(999999.99);
     }

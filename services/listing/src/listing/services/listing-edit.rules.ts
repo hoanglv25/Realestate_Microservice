@@ -7,7 +7,7 @@ import { Amenity, ApprovalStatus, PropertyType } from '../entities/listing.enums
  * | Trạng thái duyệt | Sửa gì                                              | Kết quả          |
  * | APPROVED         | title, description, propertyType, address, cityId,  | PENDING_REVIEW   |
  * |                  | districtId, lat/lng, hoặc thêm ảnh (v1.5)           |                  |
- * | APPROVED         | priceVnd, depositAmountVnd, areaM2, bedrooms,       | giữ APPROVED     |
+ * | APPROVED         | priceVnd (cọc tính lại, v2.2), areaM2, bedrooms,    | giữ APPROVED     |
  * |                  | bathrooms (v2.1), amenities                         |                  |
  * | REJECTED         | bất kỳ trường nào, hoặc thêm ảnh                    | PENDING_REVIEW   |
  * | PENDING_REVIEW   | bất kỳ                                              | giữ              |
@@ -18,9 +18,8 @@ export interface EditableFields {
   title: string;
   description: string | null;
   propertyType: PropertyType | string;
+  /** v2.2: tiền cọc không có ở đây — service tính từ `priceVnd` (`listing-deposit.rules.ts`), không phải trường người dùng sửa. */
   priceVnd: number;
-  /** `null` khi tin `SALE` (v2.0); route 2 không đổi được giá trị này của tin `SALE`. */
-  depositAmountVnd: number | null;
   areaM2: number;
   /** v2.1: không thuộc nội dung hiển thị (sửa không duyệt lại, như `areaM2`). */
   bedrooms: number | null;
