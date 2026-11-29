@@ -4,15 +4,15 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-29 (T2.7: loại tin `listingType` `RENT`/`SALE`; T2.8: số phòng ngủ, phòng tắm) |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-30 (T1.7: tiền cọc tự tính 10% giá thuê, giá thuê tối thiểu 500.000 đ) |
 | **Thành phần** | `services/listing/` (cổng 3002, `listing_db` PostGIS, bucket `listing-images`) |
-| **Task** | T2.2 (CRUD, duyệt, ảnh), T2.3 (tìm kiếm PostGIS, `/internal/*`, giữ chỗ), T2.4 (seed 30 tin) và T2.6 (danh mục tỉnh/quận, tin dùng `cityId`/`districtId`), T2.7 (loại tin `RENT`/`SALE`, tin cần bán không có cọc), T2.8 (`bedrooms`, `bathrooms`, lọc tối thiểu) — `implementation/PHASE-2.md`; T1.4 (S3 trên Cloudflare R2, bỏ tạo bucket lúc khởi động) |
-| **Thiết kế** | `design/LISTING/RE.LISTING/` v2.1, `design/LISTING/RE.LOCATION/` v1.0, ADR-0010, ADR-0015 (Proposed), ADR-0016; `design/SHARED/RE.SERVICE_TEMPLATE/` v2.2 |
-| **Commit / PR** | T2.2: PR #19. T2.3: PR #21. T2.4: PR #23. T2.6: chưa có (nhánh `feature/T2.6-location-catalog`). T2.7, T2.8: chưa có (nhánh `feature/listing-type`) |
+| **Task** | T2.2 (CRUD, duyệt, ảnh), T2.3 (tìm kiếm PostGIS, `/internal/*`, giữ chỗ), T2.4 (seed 30 tin) và T2.6 (danh mục tỉnh/quận, tin dùng `cityId`/`districtId`), T2.7 (loại tin `RENT`/`SALE`, tin cần bán không có cọc), T2.8 (`bedrooms`, `bathrooms`, lọc tối thiểu) — `implementation/PHASE-2.md`; T1.4 (S3 trên Cloudflare R2, bỏ tạo bucket lúc khởi động), T1.7 (tiền cọc tự tính, C33) — `PHASE-1.md` |
+| **Thiết kế** | `design/LISTING/RE.LISTING/` v2.2, `design/LISTING/RE.LOCATION/` v1.0, ADR-0010, ADR-0015 (Proposed), ADR-0016; `design/SHARED/RE.SERVICE_TEMPLATE/` v2.2 |
+| **Commit / PR** | T2.2: PR #19. T2.3: PR #21. T2.4: PR #23. T2.6: PR #33. T2.7: PR #37. T2.8: PR #38. T1.7: chưa có (nhánh `feature/T1.7-deposit-ten-percent`) |
 
 ## 1. Luồng chung
 
-Chủ trọ gọi gateway (8080) với JWT. Gateway kiểm chữ ký và vai trò thô theo `routes.ts`, rồi chuyển cho listing. Listing kiểm lại JWT bằng khóa công khai (`JwtAuthGuard`, `@Roles`), kiểm **chủ sở hữu** bằng `sub` (không bao giờ từ body, BR-03), rồi ghi bằng **một câu SQL có điều kiện**. Ảnh đi thẳng từ trình duyệt lên S3 bằng presigned PUT; listing chỉ cấp URL và kiểm lại bằng `HeadObject`. Sản phẩm và tin đăng là một bản ghi `listings` (ADR-0010). Listing không phát và không nghe sự kiện, không gọi service khác. Từ T2.7 mỗi tin có `listingType`: `RENT` (cho thuê, như trước) hoặc `SALE` (cần bán): tin `SALE` đi cùng luồng tạo/duyệt/ảnh/tìm kiếm nhưng không có tiền cọc và giữ chỗ luôn `409`, nên không bao giờ có đơn đặt cọc.
+Chủ trọ gọi gateway (8080) với JWT. Gateway kiểm chữ ký và vai trò thô theo `routes.ts`, rồi chuyển cho listing. Listing kiểm lại JWT bằng khóa công khai (`JwtAuthGuard`, `@Roles`), kiểm **chủ sở hữu** bằng `sub` (không bao giờ từ body, BR-03), rồi ghi bằng **một câu SQL có điều kiện**. Ảnh đi thẳng từ trình duyệt lên S3 bằng presigned PUT; listing chỉ cấp URL và kiểm lại bằng `HeadObject`. Sản phẩm và tin đăng là một bản ghi `listings` (ADR-0010). Listing không phát và không nghe sự kiện, không gọi service khác. Từ T2.7 mỗi tin có `listingType`: `RENT` (cho thuê, như trước) hoặc `SALE` (cần bán): tin `SALE` đi cùng luồng tạo/duyệt/ảnh/tìm kiếm nhưng không có tiền cọc và giữ chỗ luôn `409`, nên không bao giờ có đơn đặt cọc. Từ T1.7 chủ trọ **không nhập** tiền cọc: listing tự tính `depositOf(priceVnd)` = 10% giá thuê (làm tròn tới 1.000 đ) khi tạo tin `RENT` và mỗi lần sửa giá, ghi cùng câu `INSERT`/`UPDATE`; body có `depositAmountVnd` → `400` trường lạ; giá thuê tin `RENT` ≥ 500.000 đ.
 
 Hai luồng thêm ở T2.3. **Tìm kiếm** (`GET /listings`, công khai): `SearchListingsQuery` kiểm tham số, `buildSearchSql` dựng hai câu `count` và `data` dùng chung một `WHERE`, `ST_DWithin` trên `geography` dùng index GiST, ảnh bìa lấy bằng `LEFT JOIN LATERAL` trong cùng câu `data` (2 truy vấn, không tăng theo số tin). **API nội bộ** (`/internal/listings/*`, chỉ rental gọi qua mạng Docker, gateway trả 404 từ ngoài): bản chụp, giữ chỗ, đổi trạng thái theo đơn; quyết định "còn trống hay không" nằm ở một câu `UPDATE ... WHERE` (BR-05, BR-06).
 
@@ -80,19 +80,21 @@ services/listing/
 │  ├─ common/ config/ health/ database/ storage/ messaging/ redis/   # chép nguyên từ template (ADR-0014)
 │  ├─ config/ (env.validation, env.bootstrap, feature-flags)    # thêm LISTING_IMAGE_*, isListingEnabled()
 │  ├─ database/migrations/ 1733000000000-create-listings.ts, 1733100000000-add-listing-search-indexes.ts,
-│  │                       1733200000000-create-locations.ts, 1733300000000-listings-location-ids.ts   # T2.6
+│  │                       1733200000000-create-locations.ts, 1733300000000-listings-location-ids.ts,  # T2.6
+│  │                       1733400000000-listings-listing-type.ts (T2.7), 1733500000000-listings-rooms.ts (T2.8),
+│  │                       1733600000000-listings-deposit-ten-percent.ts (T1.7)
 │  └─ listing/
 │     ├─ listing.module.ts
 │     ├─ config/listing.env.ts (+ spec)
 │     ├─ controllers/ listings, listings.admin, listings.internal, locations (T2.6)
 │     ├─ services/ listing-command, listing-review, listing-image, listing-query, listing-hold,
 │     │            listing.presenter, listing-edit.rules, listing-image.rules, listing-hold.rules,
-│     │            listing-search.sql, listing.sql, location-query (T2.6)
+│     │            listing-search.sql, listing.sql, location-query (T2.6), listing-deposit.rules (T1.7)
 │     ├─ dto/ (search-listings.query, listing-summary.dto, internal-listing.dto, city, district, list-districts.query, ...)
 │     ├─ entities/ (listing, listing-image, city, district) errors/
 │     └─ seed/ seed-listings.data.ts, seed-listings.ts (+ spec)     # T2.4: 30 tin Hà Nội
 │  └─ scripts/ export-openapi.ts, seed-listings.ts              # `pnpm openapi:export`, `pnpm seed:listings`
-├─ test/ (template + listing-crud, listing-search, listing-internal, seed-listings, location, listing-location-migration .infra-spec.ts + helpers/listing-fixtures.ts)
+├─ test/ (template + listing-crud, listing-search, listing-internal, seed-listings, location, listing-location-migration, listing-type-migration, listing-rooms-migration, listing-deposit-migration (T1.7) .infra-spec.ts + helpers/listing-fixtures.ts)
 ├─ Dockerfile, package.json, .env.example
 ```
 
@@ -146,7 +148,7 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | `test/helpers/listing-fixtures.ts` | `insertListing` (dựng tin bằng SQL, đặt được `status`, `held_*`), `haversineM`. T2.6: nhận TÊN tỉnh/quận, tra ra id bằng truy vấn con | Các infra-spec | API không cho đặt các trường này |
 | `src/listing/seed/seed-listings.data.ts` | T2.4: `SEED_LISTINGS` (30 tin, id `c0000000-…-0000000000NN`), `SEED_OWNER_IDS` (3 chủ trọ seed). Tọa độ thật ở Hà Nội; cơ cấu theo khoảng cách tới (21.00, 105.84) ghi ở đầu file | `seed-listings.ts`, test | `ownerId` lặp id của `identity/seed/seed-users.data.ts` (không import code service khác) |
 | `src/listing/seed/seed-listings.ts` | `seedListings(dataSource)`: một transaction, mỗi tin `INSERT ... ON CONFLICT (id) DO NOTHING`, `ST_MakePoint(lng, lat)`; trả `{ created, existing }`. T2.6: `city_id`, `district_id` tra từ tên bằng truy vấn con; tên lạ → lỗi `NOT NULL`, hoàn tác | `scripts/seed-listings.ts`, infra-spec | Không ghi đè tin đã sửa; `created_at` lệch 1 giờ/tin; `reviewed_by` để `NULL` |
-| `src/listing/seed/seed-listings.spec.ts` | 15 ca không cần DB: 30 tin, id, enum, giới hạn trường, `0 < cọc ≤ giá`, tọa độ, cơ cấu trạng thái, phân bố theo haversine (≥ 10 tin trong 2 km, 2–3 tin ở 2,1–3 km, có `PENDING_REVIEW` và `HIDDEN` trong 2 km, không tin sát ranh 2 và 3 km) | `pnpm test` | Khóa các con số trong `RE_Docker_Local_Guide.md §5` |
+| `src/listing/seed/seed-listings.spec.ts` | 15 ca không cần DB: 30 tin, id, enum, giới hạn trường, giá ≥ 500.000 đ và không khai cọc (T1.7; trước: `0 < cọc ≤ giá`), tọa độ, cơ cấu trạng thái, phân bố theo haversine (≥ 10 tin trong 2 km, 2–3 tin ở 2,1–3 km, có `PENDING_REVIEW` và `HIDDEN` trong 2 km, không tin sát ranh 2 và 3 km) | `pnpm test` | Khóa các con số trong `RE_Docker_Local_Guide.md §5` |
 | `src/scripts/seed-listings.ts` | CLI `pnpm seed:listings`: nạp `.env`, mở `DataSource` riêng, gọi `seedListings`; không khởi động Nest | `package.json` | Giống `seed-admin.ts` của identity |
 | `test/seed-listings.infra-spec.ts` | 11 ca (T2.6 thêm: id trỏ đúng danh mục, tên lạ thì hoàn tác) với Postgres + PostGIS thật: tạo 30 đúng cột, chạy lại, không ghi đè tin đã sửa, 5 lần đồng thời, route 11 trên seed (2 km đúng tập, 3 km thêm đúng 2,1–3 km, tổng 25), in `EXPLAIN` | `pnpm test:infra` | Dùng lại `buildSearchSql` thật |
 | `test/location.infra-spec.ts` | T2.6: `RE.LOCATION` test 1–6, 8, 9 (13 ca): dữ liệu migration (số theo tỉnh, NFC, mọi tên seed có trong danh mục), hai route qua HTTP không token, `isDistrictInCity`, số truy vấn | `pnpm test:infra` | Danh sách mong đợi viết lại độc lập trong test |
@@ -158,6 +160,11 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | `src/database/migrations/1733500000000-listings-rooms.ts` | T2.8: `bedrooms`, `bathrooms` `smallint` cho phép `NULL` (tin cũ "chưa khai"), CHECK `0..50`, `ix_listings_bedrooms`, `ix_listings_bathrooms`; `down` bỏ cột | `pnpm migration:run` | `RE.LISTING §6.3` |
 | T2.8 ở các file đã có | `listing.enums.ts` `MAX_ROOMS = 50`; `create-listing.dto.ts` hai trường `@IsOptional @IsInt @Min(0) @Max(MAX_ROOMS)` (route 2 nhận qua `PartialType`, `null` = xóa); `listing.sql.ts`, `listing-search.sql.ts`, `ListingDto`, `ListingSummaryDto` thêm hai cột; `search-listings.query.ts` `minBedrooms`, `minBathrooms` (`>=`); `listing-command.service.ts` `INSERT` `$15`, `$16`, `COLUMN_OF`; `listing-edit.rules.ts` hai trường ngoài `DISPLAY_FIELDS` | Controller | Test 35–38 |
 | `test/listing-rooms-migration.infra-spec.ts` | T2.8: test 39 — tới trước v2.1, tin cũ, chạy v2.1 (`NULL`, CHECK, index), `down`, `up` lại | `pnpm test:infra` | `listing-type-migration` đổi sang chỉ chạy tới v2.0 |
+| `src/listing/services/listing-deposit.rules.ts` (+ spec) | T1.7: `depositOf(priceVnd)` = `Math.round(priceVnd / 10_000) * 1_000`; `MIN_RENT_PRICE_VND = 500_000`; `MIN_RENT_PRICE_MESSAGE`. Spec test 40: các mốc 500 000, 2 344 999, 2 345 000, 3 500 000, `MAX_SAFE_INTEGER` | `create-listing.dto.ts`, `listing-command.service.ts`, `seed-listings.ts`, fixture test | Hàm thuần, một nguồn cho DTO, service, seed; cùng mẫu `refund-amount.ts` của payment (không import chéo) |
+| `src/database/migrations/1733600000000-listings-deposit-ten-percent.ts` | T1.7 (`RE.LISTING §6.4`): có tin `RENT` (kể cả xóa mềm) giá < 500 000 → `throw` kèm số tin, tối đa 10 id; tính lại cọc mọi tin `RENT` bằng `ROUND(price_vnd / 10000.0) * 1000` trong khối `DO` (`RAISE NOTICE` số tin), không đổi `updated_at`, `version`; CHECK `CK_listings_rent_min_price`. `down` chỉ bỏ CHECK | `pnpm migration:run` | Một transaction: lỗi bước 1 thì không ghi gì |
+| T1.7 ở các file đã có | `create-listing.dto.ts`: bỏ `depositAmountVnd`, `NoDepositForSale`, `checksDeposit`; `priceVnd` thêm `@Validate(MinRentPrice)` (chỉ khi `listingType = RENT`). `update-listing.dto.ts` không sửa (thừa hưởng qua `PartialType`). `listing-command.service.ts`: `create` ghi `depositOf`; `update` kiểm mục 2b (`rentPriceTooLow`, sau `404`/`403`, trước 2a) trên dòng đã khóa, đổi giá tin `RENT` thì thêm `deposit_amount_vnd = $n` vào cùng `UPDATE`; `COLUMN_OF`, `toEditable` bỏ cọc. `listing-edit.rules.ts`: `EditableFields` bỏ `depositAmountVnd`. Seed: 30 tin bỏ cọc, `seed-listings.ts` ghi `depositOf(l.priceVnd)` | Route 1, 2, `pnpm seed:listings` | Số truy vấn không đổi (đo: tạo 3, sửa 3–4) |
+| `test/listing-deposit-migration.infra-spec.ts` | T1.7 test 46: chạy tới trước v2.2, chèn tin `RENT` (cọc sai, giá `.5`, xóa mềm) và `SALE`; chạy v2.2 → cọc đúng, `SALE` `NULL`, `updated_at`/`version` giữ, CHECK chặn 499 999; `down`, `up` lại. Ca thứ hai: tin `RENT` 499 999 (xóa mềm) → migration lỗi, dữ liệu và bảng `migrations` không đổi | `pnpm test:infra` | Log "Migration … failed" khi chạy test là ca lỗi cố ý |
+| T1.7 ở test đã có | `listing-crud.infra-spec.ts`: body không còn cọc; test 27–30 sửa theo v2.2; khối mới test 41–44, 47 (cọc tự tính, gửi cọc → `400`, giá tối thiểu, sửa giá, thứ tự `404 → 403 → 2b → 2a`, số truy vấn). `listing-internal.infra-spec.ts` test 45. `helpers/listing-fixtures.ts`: tin `RENT` không ghi cọc → `depositOf(priceVnd)`. `seed-listings.infra-spec.ts`: cọc seed = `depositOf` | `pnpm test:infra` | Fixture tìm kiếm 5.000 tin giữ cọc cố định: DB không ép cọc = 10% (`RE.LISTING §7` mục 27) |
 | `.env.example`, `Dockerfile` | Cấu hình dev, ảnh Docker | | |
 | `infra/compose/docker-compose.yml` (khối `listing`) | Service `re-listing`, không publish cổng; `S3_*` lấy từ `.env` (R2, T1.4) | gateway gọi `http://listing:3002` | Chạy kèm `--profile dev` (cần `postgres`; không còn container `s3`) |
 
@@ -202,6 +209,12 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | T2.8: số phòng tùy chọn, `NULL` = chưa khai | Tin cũ không có số liệu; client cũ không hỏng; phân biệt "0 phòng ngủ" (studio) với "chưa khai" | Bắt buộc; mặc định `0` | Người dùng chốt 2026-11-29 (C32) |
 | T2.8: sửa số phòng không duyệt lại | Cùng nhóm thông số với diện tích, giá | Xếp vào nội dung hiển thị | Người dùng duyệt kế hoạch 2026-11-29 |
 | T2.8: `minBedrooms` loại tin chưa khai | `NULL >= n` không đúng trong SQL nên tự loại; người lọc cần chắc chắn đủ phòng | `COALESCE(bedrooms, 0)` | `RE.LISTING §1.3` |
+| T1.7: cọc tính ở service, chủ trọ không nhập | BR-04 mới (C33): cọc thống nhất 10% giá thuê; một hàm `depositOf` cho tạo, sửa giá, seed nên không lệch | Cho nhập rồi kiểm "= 10%" (thừa trường); tính ở giao diện (client không tin được) | `RE.LISTING §1.1`, C33 |
+| T1.7: gửi `depositAmountVnd` → `400` trường lạ, không có giai đoạn chuyển tiếp | Giống mọi trường lạ khác (`forbidNonWhitelisted`), không thêm luật riêng | Nhận rồi bỏ qua (phải thêm luật và nhớ gỡ) | A chốt 2026-11-30 |
+| T1.7: giá tối thiểu khi sửa kiểm ở service (mục 2b), khi tạo kiểm ở DTO | DTO route 2 không biết loại tin đã lưu; service đã khóa dòng nên không thêm truy vấn; kiểm trước 2a để không tốn truy vấn danh mục | Kiểm ở DTO cho mọi tin (sai với tin `SALE`) | `RE.LISTING §1.2` |
+| T1.7: chia `/ 10_000` rồi `Math.round`, không nhân `0,1` | Phần lẻ `.5` (dư 5 000) biểu diễn chính xác; khớp `ROUND(numeric)` của Postgres trong migration | `priceVnd * 0.1` (sai số số thực ở mốc `.5`) | test 40, 46 |
+| T1.7: DB chỉ CHECK giá tối thiểu, không CHECK "cọc = 10%" | Luật tính ở một hàm; fixture test chèn SQL không bị ràng buộc | CHECK cứng (phải sửa fixture 5.000 tin) | A chốt sau review thiết kế (`RE.LISTING §7` mục 27) |
+| T1.7: migration dừng khi gặp tin `RENT` < 500.000 đ, không tự sửa giá | Giá là dữ liệu của chủ trọ; tự nâng giá là đổi nội dung tin | Nâng lên 500.000; xóa tin | C33 |
 
 ## 5. Câu hỏi vấn đáp
 
@@ -235,6 +248,11 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | Tin cần bán khác tin cho thuê ở đâu? | Cột `listing_type = 'SALE'`: không có cọc (`depositAmountVnd: null`), giữ chỗ trả `409`, rental từ chối đặt cọc. Còn lại giống hệt: duyệt, ảnh, tìm kiếm (`?listingType=SALE`) | `RE.LISTING §1.1`, test 27–33 |
 | Giao diện biết ẩn nút đặt cọc bằng gì? | `listingType` có trong `ListingDto`, `ListingSummaryDto`; `SALE` thì không hiện nút | `RE.LISTING` CHANGELOG v2.0 |
 | Lọc "ít nhất 2 phòng ngủ" có ra tin chưa khai số phòng không? | Không: `bedrooms >= 2` với `NULL` là không đúng nên tin bị loại; không lọc thì vẫn hiện (số phòng `null`) | `RE.LISTING §1.3`, test 38 |
+| Tiền cọc tính thế nào, ai tính? | Listing tính khi tạo tin `RENT` và mỗi lần sửa giá: `round(giá / 10 000) × 1 000`, tức 10% làm tròn tới 1.000 đ; chủ trọ không nhập, gửi lên bị `400` | `listing-deposit.rules.ts`, `RE.LISTING §1.1`, BR-04 |
+| Sửa giá khi đã có người đặt cọc thì đơn đó có đổi tiền cọc không? | Không: rental giữ bản chụp lúc tạo đơn (ADR-0005); chỉ đơn mới nhận cọc theo giá mới | `RE.LISTING §6.4`, test 45 |
+| Vì sao giá thuê tối thiểu 500.000 đ? | Để cọc ≥ 50.000 đ (C33); tin cần bán không áp | BR-04, test 43 |
+| Nâng cấp DB đang có tin giá thấp thì sao? | Migration báo lỗi kèm số tin và id, hoàn tác toàn bộ; sửa giá rồi chạy lại | `1733600000000`, test 46 |
+| Làm tròn ở code và ở SQL có lệch nhau không? | Không: cùng làm tròn `.5` lên với số dương (`Math.round`, `ROUND(numeric)`); test 40 và 46 cùng mốc 2 345 000 → 235 000 | `listing-deposit.rules.ts`, migration |
 
 ## 6. Hạn chế đã biết
 
@@ -256,5 +274,9 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | Dev và production dùng chung bucket R2 tới go-live (T1.4) | Ảnh thử lẫn ảnh thật nếu chưa reset | Reset cùng lúc DB và bucket trước go-live; sau go-live tách bucket dev (ADR-0016) |
 | Test ảnh và đo số truy vấn cần internet và khóa R2 | Máy không có khóa thì hai khối đó bị bỏ qua | Điền `.env` gốc (`S3_*`, `S3_TEST_BUCKET`) |
 | Tin `SALE` chưa có trạng thái "đã bán" | Chủ tin phải ẩn hoặc xóa khi đã bán | `RE.LISTING §8` mục 4 `[cần xác nhận]` |
-| `PATCH` gửi `depositAmountVnd: null` cho tin `RENT` qua được DTO (`@IsOptional` bỏ qua `null`), DB chặn bằng CHECK → `500` | Như mọi trường khác của route 2 gửi `null` (có từ T2.2) | Ghi nợ kỹ thuật; sửa chung cho route 2 |
-| 30 tin seed chưa có số phòng (`NULL`) | Demo không thấy số phòng, lọc `minBedrooms` ra rỗng trên dữ liệu seed | `RE.LISTING §8` mục 6 `[cần xác nhận]` |
+| ~~`PATCH` gửi `depositAmountVnd: null` cho tin `RENT` qua được DTO, DB chặn → `500`~~ | Hết từ T1.7: `depositAmountVnd` không còn là trường của DTO, gửi (kể cả `null`) → `400` trường lạ | — |
+| 30 tin seed chưa có số phòng (`NULL`) | Demo không thấy số phòng, lọc `minBedrooms` ra rỗng trên dữ liệu seed | A chốt 2026-11-30 (C32): giữ `NULL` |
+| Kiểm chứng payOS thật tốn tối thiểu 50.000 đ mỗi lần (T1.7; trước 2.000 đ) | Phải ứng tiền; tiền vào tài khoản payOS của nhóm | Demo, thí nghiệm dùng webhook giả (`RE.LISTING §7` mục 28) |
+| DB không ép cọc = 10% giá (T1.7) | Dữ liệu chèn thẳng SQL có thể lệch luật | Mọi đường ghi của ứng dụng đi qua `depositOf`; migration v2.2 tính lại dữ liệu cũ |
+| Migration v2.2 `down` không khôi phục tiền cọc cũ | Chỉ dữ liệu dev | Giữ nguyên |
+| Giao diện cũ còn gửi `depositAmountVnd` nhận `400` | Tạo/sửa tin lỗi cho tới khi repo `real-estate` bỏ ô tiền cọc | Sửa giao diện cùng đợt (`RE.LISTING` CHANGELOG v2.2) |
