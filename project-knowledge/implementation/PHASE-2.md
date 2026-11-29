@@ -186,13 +186,13 @@ Qua gateway: `GET /api/v1/cities` không token trả 5 tỉnh; `GET /api/v1/dist
 
 ## T2.7 listing: loại tin `listingType` (`RENT`, `SALE`)
 
-> Task ngoài kế hoạch, thêm 2026-11-29 theo yêu cầu người dùng. Chờ A duyệt C31 (`van-de-can-quyet-dinh.md`).
+> Task ngoài kế hoạch, thêm 2026-11-29 theo yêu cầu người dùng. A duyệt C31 ngày 2026-11-30 (`van-de-can-quyet-dinh.md` mục D). Đã merge PR #37 (2026-11-29).
 
 | | |
 |---|---|
 | **Người làm** | A — tự giao lại khi cần |
 | **Thời lượng** | ~4 giờ (ước 2026-11-29) `[cần xác nhận]` |
-| **Hạn** | `[cần xác nhận]` — A chốt |
+| **Hạn** | 2026-11-29 (A chốt 2026-11-30, đã xong) |
 | **Mã WBS** | Ngoài file xlsx |
 | **Đọc trước** | `design/LISTING/RE.LISTING/CHANGELOG.md` v2.0, `design/RENTAL/RE.DEPOSIT_SAGA/CHANGELOG.md` v1.5, `contracts/openapi/listing-internal.v1.yaml` 2.2.0 |
 | **Phụ thuộc** | T2.2, T2.3, T2.6 (sửa code đã merge), T3.2 (saga rental) |
@@ -221,13 +221,13 @@ pnpm --filter @realestate/listing openapi:export
 
 ## T2.8 listing: số phòng ngủ, phòng tắm (`bedrooms`, `bathrooms`)
 
-> Task ngoài kế hoạch, thêm 2026-11-29 theo yêu cầu người dùng. Chờ A duyệt C32 (`van-de-can-quyet-dinh.md`). Làm trên nhánh `feature/listing-type` sau T2.7.
+> Task ngoài kế hoạch, thêm 2026-11-29 theo yêu cầu người dùng. A duyệt C32 ngày 2026-11-30 (`van-de-can-quyet-dinh.md` mục D). Làm sau T2.7, đã merge PR #38 (2026-11-29).
 
 | | |
 |---|---|
 | **Người làm** | A — tự giao lại khi cần |
 | **Thời lượng** | ~2 giờ (ước 2026-11-29) `[cần xác nhận]` |
-| **Hạn** | `[cần xác nhận]` — A chốt |
+| **Hạn** | 2026-11-29 (A chốt 2026-11-30, đã xong) |
 | **Mã WBS** | Ngoài file xlsx |
 | **Đọc trước** | `design/LISTING/RE.LISTING/CHANGELOG.md` v2.1 |
 | **Phụ thuộc** | T2.7 (cùng nhánh, migration chạy sau `1733400000000`) |
