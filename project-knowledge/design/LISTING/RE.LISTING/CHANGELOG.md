@@ -2,6 +2,63 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v2.2] — 2026-11-30
+
+- **type:** MAJOR
+- **author:** Claude, theo quyết định của A (`implementation/van-de-can-quyet-dinh.md` C33, chốt 2026-11-29, bổ sung 2026-11-30)
+- **summary:** Tiền cọc tin cho thuê do listing tự tính bằng 10% giá thuê (làm tròn tới 1.000 đ), không còn nhận từ chủ trọ; giá thuê tối thiểu 500.000 đ.
+
+### Thay đổi
+
+**1.** `depositAmountVnd` bỏ khỏi body route 1, 2 (chỉ đọc).
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md §1.1, §1.4` | Đổi (MAJOR: route 1 tin `RENT` đang bắt buộc trường này, nay gửi → `400`) |
+
+- **Cũ:** `RENT` bắt buộc gửi `depositAmountVnd > 0`; route 2 sửa được cọc.
+- **Mới:** gửi `depositAmountVnd` (mọi loại tin, kể cả `null`) → `400 VALIDATION_FAILED` trường lạ; `RENT`: cọc = `round(priceVnd / 10 000) × 1 000`, tính khi tạo và khi route 2 đổi `priceVnd`; `SALE` giữ `null`.
+- **Lý do:** A chốt C33: tiền cọc thống nhất 10% giá thuê thay BR-04 "chủ trọ đặt"; không giai đoạn chuyển tiếp, giao diện sửa cùng đợt.
+
+**2.** Giá thuê tối thiểu tin `RENT`.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 2 | `API_Spec.md §1.1, §1.2` (mục 2b), `§6` | Thêm |
+
+- **Cũ:** `priceVnd > 0` với mọi loại tin.
+- **Mới:** tin `RENT` `priceVnd ≥ 500 000`, nhỏ hơn → `400 VALIDATION_FAILED` trường `priceVnd` (route 1 ở DTO; route 2 trên dòng đã đọc, sau `404`/`403`); CHECK `CK_listings_rent_min_price`. Không thêm mã lỗi.
+- **Lý do:** cọc tối thiểu 50.000 đ (C33).
+
+**3.** Bảng duyệt lại khi sửa: bỏ `depositAmountVnd` khỏi nhóm "giữ `APPROVED`"; `priceVnd` vẫn giữ `APPROVED`, cọc tính lại theo.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 3 | `API_Spec.md §1.1` | Sửa |
+
+**4.** Migration `1733600000000-listings-deposit-ten-percent.ts`: dừng nếu có tin `RENT` < 500.000 đ, tính lại cọc mọi tin `RENT`, thêm CHECK. Seed bỏ `depositAmountVnd`, ghi số tự tính.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 4 | `API_Spec.md §6, §6.4` | Thêm |
+
+**5.** Chốt C31, C32 (A duyệt 2026-11-30): đóng `§8` mục 3, 6; seed không khai số phòng.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 5 | `API_Spec.md §7, §8` | Chốt |
+
+### File design đã sửa
+
+- `API_Spec.md` (§1.1, §1.2, §1.4, §6, §6.4, §7 mục 22–26, §8), `Component_Class_Design.md` (§1 bảng v2.2, test 40–47), `Processing_Flow.md` (§5); header 3 file v2.1 → v2.2
+- Ngoài thư mục: `business-spec/RE.BUSINESS_RULES.md` BR-04, `RE.SRS.md` FR02, `data-model.md`
+
+### Ảnh hưởng
+
+- API công khai route 1, 2 đổi (MAJOR). Không đổi API nội bộ (bản chụp vẫn có `depositAmountVnd`), sự kiện, mã lỗi; rental, payment không sửa. Số truy vấn không đổi.
+- Đơn đặt cọc đã tạo giữ bản chụp cũ; đơn mới dùng cọc theo giá hiện tại của tin.
+- Giao diện (repo `real-estate`): form tạo/sửa tin bỏ ô tiền cọc, hiện cọc tạm tính 10% khi nhập giá; báo lỗi giá thuê < 500.000 đ. Giao diện cũ còn gửi `depositAmountVnd` sẽ nhận `400`.
+
 ## [v2.1] — 2026-11-29
 
 - **type:** MINOR

@@ -4,10 +4,10 @@
 |---|---|
 | **Mã chức năng** | `RE.LISTING` — sản phẩm của chủ trọ, duyệt, ảnh, tìm kiếm, giữ chỗ nguyên tử |
 | **Service** | `listing` (cổng 3002) |
-| **Quy tắc** | BR-03, BR-05, BR-06, BR-14 |
+| **Quy tắc** | BR-03, BR-04 (v2.2), BR-05, BR-06, BR-14 |
 | **Quyết định** | ADR-0010 (gộp sản phẩm vào listing), ADR-0007 (S3) |
 | **CSDL** | `listing_db` / `listing_user` (PostGIS, pgcrypto); S3 bucket `listing-images` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-29 — v2.1 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31; v2.1 `bedrooms`/`bathrooms`: C32 — `implementation/van-de-can-quyet-dinh.md`) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.2 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33 — `implementation/van-de-can-quyet-dinh.md`) |
 
 > Báo cáo v2 Bảng 3.8 chỉ liệt kê **thao tác**. Đường dẫn chốt 2026-11-12 (A6); tên trường, giá trị chốt 2026-11-16.
 
@@ -36,8 +36,8 @@
 | `title` | string | 5–200 ký tự |
 | `description` | string | Tùy chọn, ≤ 5000 ký tự (chốt 2026-11-20) |
 | `propertyType` | string | `ROOM` (phòng trọ), `APARTMENT` (căn hộ chung cư), `HOUSE` (nhà nguyên căn) |
-| `priceVnd` | int | > 0. `RENT`: giá thuê tháng; `SALE` (v2.0): giá bán |
-| `depositAmountVnd` | int \| null | `RENT`: bắt buộc, > 0, tiền cọc (BR-04). `SALE` (v2.0): **không** gửi (gửi số → `400 VALIDATION_FAILED`, `field: depositAmountVnd`), lưu và trả `null`; route 2 trên tin `SALE` gửi trường này → cũng `400` |
+| `priceVnd` | int | > 0. `RENT`: giá thuê tháng, **≥ 500.000** (v2.2, BR-04; nhỏ hơn → `400 VALIDATION_FAILED`, `field: priceVnd`); `SALE` (v2.0): giá bán, chỉ cần > 0 |
+| `depositAmountVnd` | int \| null | **Chỉ đọc (v2.2, C33).** Không nhận ở route 1, 2: gửi (kể cả `null`, mọi loại tin) → `400 VALIDATION_FAILED`, `field: depositAmountVnd` (trường lạ). `RENT`: service tính theo "Tiền cọc tự tính" bên dưới (BR-04). `SALE` (v2.0): `null` |
 | `areaM2` | number | > 0 |
 | `bedrooms` | int \| null | **v2.1.** Số phòng ngủ, `0..50` (`0` = studio, không có phòng ngủ riêng). Tùy chọn ở route 1, 2; không gửi hoặc `null` → `null` (chưa khai). Route 2 gửi `null` → xóa số đã khai (người dùng chốt 2026-11-29) |
 | `bathrooms` | int \| null | **v2.1.** Số phòng tắm, `0..50`. Như `bedrooms` |
@@ -46,12 +46,12 @@
 | `amenities` | string[] | Mã trong danh mục cố định: `AIR_CONDITIONER`, `WATER_HEATER`, `WASHING_MACHINE`, `FRIDGE`, `WIFI`, `PARKING`, `ELEVATOR`, `PRIVATE_BATHROOM`, `BALCONY`, `FURNISHED`, `PET_ALLOWED`; mã lạ → `400 VALIDATION_FAILED` |
 | `lat`, `lng` | number | WGS84 |
 
-Sửa giá hoặc tiền cọc không ảnh hưởng đơn đã tạo (rental giữ bản chụp). Duyệt lại khi sửa (chốt 2026-11-16, bổ sung 2026-11-19):
+Sửa giá (tiền cọc tính lại theo, v2.2) không ảnh hưởng đơn đã tạo (rental giữ bản chụp). Duyệt lại khi sửa (chốt 2026-11-16, bổ sung 2026-11-19):
 
 | Trạng thái duyệt | Sửa gì | Kết quả |
 |---|---|---|
 | `APPROVED` | `title`, `description`, `propertyType`, `address`/`cityId`/`districtId`, `lat`/`lng`, hoặc thêm ảnh (route 8) | `PENDING_REVIEW`, xóa `reviewed_*` |
-| `APPROVED` | `priceVnd`, `depositAmountVnd`, `areaM2`, `bedrooms`, `bathrooms` (v2.1), `amenities` | Giữ `APPROVED` |
+| `APPROVED` | `priceVnd` (tiền cọc tính lại, v2.2), `areaM2`, `bedrooms`, `bathrooms` (v2.1), `amenities` | Giữ `APPROVED` |
 | `REJECTED` | **Bất kỳ** trường nào, hoặc thêm ảnh | `PENDING_REVIEW` (nộp lại), xóa `reject_reason`, `reviewed_*` |
 | `PENDING_REVIEW` | Bất kỳ | Giữ `PENDING_REVIEW` |
 
@@ -59,12 +59,27 @@ Quy tắc "giá, cọc, diện tích, số phòng, tiện ích không duyệt l�
 
 **Tin `SALE` (v2.0, C31).** Hệ thống chỉ nhận đặt cọc cho tin `RENT`. Tin `SALE` đi đúng luồng tạo, duyệt, ảnh, ẩn/hiện, xóa, tìm kiếm như tin `RENT`, nhưng **không giữ chỗ được** (§2.1) nên không có đơn đặt cọc; `status` của tin `SALE` chỉ là `AVAILABLE` hoặc `HIDDEN`. Giao diện dựa vào `listingType` để ẩn nút đặt cọc; liên hệ người bán làm sau qua `RE.CHAT` (ngoài phạm vi v2.0). Trạng thái "đã bán" chưa có `[cần xác nhận]`.
 
+**Tiền cọc tự tính (v2.2, C33, BR-04).** Chỉ tin `RENT`. Service tính `depositAmountVnd = round(priceVnd / 10 000) × 1 000` (10% giá thuê tháng, làm tròn tới 1.000 đ, phần `.5` làm tròn lên) bằng số nguyên, không dùng số thực nhân `0,1`:
+
+- Route 1: tính từ `priceVnd` của body, ghi cùng câu `INSERT`.
+- Route 2: body có `priceVnd` và tin đã lưu là `RENT` → tính lại, ghi `deposit_amount_vnd` cùng câu `UPDATE` với `price_vnd`. Body không có `priceVnd` → cọc giữ nguyên.
+- Giá tối thiểu 500.000 đ nên cọc tối thiểu 50.000 đ (payOS đã chạy giao dịch thật 2.000 đ ở T3.4a, không chặn).
+
+| `priceVnd` | `depositAmountVnd` |
+|---|---|
+| 500 000 | 50 000 |
+| 2 344 999 | 234 000 |
+| 2 345 000 | 235 000 |
+| 3 500 000 | 350 000 |
+| 499 999 | `400`, không tạo/không sửa |
+
 ### 1.2 Thứ tự kiểm tra (route 2–5, 7–8; route 1 chỉ có mục 2a)
 
 | # | Điều kiện | Kết quả |
 |---|---|---|
 | 1 | Không có hoặc đã xóa | `404 LISTING_NOT_FOUND` |
 | 2 | `owner_id ≠ sub` | `403 LISTING_NOT_OWNER` (BR-03, Báo cáo T04) |
+| 2b | Route 2 (v2.2): tin đã lưu là `RENT` và body có `priceVnd < 500 000`. Kiểm trên dòng đã đọc ở mục 1, **trước** 2a (không tốn truy vấn). Route 1 kiểm ở DTO (`listingType` có trong body), trước mọi truy vấn | `400 VALIDATION_FAILED`, `details: [{ field: "priceVnd", errors: ["Giá thuê tối thiểu 500.000 đ"] }]`. Không thêm mã lỗi |
 | 2a | Route 1, 2 (v1.5): có `cityId`/`districtId` mà không có dòng `districts` với `id = districtId AND city_id = cityId` | `400 VALIDATION_FAILED`, `details: [{ field: "districtId", errors: ["Quận/huyện không thuộc tỉnh/thành đã chọn"] }]`. Không thêm mã lỗi (`RE.LOCATION/API_Spec.md §4`) |
 | 3 | Route 5: `status ∈ {HELD, DEPOSITED}` | `409 LISTING_HAS_ACTIVE_DEPOSIT` (BR-03, Báo cáo T18) |
 | 4 | Route 3: `status ≠ AVAILABLE` | `409 LISTING_INVALID_STATUS` |
@@ -106,7 +121,7 @@ Thứ tự (luôn có khóa phụ ổn định, `non-functional-standards.md §1
 |---|---|
 | `id`, `ownerId` | |
 | `listingType` | v2.0, `RENT` hoặc `SALE` |
-| `title`, `description`, `propertyType`, `priceVnd`, `depositAmountVnd`, `areaM2`, `bedrooms`, `bathrooms`, `address`, `amenities`, `lat`, `lng` | như §1.1; `lat`/`lng` đọc từ `location`; `depositAmountVnd` là `null` khi `SALE` (v2.0); `bedrooms`, `bathrooms` là `null` khi chưa khai (v2.1) |
+| `title`, `description`, `propertyType`, `priceVnd`, `depositAmountVnd`, `areaM2`, `bedrooms`, `bathrooms`, `address`, `amenities`, `lat`, `lng` | như §1.1; `lat`/`lng` đọc từ `location`; `depositAmountVnd` là `null` khi `SALE` (v2.0), là số tự tính khi `RENT` (v2.2); `bedrooms`, `bathrooms` là `null` khi chưa khai (v2.1) |
 | `cityId`, `districtId`, `city`, `district` | v1.5. `city`, `district` là **tên** đọc bằng truy vấn con theo PK tới `cities`, `districts` trong cùng câu (không lưu ở `listings`). Luôn có giá trị (cột `NOT NULL`, §6.1) |
 | `status`, `approvalStatus` | |
 | `rejectReason` | `null` khi chưa bị từ chối |
@@ -117,8 +132,8 @@ Không trả `version`, `held_until`, `held_by_deposit_id`, `reviewed_by`, `revi
 
 | Route | Request | Response |
 |---|---|---|
-| 1 | Body: bắt buộc `title`, `propertyType`, `priceVnd`, `areaM2`, `address`, `cityId`, `districtId`, `lat`, `lng`; `depositAmountVnd` bắt buộc khi `RENT`, cấm khi `SALE` (v2.0); tùy chọn `listingType` (mặc định `RENT`, v2.0), `bedrooms`, `bathrooms` (v2.1, mặc định `null`), `description` (≤ 5000), `amenities` (mặc định `[]`, không trùng) | `201 ListingDto` |
-| 2 | Body: mọi trường của route 1 **trừ `listingType`** (v2.0), tùy chọn từng trường, ít nhất một trường; tin `SALE` không nhận `depositAmountVnd`; `lat` và `lng` đi cùng nhau; `cityId` và `districtId` đi cùng nhau (v1.5) | `200 ListingDto` |
+| 1 | Body: bắt buộc `title`, `propertyType`, `priceVnd`, `areaM2`, `address`, `cityId`, `districtId`, `lat`, `lng`; không nhận `depositAmountVnd` (v2.2, service tự tính; gửi → `400`); tùy chọn `listingType` (mặc định `RENT`, v2.0), `bedrooms`, `bathrooms` (v2.1, mặc định `null`), `description` (≤ 5000), `amenities` (mặc định `[]`, không trùng) | `201 ListingDto` |
+| 2 | Body: mọi trường của route 1 **trừ `listingType`** (v2.0), tùy chọn từng trường, ít nhất một trường; không nhận `depositAmountVnd` (v2.2); tin `RENT` có `priceVnd` → cọc tính lại; `lat` và `lng` đi cùng nhau; `cityId` và `districtId` đi cùng nhau (v1.5) | `200 ListingDto` |
 | 3, 4 | Không body | `200 ListingDto` |
 | 5 | Không body | `204` |
 | 6 | Query `page`, `pageSize` (20, tối đa 50); sắp `created_at DESC, id DESC`; gồm tin `PENDING_REVIEW`, `APPROVED`, `REJECTED`, `HIDDEN`, không gồm tin đã xóa | `200` danh sách `ListingDto`, `meta` phân trang |
@@ -240,7 +255,7 @@ CREATE TABLE listings (
   description text,
   property_type varchar(20) NOT NULL CHECK (property_type IN ('ROOM','APARTMENT','HOUSE')),
   price_vnd bigint NOT NULL CHECK (price_vnd > 0),
-  deposit_amount_vnd bigint,                           -- v2.0: NULL khi SALE (CK_listings_deposit_by_type)
+  deposit_amount_vnd bigint,                           -- v2.0: NULL khi SALE (CK_listings_deposit_by_type); v2.2: RENT = round(price_vnd / 10000) * 1000, service tính
   area_m2 numeric(8,2) NOT NULL,
   bedrooms smallint CHECK (bedrooms BETWEEN 0 AND 50),    -- v2.1, NULL = chưa khai
   bathrooms smallint CHECK (bathrooms BETWEEN 0 AND 50),  -- v2.1, NULL = chưa khai
@@ -264,7 +279,9 @@ CREATE TABLE listings (
   -- v2.0: RENT có cọc > 0, SALE không có cọc
   CONSTRAINT "CK_listings_deposit_by_type" CHECK (
     (listing_type = 'RENT' AND deposit_amount_vnd IS NOT NULL AND deposit_amount_vnd > 0)
-    OR (listing_type = 'SALE' AND deposit_amount_vnd IS NULL))
+    OR (listing_type = 'SALE' AND deposit_amount_vnd IS NULL)),
+  -- v2.2: giá thuê tối thiểu của tin RENT (BR-04, C33)
+  CONSTRAINT "CK_listings_rent_min_price" CHECK (listing_type <> 'RENT' OR price_vnd >= 500000)
 );
 CREATE INDEX ix_listings_location ON listings USING GIST (location);
 CREATE INDEX ix_listings_search ON listings (approval_status, status, district_id) WHERE deleted_at IS NULL;  -- v1.5: district → district_id
@@ -316,6 +333,18 @@ CREATE INDEX ix_listing_images_listing ON listing_images (listing_id, sort_order
 
 `down`: bỏ hai index, hai cột (mất số đã khai). Seed không đổi: 30 tin seed có số phòng `NULL`.
 
+### 6.4 Migration v2.2 (`1733600000000-listings-deposit-ten-percent.ts`)
+
+1. Đếm tin `RENT` có `price_vnd < 500000` (**kể cả** tin đã xóa mềm, vì CHECK ở bước 3 áp cho mọi dòng). Có → `throw` kèm số tin và tối đa 10 `id`; transaction của migration hoàn tác, dữ liệu không đổi. A sửa giá rồi chạy lại; migration **không** tự sửa giá (C33).
+2. `UPDATE listings SET deposit_amount_vnd = ROUND(price_vnd / 10000.0) * 1000 WHERE listing_type = 'RENT'` (kể cả tin đã xóa mềm). `ROUND(numeric)` của Postgres làm tròn `.5` ra xa số 0, với số dương trùng `Math.round` của service. Không đổi `updated_at`, `version`: sửa dữ liệu theo luật mới, không phải chủ trọ sửa tin. Log số dòng đã cập nhật.
+3. `ADD CONSTRAINT CK_listings_rent_min_price` (§6).
+
+Đơn đặt cọc đã tạo ở rental giữ bản chụp cũ, không đổi.
+
+`down`: `DROP CONSTRAINT CK_listings_rent_min_price`. Tiền cọc cũ **không khôi phục** (không lưu lại), chỉ dữ liệu dev.
+
+Seed v2.2: `seed-listings.data.ts` bỏ `depositAmountVnd` của 30 tin; seed ghi số tính bằng **cùng hàm** với route 1. DB đã seed (`ON CONFLICT DO NOTHING` không ghi lại) được §6.4 bước 2 tính lại.
+
 Seed `seed:listings` (T2.4) giữ tên trong `seed-listings.data.ts` và ghi `city_id`, `district_id` bằng truy vấn con theo tên (id danh mục khác nhau giữa các môi trường, `RE.LOCATION §1.1`); tên không có trong danh mục → seed báo lỗi, hoàn tác.
 
 ## 7. Đã chốt
@@ -349,17 +378,25 @@ Seed `seed:listings` (T2.4) giữ tên trong `seed-listings.data.ts` và ghi `ci
 
 `[cần xác nhận]` thuộc **rental**, không chặn listing: cách rental xử lý `409 LISTING_INVALID_STATUS` khi đích `AVAILABLE` — xem `RE.DEPOSIT_SAGA/API_Spec.md §8` và `implementation/van-de-can-quyet-dinh.md` C20.
 
-### 2026-11-29 (người dùng chốt, chờ A duyệt C31)
+### 2026-11-29 (người dùng chốt; A duyệt C31 2026-11-30)
 
 16. Thêm `listingType` `RENT`/`SALE`; mặc định `RENT` để client cũ không hỏng.
 17. Tin `SALE`: `depositAmountVnd` `null` (cột cho phép `NULL`, CHECK theo loại), không giữ chỗ được (`409 LISTING_NOT_AVAILABLE`), không thêm mã lỗi.
 18. `listingType` không sửa được sau khi tạo.
 
-### 2026-11-29 (người dùng chốt, chờ A duyệt C32)
+### 2026-11-29 (người dùng chốt; A duyệt C32 2026-11-30)
 
 19. Thêm `bedrooms`, `bathrooms` tùy chọn (`null` = chưa khai), tin cũ để `NULL`.
 20. Bộ lọc tối thiểu `minBedrooms`, `minBathrooms` ở route 11; tin chưa khai bị loại khi có bộ lọc.
 21. Sửa số phòng của tin `APPROVED` không duyệt lại (cùng nhóm với `areaM2`). Khoảng `0..50` (đề xuất của Claude, người dùng duyệt kế hoạch).
+
+### 2026-11-30 (A chốt C33, thiết kế v2.2)
+
+22. Tin `RENT`: tiền cọc = `round(priceVnd / 10 000) × 1 000`, service tính khi tạo tin và khi route 2 đổi `priceVnd`; chủ trọ không nhập. Thay BR-04 cũ.
+23. Giá thuê tin `RENT` ≥ 500.000 đ: `400 VALIDATION_FAILED` trường `priceVnd` ở API, CHECK `CK_listings_rent_min_price` ở DB. Tin `SALE` không đổi (cọc `null`, giá > 0).
+24. Gửi `depositAmountVnd` ở route 1, 2 → `400` (trường lạ), không có giai đoạn chuyển tiếp; giao diện bỏ ô tiền cọc cùng đợt.
+25. Migration §6.4 tính lại mọi tin `RENT`; gặp tin `RENT` < 500.000 đ thì dừng, không tự sửa giá. Đơn cọc đã tạo giữ bản chụp.
+26. Không đổi API nội bộ, sự kiện, mã lỗi; rental, payment không sửa.
 
 ## 8. Điểm [cần xác nhận]
 
@@ -370,10 +407,12 @@ v1.5 (người dùng trả lời 2026-11-26, chờ A duyệt ở `implementation
 
 v2.0 (`listingType`, C31):
 
-3. A duyệt thêm loại tin `SALE` — mở rộng phạm vi Báo cáo v2 (hệ thống cho thuê, FR đặt cọc). Báo cáo cuối kỳ (T7.1) ghi lại.
+3. ~~A duyệt thêm loại tin `SALE` — mở rộng phạm vi Báo cáo v2 (hệ thống cho thuê, FR đặt cọc).~~ A duyệt 2026-11-30 (C31). Báo cáo cuối kỳ (T7.1) ghi lại.
 4. Trạng thái "đã bán" cho tin `SALE` (hiện chỉ `AVAILABLE`/`HIDDEN`; chủ tin ẩn hoặc xóa khi đã bán). Chưa làm.
 5. Liên hệ người bán qua `RE.CHAT` (hội thoại theo tin `SALE`): thiết kế khi làm chat.
 
 v2.1 (`bedrooms`, `bathrooms`, C32):
 
-6. Seed dev có nên khai số phòng cho 30 tin mẫu không (hiện `NULL`; seed `ON CONFLICT DO NOTHING` nên DB đã seed không đổi). Chưa làm.
+6. ~~Seed dev có nên khai số phòng cho 30 tin mẫu không~~ A chốt 2026-11-30 (C32): không khai, 30 tin seed giữ `NULL`.
+
+v2.2 (tiền cọc tự tính, C33): không còn điểm mở.

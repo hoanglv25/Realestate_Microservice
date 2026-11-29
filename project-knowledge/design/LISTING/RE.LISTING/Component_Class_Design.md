@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/listing/src/listing/` |
 | **Quy ước** | `standards/coding-convention.md`, `standards/non-functional-standards.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-29 — v2.1 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31; v2.1 `bedrooms`/`bathrooms`: C32 — `implementation/van-de-can-quyet-dinh.md`) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.2 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33 — `implementation/van-de-can-quyet-dinh.md`) |
 
 ## 1. Cấu trúc
 
@@ -74,6 +74,20 @@ v2.1 (`bedrooms`, `bathrooms`, C32):
 | `services/listing.sql.ts` | `ListingRow`, `listingColumns` thêm hai cột |
 | `services/listing-command.service.ts` | `INSERT` ghi hai cột (`null` khi không gửi); `COLUMN_OF` thêm hai trường |
 | `services/listing-edit.rules.ts` | `EditableFields` thêm hai trường; không thuộc `DISPLAY_FIELDS` (không duyệt lại) |
+
+v2.2 (tiền cọc tự tính 10% giá thuê, C33):
+
+| File | Sửa |
+|---|---|
+| `services/listing-deposit.rules.ts` (+ `.spec.ts`) | Mới, hàm thuần: `depositOf(priceVnd)` = `Math.round(priceVnd / 10_000) * 1_000`; hằng `MIN_RENT_PRICE_VND = 500_000` (một nguồn cho DTO, service, seed; CHECK ở migration ghi số cùng giá trị). Tên và chỗ đặt xác nhận bằng `reuse-scan` (developer Bước 2a) |
+| `dto/create-listing.dto.ts` | Bỏ `depositAmountVnd`, `NoDepositForSale`, `checksDeposit`; `priceVnd` thêm ràng buộc: `listingType = RENT` thì `≥ MIN_RENT_PRICE_VND` (lỗi ở trường `priceVnd`) |
+| `dto/update-listing.dto.ts` | Không sửa code: `PartialType` thừa hưởng việc bỏ `depositAmountVnd` (gửi → `400` trường lạ). Giá tối thiểu kiểm ở service vì cần loại tin đã lưu |
+| `services/listing-command.service.ts` | `create`: cọc = `RENT` ? `depositOf(priceVnd)` : `null`. `update`: bỏ `saleDepositRejected`; tin `RENT` có `priceVnd` → kiểm `≥ MIN_RENT_PRICE_VND` trên dòng đã đọc (`API_Spec.md §1.2` mục 2b), thêm `deposit_amount_vnd = depositOf(priceVnd)` vào cùng câu `UPDATE`; `COLUMN_OF` bỏ `depositAmountVnd` |
+| `services/listing-edit.rules.ts` | `EditableFields` bỏ `depositAmountVnd` (không còn là trường người dùng sửa); bảng chú thích: `priceVnd` (cọc tính lại) giữ `APPROVED` |
+| `seed/seed-listings.data.ts`, `seed/seed-listings.ts` | Bỏ `depositAmountVnd` của 30 tin; seed ghi `depositOf(priceVnd)` |
+| `database/migrations/1733600000000-listings-deposit-ten-percent.ts` | Mới (`API_Spec.md §6.4`) |
+| Test đang gửi `depositAmountVnd` (`dto/create-listing.dto.spec.ts`, `test/*.e2e-spec.ts`, `test/*.infra-spec.ts`, `test/helpers/listing-fixtures.ts`) | Bỏ trường khỏi body; kiểm số tự tính. Test 27–30, 34 sửa theo v2.2 |
+| `entities/listing.entity.ts`, `dto/listing.dto.ts`, `listing-summary.dto.ts`, `internal-listing.dto.ts`, `services/listing-query.service.ts`, `listing-hold.service.ts` | Không đổi (vẫn đọc, trả `depositAmountVnd`) |
 
 ## 2. Sơ đồ lớp
 
@@ -151,6 +165,15 @@ classDiagram
 | 38 | v2.1: tìm kiếm `minBedrooms`, `minBathrooms` (gồm biên, tin `NULL`), giá trị sai | Đúng tập (`>=`, loại `NULL`); sai → `400`; kết quả có hai trường |
 | 39 | v2.1: migration `1733500000000` trên tin có sẵn; CHECK; rồi `down` | Tin cũ `NULL`; CHECK chặn `-1`, `51`; có hai index; `down` bỏ cột và index |
 
+| 40 | v2.2: `depositOf` (unit) với 500 000, 2 344 999, 2 345 000, 3 500 000, `MAX_SAFE_INTEGER` | 50 000, 234 000, 235 000, 350 000; số nguyên, không sai số thực |
+| 41 | v2.2: tạo tin `RENT` không gửi cọc (giá 3 500 000; giá đúng 500 000) | `201`, `depositAmountVnd` 350 000; 50 000; DB đúng số |
+| 42 | v2.2: tạo hoặc sửa tin gửi `depositAmountVnd` (tin `RENT`, tin `SALE`, giá trị `null`) | `400 VALIDATION_FAILED`, `field: depositAmountVnd`; không tạo, tin không đổi |
+| 43 | v2.2: tạo tin `RENT` giá 499 999; tạo tin `SALE` giá 1 | `RENT`: `400 VALIDATION_FAILED` `field: priceVnd`, không tạo. `SALE`: `201`, cọc `null` |
+| 44 | v2.2: sửa `priceVnd` tin `RENT` `APPROVED`; sửa trường khác không có `priceVnd`; sửa `priceVnd` 499 999; sửa `priceVnd` tin `SALE` về 1 | Cọc tính lại, giữ `APPROVED`; cọc không đổi; `400` `priceVnd` sau `404`/`403`, tin không đổi; `200`, cọc `null` |
+| 45 | v2.2: bản chụp nội bộ (route a) sau khi sửa giá | `depositAmountVnd` là số mới; khớp `listing-internal.v1.yaml` |
+| 46 | v2.2: migration `1733600000000` trên tin `RENT` (kể cả xóa mềm) và `SALE`; có tin `RENT` < 500 000; CHECK; `down` | Cọc `RENT` = 10% giá, `SALE` giữ `null`, `updated_at` không đổi; có tin < 500 000 → lỗi, dữ liệu không đổi; CHECK chặn `INSERT` tin `RENT` 499 999; `down` bỏ CHECK |
+| 47 | v2.2: seed 30 tin; số truy vấn tạo, sửa | Cọc seed = `depositOf(priceVnd)`; số truy vấn theo `Processing_Flow.md §5` (không tăng) |
+
 ## 4. Đã chốt
 
-Xem `API_Spec.md §7` (2026-11-16, 2026-11-19, 2026-11-20).
+Xem `API_Spec.md §7` (2026-11-16, 2026-11-19, 2026-11-20, 2026-11-29, 2026-11-30).
