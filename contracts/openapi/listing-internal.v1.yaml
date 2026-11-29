@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: listing-service, API nội bộ
-  version: 2.1.0
+  version: 2.2.0
   description: |
     API chỉ dành cho service khác gọi (không qua api-gateway, không có prefix /api/v1).
     Response theo khung chung của template: thành công `{ data, meta }`, lỗi `{ error, meta }`.
@@ -39,6 +39,7 @@ paths:
                   id: a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
                   ownerId: b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e
                   title: Phòng 25m2 gần ĐH Bách Khoa
+                  listingType: RENT
                   depositAmountVnd: 3000000
                   status: AVAILABLE
                   approvalStatus: APPROVED
@@ -277,7 +278,7 @@ components:
     ListingSnapshot:
       type: object
       additionalProperties: false
-      required: [id, ownerId, title, depositAmountVnd, status, approvalStatus]
+      required: [id, ownerId, title, listingType, depositAmountVnd, status, approvalStatus]
       properties:
         id:
           type: string
@@ -291,10 +292,17 @@ components:
           minLength: 1
           maxLength: 200
           description: Rental lưu bản chụp `listing_title`
+        listingType:
+          enum: [RENT, SALE]
+          description: |
+            Loại tin (2.2.0, `RE.LISTING` v2.0). `SALE` (cần bán) không nhận đặt cọc: rental trả
+            `409 LISTING_NOT_AVAILABLE`, giữ chỗ cũng trả `409`.
         depositAmountVnd:
-          type: integer
+          type: [integer, 'null']
           minimum: 1
-          description: Tiền cọc (VND). Rental lưu bản chụp `amount_vnd`, payment thu đúng số này (BR-04).
+          description: |
+            Tiền cọc (VND). Rental lưu bản chụp `amount_vnd`, payment thu đúng số này (BR-04).
+            `null` khi và chỉ khi `listingType = SALE` (2.2.0).
         status:
           $ref: '#/components/schemas/ListingStatus'
         approvalStatus:
