@@ -5,7 +5,7 @@
 | **Mã chức năng** | `RE.LISTING` — sản phẩm của chủ trọ, duyệt, ảnh, tìm kiếm, giữ chỗ nguyên tử |
 | **Service** | `listing` (cổng 3002) |
 | **Quy tắc** | BR-03, BR-04 (v2.2), BR-05, BR-06, BR-14 |
-| **Quyết định** | ADR-0010 (gộp sản phẩm vào listing), ADR-0007 (S3) |
+| **Quyết định** | ADR-0010 (gộp sản phẩm vào listing), ADR-0016 (S3 trên Cloudflare R2, thay ADR-0007) |
 | **CSDL** | `listing_db` / `listing_user` (PostGIS, pgcrypto); S3 bucket `listing-images` |
 | **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.2 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33 — `implementation/van-de-can-quyet-dinh.md`) |
 
@@ -59,7 +59,7 @@ Quy tắc "giá, cọc, diện tích, số phòng, tiện ích không duyệt l�
 
 **Tin `SALE` (v2.0, C31).** Hệ thống chỉ nhận đặt cọc cho tin `RENT`. Tin `SALE` đi đúng luồng tạo, duyệt, ảnh, ẩn/hiện, xóa, tìm kiếm như tin `RENT`, nhưng **không giữ chỗ được** (§2.1) nên không có đơn đặt cọc; `status` của tin `SALE` chỉ là `AVAILABLE` hoặc `HIDDEN`. Giao diện dựa vào `listingType` để ẩn nút đặt cọc; liên hệ người bán làm sau qua `RE.CHAT` (ngoài phạm vi v2.0). Trạng thái "đã bán" chưa có `[cần xác nhận]`.
 
-**Tiền cọc tự tính (v2.2, C33, BR-04).** Chỉ tin `RENT`. Service tính `depositAmountVnd = round(priceVnd / 10 000) × 1 000` (10% giá thuê tháng, làm tròn tới 1.000 đ, phần `.5` làm tròn lên) bằng số nguyên, không dùng số thực nhân `0,1`:
+**Tiền cọc tự tính (v2.2, C33, BR-04).** Chỉ tin `RENT`. Service tính `depositAmountVnd = round(priceVnd / 10 000) × 1 000` (10% giá thuê tháng, làm tròn tới 1.000 đ, phần `.5` làm tròn lên): chia `priceVnd` cho 10 000 rồi `Math.round`, nhân 1 000; không nhân `0,1`. Phần lẻ đúng `.5` (dư 5 000) biểu diễn chính xác nên làm tròn đúng; test 40 phủ các biên:
 
 - Route 1: tính từ `priceVnd` của body, ghi cùng câu `INSERT`.
 - Route 2: body có `priceVnd` và tin đã lưu là `RENT` → tính lại, ghi `deposit_amount_vnd` cùng câu `UPDATE` với `price_vnd`. Body không có `priceVnd` → cọc giữ nguyên.
@@ -79,7 +79,7 @@ Quy tắc "giá, cọc, diện tích, số phòng, tiện ích không duyệt l�
 |---|---|---|
 | 1 | Không có hoặc đã xóa | `404 LISTING_NOT_FOUND` |
 | 2 | `owner_id ≠ sub` | `403 LISTING_NOT_OWNER` (BR-03, Báo cáo T04) |
-| 2b | Route 2 (v2.2): tin đã lưu là `RENT` và body có `priceVnd < 500 000`. Kiểm trên dòng đã đọc ở mục 1, **trước** 2a (không tốn truy vấn). Route 1 kiểm ở DTO (`listingType` có trong body), trước mọi truy vấn | `400 VALIDATION_FAILED`, `details: [{ field: "priceVnd", errors: ["Giá thuê tối thiểu 500.000 đ"] }]`. Không thêm mã lỗi |
+| 2b | Route 2 (v2.2): tin đã lưu là `RENT` và body có `priceVnd < 500 000`. Kiểm trên dòng đã đọc ở mục 1, **trước** 2a (không tốn truy vấn). Route 1 kiểm ở DTO (`listingType` có trong body), trước mọi truy vấn, **cùng thông báo** | `400 VALIDATION_FAILED`, `details: [{ field: "priceVnd", errors: ["Giá thuê tối thiểu 500.000 đ"] }]`. Không thêm mã lỗi |
 | 2a | Route 1, 2 (v1.5): có `cityId`/`districtId` mà không có dòng `districts` với `id = districtId AND city_id = cityId` | `400 VALIDATION_FAILED`, `details: [{ field: "districtId", errors: ["Quận/huyện không thuộc tỉnh/thành đã chọn"] }]`. Không thêm mã lỗi (`RE.LOCATION/API_Spec.md §4`) |
 | 3 | Route 5: `status ∈ {HELD, DEPOSITED}` | `409 LISTING_HAS_ACTIVE_DEPOSIT` (BR-03, Báo cáo T18) |
 | 4 | Route 3: `status ≠ AVAILABLE` | `409 LISTING_INVALID_STATUS` |
@@ -392,11 +392,13 @@ Seed `seed:listings` (T2.4) giữ tên trong `seed-listings.data.ts` và ghi `ci
 
 ### 2026-11-30 (A chốt C33, thiết kế v2.2)
 
-22. Tin `RENT`: tiền cọc = `round(priceVnd / 10 000) × 1 000`, service tính khi tạo tin và khi route 2 đổi `priceVnd`; chủ trọ không nhập. Thay BR-04 cũ.
+22. Tin `RENT`: tiền cọc = `round(priceVnd / 10 000) × 1 000`, service tính khi tạo tin và khi route 2 đổi `priceVnd`; chủ trọ không nhập. Thay BR-04 cũ — lệch Báo cáo v2, báo cáo cuối kỳ (T7.1) ghi lại.
 23. Giá thuê tin `RENT` ≥ 500.000 đ: `400 VALIDATION_FAILED` trường `priceVnd` ở API, CHECK `CK_listings_rent_min_price` ở DB. Tin `SALE` không đổi (cọc `null`, giá > 0).
 24. Gửi `depositAmountVnd` ở route 1, 2 → `400` (trường lạ), không có giai đoạn chuyển tiếp; giao diện bỏ ô tiền cọc cùng đợt.
 25. Migration §6.4 tính lại mọi tin `RENT`; gặp tin `RENT` < 500.000 đ thì dừng, không tự sửa giá. Đơn cọc đã tạo giữ bản chụp.
 26. Không đổi API nội bộ, sự kiện, mã lỗi; rental, payment không sửa.
+27. DB chỉ CHECK giá tối thiểu, **không** CHECK "cọc = 10% giá": luật tính nằm ở service (một hàm dùng chung cho route 1, 2 và seed); fixture test chèn SQL không bị ràng buộc (A chốt sau review thiết kế 2026-11-30).
+28. Kiểm chứng payOS thật sau v2.2 tốn tối thiểu 50.000 đ mỗi lần (trước 2.000 đ); chấp nhận, tiền vào tài khoản payOS của nhóm. Demo và thí nghiệm dùng webhook giả như cũ; ghi vào walkthrough listing ở T1.7.
 
 ## 8. Điểm [cần xác nhận]
 

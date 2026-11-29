@@ -80,13 +80,14 @@ v2.2 (tiền cọc tự tính 10% giá thuê, C33):
 | File | Sửa |
 |---|---|
 | `services/listing-deposit.rules.ts` (+ `.spec.ts`) | Mới, hàm thuần: `depositOf(priceVnd)` = `Math.round(priceVnd / 10_000) * 1_000`; hằng `MIN_RENT_PRICE_VND = 500_000` (một nguồn cho DTO, service, seed; CHECK ở migration ghi số cùng giá trị). Tên và chỗ đặt xác nhận bằng `reuse-scan` (developer Bước 2a) |
-| `dto/create-listing.dto.ts` | Bỏ `depositAmountVnd`, `NoDepositForSale`, `checksDeposit`; `priceVnd` thêm ràng buộc: `listingType = RENT` thì `≥ MIN_RENT_PRICE_VND` (lỗi ở trường `priceVnd`) |
+| `dto/create-listing.dto.ts` | Bỏ `depositAmountVnd`, `NoDepositForSale`, `checksDeposit`; `priceVnd` thêm ràng buộc: `listingType = RENT` thì `≥ MIN_RENT_PRICE_VND` (lỗi ở trường `priceVnd`, thông báo "Giá thuê tối thiểu 500.000 đ", cùng chuỗi với service khi sửa — một hằng dùng chung) |
 | `dto/update-listing.dto.ts` | Không sửa code: `PartialType` thừa hưởng việc bỏ `depositAmountVnd` (gửi → `400` trường lạ). Giá tối thiểu kiểm ở service vì cần loại tin đã lưu |
 | `services/listing-command.service.ts` | `create`: cọc = `RENT` ? `depositOf(priceVnd)` : `null`. `update`: bỏ `saleDepositRejected`; tin `RENT` có `priceVnd` → kiểm `≥ MIN_RENT_PRICE_VND` trên dòng đã đọc (`API_Spec.md §1.2` mục 2b), thêm `deposit_amount_vnd = depositOf(priceVnd)` vào cùng câu `UPDATE`; `COLUMN_OF` bỏ `depositAmountVnd` |
 | `services/listing-edit.rules.ts` | `EditableFields` bỏ `depositAmountVnd` (không còn là trường người dùng sửa); bảng chú thích: `priceVnd` (cọc tính lại) giữ `APPROVED` |
 | `seed/seed-listings.data.ts`, `seed/seed-listings.ts` | Bỏ `depositAmountVnd` của 30 tin; seed ghi `depositOf(priceVnd)` |
 | `database/migrations/1733600000000-listings-deposit-ten-percent.ts` | Mới (`API_Spec.md §6.4`) |
-| Test đang gửi `depositAmountVnd` (`dto/create-listing.dto.spec.ts`, `test/*.e2e-spec.ts`, `test/*.infra-spec.ts`, `test/helpers/listing-fixtures.ts`) | Bỏ trường khỏi body; kiểm số tự tính. Test 27–30, 34 sửa theo v2.2 |
+| Test đang gửi `depositAmountVnd` trong body (`dto/create-listing.dto.spec.ts`, `test/*.e2e-spec.ts`, `test/*.infra-spec.ts`) | Bỏ trường khỏi body; kiểm số tự tính. Test 27–30, 34 sửa theo v2.2 |
+| `test/helpers/listing-fixtures.ts` (chèn thẳng SQL, có cột `deposit_amount_vnd`) | Tin `RENT` ghi `depositOf(priceVnd)` để dữ liệu test khớp luật; tin `SALE` `NULL`. Fixture 5.000 tin của `listing-search.infra-spec.ts` (giá 2–10 triệu, cọc cố định) giữ nguyên: qua CHECK, DB không ép cọc = 10% (`API_Spec.md §7` mục 27) |
 | `entities/listing.entity.ts`, `dto/listing.dto.ts`, `listing-summary.dto.ts`, `internal-listing.dto.ts`, `services/listing-query.service.ts`, `listing-hold.service.ts` | Không đổi (vẫn đọc, trả `depositAmountVnd`) |
 
 ## 2. Sơ đồ lớp
