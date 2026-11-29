@@ -26,7 +26,7 @@ Xem `RE.BUSINESS_RULES.md §2` (Báo cáo Bảng 2.3).
 | Mã | Nhóm | Nội dung (Báo cáo Bảng 2.1) | Service chính | Phối hợp (Bảng 4.3) | Use case | Thiết kế |
 |---|---|---|---|---|---|---|
 | FR01 | Tài khoản và hồ sơ | Đăng ký qua OTP, đăng nhập, khôi phục mật khẩu; hồ sơ cá nhân, tài khoản ngân hàng nhận tiền | identity | notification | UC-ACC-01, UC-ACC-02 | `RE.IDENTITY` |
-| FR02 | Quản lý sản phẩm | Chủ trọ thêm, sửa, ẩn/hiện, xóa mềm sản phẩm; giá thuê, tiền cọc, diện tích, tiện ích, tọa độ; tải ảnh; sản phẩm của tôi; quản trị viên duyệt | listing | — | UC-LST-01, UC-LST-02 | `RE.LISTING` |
+| FR02 | Quản lý sản phẩm | Chủ trọ thêm, sửa, ẩn/hiện, xóa mềm sản phẩm; giá thuê (tiền cọc hệ thống tự tính 10% giá thuê, BR-04, C33 2026-11-30), diện tích, tiện ích, tọa độ; tải ảnh; sản phẩm của tôi; quản trị viên duyệt | listing | — | UC-LST-01, UC-LST-02 | `RE.LISTING` |
 | FR03 | Tìm kiếm | Lọc giá, diện tích, quận, tiện ích, còn trống; bán kính; phân trang | listing | — | UC-LST-03 | `RE.LISTING` |
 | FR04 | Xem nhà | Đặt lịch xem (không chọn giờ, chốt giờ qua chat); chủ trọ xem danh sách người đăng ký và có thể từ chối; người thuê hủy hoặc xác nhận đã xem; tin có người đặt cọc thì yêu cầu xem còn chờ của người khác tự hủy | rental | notification | UC-VIE-01 | `RE.VIEWING` |
 | FR05 | Đặt cọc và giữ chỗ | Giữ chỗ 10 phút, link/QR payOS, ghi nhận qua webhook, bàn giao, xác nhận nhận phòng, tự giải ngân sau 3 ngày | rental | listing, payment, notification | UC-DEP-01 … UC-DEP-06 | `RE.DEPOSIT_SAGA`, `RE.DEPOSIT_LIFECYCLE`, `RE.PAYMENT` |

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-18 |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-30 |
 | **Phạm vi** | Toàn hệ thống |
 | **Nguồn** | Báo cáo giữa kỳ `Bao_cao_Real-estate_hoan_chinh_v2.docx` (Nhóm 5, 11-2026) — **nguồn chuẩn**. Khi tài liệu khác lệch (`nghiep-vu-dat-coc-payos.md`, `docs/architecture/service-boundaries.md`, `contracts/`, kế hoạch sprint xlsx) → ghi vào `implementation/van-de-can-quyet-dinh.md`, không tự sửa |
 | **Phiên bản** | v1.0 — 2026-11-10 |
@@ -69,7 +69,7 @@ Lấy nguyên Bảng 2.5 của báo cáo. Cột "Kiểm tra ở" trỏ tới thi
 | **BR-01** | Chỉ `TENANT` và `LANDLORD` được tự đăng ký; `ADMIN` tạo bằng script seed | `400` | identity | `RE.IDENTITY` |
 | **BR-02** | Email duy nhất, không phân biệt hoa thường | `409 IDENTITY_EMAIL_TAKEN` | identity | `RE.IDENTITY` |
 | **BR-03** | Chỉ chủ trọ sở hữu được sửa, ẩn, xóa sản phẩm; chỉ xóa mềm khi không có đơn đặt cọc đang hoạt động | `403`, `409` | listing | `RE.LISTING` |
-| **BR-04** | Tiền cọc do chủ trọ đặt cho từng tin; rental lưu bản chụp, payment thu đúng số này, không lấy số tiền từ client | — | rental, payment | `RE.DEPOSIT_SAGA`, `RE.PAYMENT` |
+| **BR-04** | Tiền cọc của tin cho thuê bằng **10% giá thuê một tháng**, làm tròn tới 1.000 đ, hệ thống tự tính khi tạo tin và khi đổi giá, chủ trọ không nhập; giá thuê tối thiểu 500.000 đ; tin cần bán không có tiền cọc (sửa 2026-11-30, C33; trước đó: tiền cọc do chủ trọ đặt cho từng tin). Rental lưu bản chụp, payment thu đúng số này, không lấy số tiền từ client | — | listing, rental, payment | `RE.LISTING`, `RE.DEPOSIT_SAGA`, `RE.PAYMENT` |
 | **BR-05** | Chỉ đặt cọc khi bất động sản `AVAILABLE` và tin đã duyệt | `409 LISTING_NOT_AVAILABLE` | listing | `RE.LISTING` |
 | **BR-06** | Mỗi bất động sản tối đa một người giữ chỗ; giữ chỗ = `AVAILABLE → HELD` trong một câu `UPDATE` có điều kiện | `409` | listing, rental | `RE.LISTING`, `RE.DEPOSIT_SAGA` |
 | **BR-07** | Giữ chỗ 10 phút; link payOS hết hạn đúng bằng thời gian giữ chỗ còn lại | — | rental, payment | `RE.DEPOSIT_SAGA`, `RE.PAYMENT` |
