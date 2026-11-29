@@ -7,7 +7,7 @@
 | **Quy tắc** | BR-03, BR-05, BR-06, BR-14 |
 | **Quyết định** | ADR-0010 (gộp sản phẩm vào listing), ADR-0007 (S3) |
 | **CSDL** | `listing_db` / `listing_user` (PostGIS, pgcrypto); S3 bucket `listing-images` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.7 (phần v1.5 chờ A duyệt: `implementation/van-de-can-quyet-dinh.md` C25) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-29 — v2.0 (phần v1.5 chờ A duyệt: C25; phần v2.0 `listingType` chờ A duyệt: C31, `implementation/van-de-can-quyet-dinh.md`) |
 
 > Báo cáo v2 Bảng 3.8 chỉ liệt kê **thao tác**. Đường dẫn chốt 2026-11-12 (A6); tên trường, giá trị chốt 2026-11-16.
 
@@ -32,11 +32,12 @@
 
 | Trường | Kiểu | Ràng buộc |
 |---|---|---|
+| `listingType` | string | **v2.0.** `RENT` (cho thuê), `SALE` (cần bán). Tùy chọn ở route 1, mặc định `RENT`. **Không sửa được** ở route 2 (gửi → `400 VALIDATION_FAILED`, trường lạ); muốn đổi thì đăng tin mới (người dùng chốt 2026-11-29) |
 | `title` | string | 5–200 ký tự |
 | `description` | string | Tùy chọn, ≤ 5000 ký tự (chốt 2026-11-20) |
 | `propertyType` | string | `ROOM` (phòng trọ), `APARTMENT` (căn hộ chung cư), `HOUSE` (nhà nguyên căn) |
-| `priceVnd` | int | > 0, giá thuê tháng |
-| `depositAmountVnd` | int | > 0, tiền cọc (BR-04) |
+| `priceVnd` | int | > 0. `RENT`: giá thuê tháng; `SALE` (v2.0): giá bán |
+| `depositAmountVnd` | int \| null | `RENT`: bắt buộc, > 0, tiền cọc (BR-04). `SALE` (v2.0): **không** gửi (gửi số → `400 VALIDATION_FAILED`, `field: depositAmountVnd`), lưu và trả `null`; route 2 trên tin `SALE` gửi trường này → cũng `400` |
 | `areaM2` | number | > 0 |
 | `address` | string | Bắt buộc khi tạo (route 1), ≤ 300 (chốt 2026-11-20) |
 | `cityId`, `districtId` | UUID | **v1.5**, thay `city`, `district` dạng chuỗi. Bắt buộc khi tạo (route 1); route 2 gửi **cả hai** hoặc không gửi. `districtId` phải thuộc `cityId` trong danh mục `RE.LOCATION/API_Spec.md §6` (§1.2 mục 2a). Gửi `city`, `district` → `400 VALIDATION_FAILED` (trường lạ) |
@@ -54,6 +55,8 @@ Sửa giá hoặc tiền cọc không ảnh hưởng đơn đã tạo (rental gi
 
 Quy tắc "giá, cọc, diện tích, tiện ích không duyệt lại" chỉ áp cho tin `APPROVED`.
 
+**Tin `SALE` (v2.0, C31).** Hệ thống chỉ nhận đặt cọc cho tin `RENT`. Tin `SALE` đi đúng luồng tạo, duyệt, ảnh, ẩn/hiện, xóa, tìm kiếm như tin `RENT`, nhưng **không giữ chỗ được** (§2.1) nên không có đơn đặt cọc; `status` của tin `SALE` chỉ là `AVAILABLE` hoặc `HIDDEN`. Giao diện dựa vào `listingType` để ẩn nút đặt cọc; liên hệ người bán làm sau qua `RE.CHAT` (ngoài phạm vi v2.0). Trạng thái "đã bán" chưa có `[cần xác nhận]`.
+
 ### 1.2 Thứ tự kiểm tra (route 2–5, 7–8; route 1 chỉ có mục 2a)
 
 | # | Điều kiện | Kết quả |
@@ -70,12 +73,13 @@ Quy tắc "giá, cọc, diện tích, tiện ích không duyệt lại" chỉ á
 
 ### 1.3 Tìm kiếm (route 11)
 
-Query: `minPrice`, `maxPrice`, `minArea`, `maxArea`, `cityId`, `districtId` (v1.5, thay `district`), `amenities` (mọi tiện ích phải có), `available` (chỉ `AVAILABLE`), `lat` + `lng` + `radiusKm`, `page`, `pageSize`, `sort` (`price_asc`, `price_desc`, `newest` mặc định, `distance` chỉ khi có `lat/lng`); `pageSize` mặc định 20, tối đa 50. Có `lat/lng/radiusKm` thì dùng `ST_DWithin` trên `geography` (index GiST, Báo cáo T05).
+Query: `listingType` (v2.0), `minPrice`, `maxPrice`, `minArea`, `maxArea`, `cityId`, `districtId` (v1.5, thay `district`), `amenities` (mọi tiện ích phải có), `available` (chỉ `AVAILABLE`), `lat` + `lng` + `radiusKm`, `page`, `pageSize`, `sort` (`price_asc`, `price_desc`, `newest` mặc định, `distance` chỉ khi có `lat/lng`); `pageSize` mặc định 20, tối đa 50. Có `lat/lng/radiusKm` thì dùng `ST_DWithin` trên `geography` (index GiST, Báo cáo T05).
 
 Ngữ nghĩa chi tiết (chốt 2026-11-20; sai bất kỳ điều nào → `400 VALIDATION_FAILED`):
 
 | Tham số | Kiểu, ràng buộc | Ghi chú |
 |---|---|---|
+| `listingType` | `RENT` hoặc `SALE` (v2.0) | So khớp `listings.listing_type`. Không có: trả cả hai loại. Giá trị lạ → `400` |
 | `minPrice`, `maxPrice` | số nguyên ≥ 0 | Lọc `price_vnd`, gồm cả hai đầu. `minPrice > maxPrice` → `400` |
 | `minArea`, `maxArea` | số ≥ 0 | Lọc `area_m2`, gồm cả hai đầu. `minArea > maxArea` → `400` |
 | `cityId` | UUID (v1.5) | So khớp `listings.city_id`. Id không có trong danh mục → kết quả rỗng, không lỗi |
@@ -98,7 +102,8 @@ Thứ tự (luôn có khóa phụ ổn định, `non-functional-standards.md §1
 | Trường | Ghi chú |
 |---|---|
 | `id`, `ownerId` | |
-| `title`, `description`, `propertyType`, `priceVnd`, `depositAmountVnd`, `areaM2`, `address`, `amenities`, `lat`, `lng` | như §1.1; `lat`/`lng` đọc từ `location` |
+| `listingType` | v2.0, `RENT` hoặc `SALE` |
+| `title`, `description`, `propertyType`, `priceVnd`, `depositAmountVnd`, `areaM2`, `address`, `amenities`, `lat`, `lng` | như §1.1; `lat`/`lng` đọc từ `location`; `depositAmountVnd` là `null` khi `SALE` (v2.0) |
 | `cityId`, `districtId`, `city`, `district` | v1.5. `city`, `district` là **tên** đọc bằng truy vấn con theo PK tới `cities`, `districts` trong cùng câu (không lưu ở `listings`). Luôn có giá trị (cột `NOT NULL`, §6.1) |
 | `status`, `approvalStatus` | |
 | `rejectReason` | `null` khi chưa bị từ chối |
@@ -109,8 +114,8 @@ Không trả `version`, `held_until`, `held_by_deposit_id`, `reviewed_by`, `revi
 
 | Route | Request | Response |
 |---|---|---|
-| 1 | Body: bắt buộc `title`, `propertyType`, `priceVnd`, `depositAmountVnd`, `areaM2`, `address`, `cityId`, `districtId`, `lat`, `lng`; tùy chọn `description` (≤ 5000), `amenities` (mặc định `[]`, không trùng) | `201 ListingDto` |
-| 2 | Body: mọi trường của route 1, tùy chọn từng trường, ít nhất một trường; `lat` và `lng` đi cùng nhau; `cityId` và `districtId` đi cùng nhau (v1.5) | `200 ListingDto` |
+| 1 | Body: bắt buộc `title`, `propertyType`, `priceVnd`, `areaM2`, `address`, `cityId`, `districtId`, `lat`, `lng`; `depositAmountVnd` bắt buộc khi `RENT`, cấm khi `SALE` (v2.0); tùy chọn `listingType` (mặc định `RENT`, v2.0), `description` (≤ 5000), `amenities` (mặc định `[]`, không trùng) | `201 ListingDto` |
+| 2 | Body: mọi trường của route 1 **trừ `listingType`** (v2.0), tùy chọn từng trường, ít nhất một trường; tin `SALE` không nhận `depositAmountVnd`; `lat` và `lng` đi cùng nhau; `cityId` và `districtId` đi cùng nhau (v1.5) | `200 ListingDto` |
 | 3, 4 | Không body | `200 ListingDto` |
 | 5 | Không body | `204` |
 | 6 | Query `page`, `pageSize` (20, tối đa 50); sắp `created_at DESC, id DESC`; gồm tin `PENDING_REVIEW`, `APPROVED`, `REJECTED`, `HIDDEN`, không gồm tin đã xóa | `200` danh sách `ListingDto`, `meta` phân trang |
@@ -127,7 +132,7 @@ Giới hạn trường theo DDL §6: `address` ≤ 300, `cityId`, `districtId` l
 | Trường | Ghi chú |
 |---|---|
 | `id`, `ownerId` | |
-| `title`, `propertyType`, `priceVnd`, `depositAmountVnd`, `areaM2`, `address`, `cityId`, `city`, `districtId`, `district`, `amenities`, `lat`, `lng` | như `ListingDto` |
+| `listingType`, `title`, `propertyType`, `priceVnd`, `depositAmountVnd`, `areaM2`, `address`, `cityId`, `city`, `districtId`, `district`, `amenities`, `lat`, `lng` | như `ListingDto` (`listingType` v2.0; `depositAmountVnd` `null` khi `SALE`) |
 | `status` | `AVAILABLE`, `HELD`, `DEPOSITED` hoặc `RENTED` (không bao giờ `HIDDEN`) |
 | `coverImageUrl` | Presigned GET của ảnh có `sort_order` nhỏ nhất (rồi `created_at`, `id`); `null` khi tin chưa có ảnh |
 | `distanceM` | Số nguyên, mét, làm tròn; **chỉ có khi** request có `lat` và `lng` |
@@ -143,8 +148,8 @@ Hợp đồng: `contracts/openapi/listing-internal.v1.yaml` (viết lại ở T0
 
 | # | Method, đường dẫn | Bên gọi | Kết quả |
 |---|---|---|---|
-| a | `GET /internal/listings/:id` | rental (S1) | Bản chụp: `id, ownerId, title, depositAmountVnd, status, approvalStatus` (đổi tên theo thuật ngữ, bỏ `landlordName`, `isPublished`, chốt 2026-11-13). Trả cả tin `HIDDEN` và chưa duyệt (rental tự xử lý); chỉ tin đã xóa mềm hoặc không có → `404 LISTING_NOT_FOUND` |
-| b | `POST /internal/listings/:id/holds` | rental (S1) | Giữ chỗ. Body `{ depositId, heldUntil }`. `200 { status: 'HELD', heldUntil }`; `409 LISTING_NOT_AVAILABLE` |
+| a | `GET /internal/listings/:id` | rental (S1) | Bản chụp: `id, ownerId, title, listingType, depositAmountVnd, status, approvalStatus` (đổi tên theo thuật ngữ, bỏ `landlordName`, `isPublished`, chốt 2026-11-13; v2.0 thêm `listingType`, `depositAmountVnd` là `null` khi `SALE`). Trả cả tin `HIDDEN` và chưa duyệt (rental tự xử lý); chỉ tin đã xóa mềm hoặc không có → `404 LISTING_NOT_FOUND` |
+| b | `POST /internal/listings/:id/holds` | rental (S1) | Giữ chỗ. Body `{ depositId, heldUntil }`. `200 { status: 'HELD', heldUntil }`; `409 LISTING_NOT_AVAILABLE` (kể cả tin `SALE`, v2.0) |
 | c | `PUT /internal/listings/:id/status` | rental (S1) | Đổi trạng thái theo đơn. Body `{ depositId, status }`, `status ∈ {AVAILABLE, DEPOSITED, RENTED}` |
 
 ### 2.1 Giữ chỗ (b) — BR-05, BR-06
@@ -155,6 +160,7 @@ Một câu lệnh:
 UPDATE listings
 SET status = 'HELD', held_until = $heldUntil, held_by_deposit_id = $depositId, version = version + 1
 WHERE id = $id AND deleted_at IS NULL AND approval_status = 'APPROVED'
+  AND listing_type = 'RENT'                       -- v2.0: tin SALE không nhận đặt cọc
   AND (status = 'AVAILABLE' OR (status = 'HELD' AND held_until < now()))
 RETURNING status, held_until;
 ```
@@ -163,7 +169,7 @@ RETURNING status, held_until;
 |---|---|
 | 1 dòng | `200` |
 | 0 dòng, nhưng `held_by_deposit_id = depositId` và `status = HELD` | `200` (gọi lại cùng đơn) |
-| 0 dòng | `409 LISTING_NOT_AVAILABLE` |
+| 0 dòng (gồm tin `SALE`, v2.0) | `409 LISTING_NOT_AVAILABLE`. Không thêm mã lỗi: tin `SALE` với rental cũng là "không nhận đặt cọc" |
 
 `heldUntil` do rental sinh (`now + HOLD_TTL_SECONDS`); listing chỉ kiểm là chuỗi date-time hợp lệ, **không** thêm luật "phải ở tương lai" (chốt 2026-11-20). Câu `UPDATE` cũng đặt `updated_at = now()`.
 
@@ -226,11 +232,12 @@ Không phát, không nghe (Báo cáo v2 §4.2).
 CREATE TABLE listings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id uuid NOT NULL,                              -- tham chiếu identity, không FK
+  listing_type varchar(10) NOT NULL DEFAULT 'RENT' CHECK (listing_type IN ('RENT','SALE')),  -- v2.0
   title varchar(200) NOT NULL,
   description text,
   property_type varchar(20) NOT NULL CHECK (property_type IN ('ROOM','APARTMENT','HOUSE')),
   price_vnd bigint NOT NULL CHECK (price_vnd > 0),
-  deposit_amount_vnd bigint NOT NULL CHECK (deposit_amount_vnd > 0),
+  deposit_amount_vnd bigint,                           -- v2.0: NULL khi SALE (CK_listings_deposit_by_type)
   area_m2 numeric(8,2) NOT NULL,
   address varchar(300),
   city_id uuid NOT NULL REFERENCES cities(id),         -- v1.5, thay city varchar(100) (RE.LOCATION §6)
@@ -248,7 +255,11 @@ CREATE TABLE listings (
   version int NOT NULL DEFAULT 0,
   deleted_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  -- v2.0: RENT có cọc > 0, SALE không có cọc
+  CONSTRAINT "CK_listings_deposit_by_type" CHECK (
+    (listing_type = 'RENT' AND deposit_amount_vnd IS NOT NULL AND deposit_amount_vnd > 0)
+    OR (listing_type = 'SALE' AND deposit_amount_vnd IS NULL))
 );
 CREATE INDEX ix_listings_location ON listings USING GIST (location);
 CREATE INDEX ix_listings_search ON listings (approval_status, status, district_id) WHERE deleted_at IS NULL;  -- v1.5: district → district_id
@@ -259,6 +270,8 @@ CREATE INDEX ix_listings_owner ON listings (owner_id, created_at DESC);
 CREATE INDEX ix_listings_amenities ON listings USING GIN (amenities);                       -- amenities @> $1
 CREATE INDEX ix_listings_created ON listings (created_at DESC, id DESC) WHERE deleted_at IS NULL;  -- sort newest
 CREATE INDEX ix_listings_area ON listings (area_m2);                                        -- minArea, maxArea
+-- v2.0: lọc listingType của route 11
+CREATE INDEX ix_listings_type ON listings (listing_type, approval_status, status) WHERE deleted_at IS NULL;
 
 CREATE TABLE listing_images (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -279,6 +292,14 @@ CREATE INDEX ix_listing_images_listing ON listing_images (listing_id, sort_order
 5. `DROP INDEX ix_listings_search`, `DROP COLUMN district, city`, tạo lại `ix_listings_search` trên `district_id` và tạo `ix_listings_city`.
 
 `down`: thêm lại `district`, `city` dạng `varchar(100)`, điền tên qua JOIN (tin đã xóa ở bước 3 không khôi phục), khôi phục `ix_listings_search` cũ, xóa `ix_listings_city`, `city_id`, `district_id`.
+
+### 6.2 Migration v2.0 (`1733400000000-listings-listing-type.ts`)
+
+1. `ADD COLUMN listing_type varchar(10) NOT NULL DEFAULT 'RENT'` + `CK_listings_listing_type CHECK (listing_type IN ('RENT','SALE'))`: mọi tin đã có thành `RENT`, không đổi dữ liệu khác.
+2. `ALTER COLUMN deposit_amount_vnd DROP NOT NULL`; `DROP CONSTRAINT CK_listings_deposit_amount_vnd`; thêm `CK_listings_deposit_by_type` (§6).
+3. `CREATE INDEX ix_listings_type`.
+
+`down`: **xóa cứng** tin `SALE` cùng ảnh (như §6.1 bước 3, chỉ dữ liệu dev; `RAISE NOTICE` số tin, số ảnh), bỏ index và `CK_listings_deposit_by_type`, khôi phục `NOT NULL` và `CK_listings_deposit_amount_vnd`, bỏ cột `listing_type`.
 
 Seed `seed:listings` (T2.4) giữ tên trong `seed-listings.data.ts` và ghi `city_id`, `district_id` bằng truy vấn con theo tên (id danh mục khác nhau giữa các môi trường, `RE.LOCATION §1.1`); tên không có trong danh mục → seed báo lỗi, hoàn tác.
 
@@ -313,9 +334,21 @@ Seed `seed:listings` (T2.4) giữ tên trong `seed-listings.data.ts` và ghi `ci
 
 `[cần xác nhận]` thuộc **rental**, không chặn listing: cách rental xử lý `409 LISTING_INVALID_STATUS` khi đích `AVAILABLE` — xem `RE.DEPOSIT_SAGA/API_Spec.md §8` và `implementation/van-de-can-quyet-dinh.md` C20.
 
+### 2026-11-29 (người dùng chốt, chờ A duyệt C31)
+
+16. Thêm `listingType` `RENT`/`SALE`; mặc định `RENT` để client cũ không hỏng.
+17. Tin `SALE`: `depositAmountVnd` `null` (cột cho phép `NULL`, CHECK theo loại), không giữ chỗ được (`409 LISTING_NOT_AVAILABLE`), không thêm mã lỗi.
+18. `listingType` không sửa được sau khi tạo.
+
 ## 8. Điểm [cần xác nhận]
 
 v1.5 (người dùng trả lời 2026-11-26, chờ A duyệt ở `implementation/van-de-can-quyet-dinh.md` C25):
 
 1. Đổi hợp đồng công khai (MAJOR): body route 1, 2 và query route 11 dùng `cityId`, `districtId` thay chuỗi `city`, `district`; `listings` bỏ hai cột chuỗi. Đổi hành vi đã merge ở T2.2, T2.3 nên cần A chốt (CLAUDE.md §8 NEVER). Giao diện (repo `real-estate`) phải sửa form tạo/sửa tin và bộ lọc tìm kiếm cùng đợt.
 2. ~~Tin có tên không khớp danh mục khi migration~~ — người dùng chốt 2026-11-26: xóa cứng (§6.1 bước 3); `city_id`, `district_id` `NOT NULL`. Thay quyết định 9 cho hai cột này.
+
+v2.0 (`listingType`, C31):
+
+3. A duyệt thêm loại tin `SALE` — mở rộng phạm vi Báo cáo v2 (hệ thống cho thuê, FR đặt cọc). Báo cáo cuối kỳ (T7.1) ghi lại.
+4. Trạng thái "đã bán" cho tin `SALE` (hiện chỉ `AVAILABLE`/`HIDDEN`; chủ tin ẩn hoặc xóa khi đã bán). Chưa làm.
+5. Liên hệ người bán qua `RE.CHAT` (hội thoại theo tin `SALE`): thiết kế khi làm chat.

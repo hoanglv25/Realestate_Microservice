@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/rental/src/rental/` |
 | **Quy ước** | `standards/coding-convention.md §4`, `standards/reliability-standard.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-25 — v1.4 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-29 — v1.5 (phần v1.5 chờ A duyệt: `implementation/van-de-can-quyet-dinh.md` C31) |
 
 ## 1. Cấu trúc
 
@@ -206,6 +206,7 @@ Mock `ListingClient`, `PaymentClient` cho unit; Postgres + Redis thật cho test
 | 16 | `payment.deposited` khi đơn `EXPIRED` | Không đổi, log `warn` |
 | 17 | Listing sync lỗi `503`/`504`/kết nối | Job (b) đẩy lại tới khi xong; `409 LISTING_INVALID_STATUS` (và 4xx khác) → kết cục cuối, không đẩy lại (C20) |
 | 18 | Unique index `ux_deposits_active_listing` | Đơn hoạt động thứ hai trên cùng tin bị chặn |
+| 19 | v1.5: bản chụp `listingType = SALE` (`depositAmountVnd = null`) | `409 LISTING_NOT_AVAILABLE`; không gọi `hold`, không tạo đơn |
 
 ## 9. Đã chốt 2026-11-16
 

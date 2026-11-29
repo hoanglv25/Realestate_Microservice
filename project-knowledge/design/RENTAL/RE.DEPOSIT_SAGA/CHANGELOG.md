@@ -2,6 +2,31 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v1.5] — 2026-11-29
+
+- **type:** MINOR
+- **author:** Claude (theo yêu cầu người dùng 2026-11-29), chờ A duyệt (`implementation/van-de-can-quyet-dinh.md` C31)
+- **summary:** Bước 3 của saga từ chối tin `SALE` ngay sau bản chụp (`RE.LISTING` v2.0). Không đổi route, mã lỗi.
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §1 bước 3 | Sửa |
+| 2 | `Component_Class_Design.md` §8 test 19 | Thêm |
+
+- **Cũ:** chỉ kiểm `approvalStatus = APPROVED`, `status = AVAILABLE`.
+- **Mới:** thêm `listingType = SALE` → `409 LISTING_NOT_AVAILABLE`; `ListingSnapshot` có `listingType`, `depositAmountVnd: number | null`.
+- **Lý do:** tin cần bán không nhận đặt cọc. Listing cũng chặn ở giữ chỗ (`RE.LISTING §2.1`); kiểm ở rental tránh một lời gọi `hold` thừa và bảo đảm `amount_vnd` không bao giờ `null`.
+
+### File design đã sửa
+
+- `API_Spec.md`, `Component_Class_Design.md`; header 3 file v1.4 → v1.5
+
+### Ảnh hưởng
+
+- `clients/listing.client.ts` (kiểu `ListingSnapshot`), `deposit-saga.service.ts` bước 3.
+
 ## [v1.4] — 2026-11-25
 
 - **type:** MINOR
