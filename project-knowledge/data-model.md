@@ -67,6 +67,8 @@ erDiagram
         uuid owner_id "chủ trọ, identity"
         varchar listing_type "RENT, SALE (v2.0)"
         bigint deposit_amount_vnd "NULL khi SALE"
+        smallint bedrooms "0..50, NULL = chưa khai (v2.1)"
+        smallint bathrooms "0..50, NULL = chưa khai (v2.1)"
         geography location "GiST"
         varchar status "AVAILABLE, HELD, DEPOSITED, RENTED, HIDDEN"
         varchar approval_status "PENDING_REVIEW, APPROVED, REJECTED"

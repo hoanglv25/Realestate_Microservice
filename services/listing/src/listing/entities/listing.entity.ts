@@ -66,6 +66,14 @@ export class Listing {
   })
   areaM2!: number;
 
+  /** v2.1: số phòng ngủ `0..50`, `NULL` = chưa khai. */
+  @Column({ type: 'smallint', nullable: true })
+  bedrooms!: number | null;
+
+  /** v2.1: số phòng tắm `0..50`, `NULL` = chưa khai. */
+  @Column({ type: 'smallint', nullable: true })
+  bathrooms!: number | null;
+
   @Column({ type: 'varchar', length: 300, nullable: true })
   address!: string | null;
 

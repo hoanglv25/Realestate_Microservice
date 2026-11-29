@@ -216,3 +216,34 @@ pnpm --filter @realestate/listing openapi:export
 ```
 
 **DoD:** Test 27–34 `RE.LISTING/Component_Class_Design.md §3`, test 19 `RE.DEPOSIT_SAGA/Component_Class_Design.md §8` pass; test cũ của listing, rental vẫn pass; walkthrough `RE_Listing…` cập nhật (CLAUDE.md §8).
+
+---
+
+## T2.8 listing: số phòng ngủ, phòng tắm (`bedrooms`, `bathrooms`)
+
+> Task ngoài kế hoạch, thêm 2026-11-29 theo yêu cầu người dùng. Chờ A duyệt C32 (`van-de-can-quyet-dinh.md`). Làm trên nhánh `feature/listing-type` sau T2.7.
+
+| | |
+|---|---|
+| **Người làm** | A — tự giao lại khi cần |
+| **Thời lượng** | ~2 giờ (ước 2026-11-29) `[cần xác nhận]` |
+| **Hạn** | `[cần xác nhận]` — A chốt |
+| **Mã WBS** | Ngoài file xlsx |
+| **Đọc trước** | `design/LISTING/RE.LISTING/CHANGELOG.md` v2.1 |
+| **Phụ thuộc** | T2.7 (cùng nhánh, migration chạy sau `1733400000000`) |
+
+**Các bước:**
+
+1. Migration `1733500000000-listings-rooms.ts` (`RE.LISTING/API_Spec.md §6.3`).
+2. Entity, DTO, SQL, tìm kiếm, `listing-edit.rules`, `ListingCommandService` theo bảng v2.1 ở `RE.LISTING/Component_Class_Design.md §1`.
+3. Xuất lại `services/listing/openapi.json`; báo repo giao diện: hai ô nhập ở form, hiện số phòng ở chi tiết và thẻ kết quả, bộ lọc tối thiểu.
+
+**Kiểm chứng:**
+
+```powershell
+pnpm --filter @realestate/listing test
+pnpm --filter @realestate/listing test:infra
+pnpm --filter @realestate/listing openapi:export
+```
+
+**DoD:** Test 35–39 `RE.LISTING/Component_Class_Design.md §3` pass; test cũ của listing vẫn pass; walkthrough `RE_Listing…` cập nhật (CLAUDE.md §8).

@@ -16,6 +16,9 @@ export interface FixtureListing {
   priceVnd?: number;
   depositAmountVnd?: number | null;
   areaM2?: number;
+  /** v2.1, `null` = chưa khai (mặc định). */
+  bedrooms?: number | null;
+  bathrooms?: number | null;
   address?: string;
   district?: string;
   city?: string;
@@ -53,6 +56,8 @@ export async function insertListing(pg: Client, over: FixtureListing = {}): Prom
     deletedAt: null,
     createdAt: new Date(),
     listingType: 'RENT',
+    bedrooms: null as number | null,
+    bathrooms: null as number | null,
     ...over,
   };
   if (f.listingType === 'SALE' && over.depositAmountVnd === undefined) f.depositAmountVnd = null;
@@ -60,14 +65,16 @@ export async function insertListing(pg: Client, over: FixtureListing = {}): Prom
     `INSERT INTO listings
        (owner_id, title, description, property_type, price_vnd, deposit_amount_vnd, area_m2,
         address, city_id, district_id, amenities, location, status, approval_status,
-        held_until, held_by_deposit_id, deleted_at, created_at, updated_at, listing_type)
+        held_until, held_by_deposit_id, deleted_at, created_at, updated_at, listing_type,
+        bedrooms, bathrooms)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
              (SELECT id FROM cities WHERE name = $10),
              (SELECT d.id FROM districts d JOIN cities c ON c.id = d.city_id
                WHERE c.name = $10 AND d.name = $9),
              $11::text[],
              ST_SetSRID(ST_MakePoint($13, $12), 4326)::geography, $14, $15,
-             $16::timestamptz, $17::uuid, $18::timestamptz, $19::timestamptz, $19::timestamptz, $20)
+             $16::timestamptz, $17::uuid, $18::timestamptz, $19::timestamptz, $19::timestamptz, $20,
+             $21, $22)
      RETURNING id`,
     [
       f.ownerId,
@@ -90,6 +97,8 @@ export async function insertListing(pg: Client, over: FixtureListing = {}): Prom
       f.deletedAt,
       f.createdAt,
       f.listingType,
+      f.bedrooms,
+      f.bathrooms,
     ],
   );
   return res.rows[0].id;

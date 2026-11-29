@@ -41,6 +41,18 @@ export class ListingDto {
   })
   depositAmountVnd!: number | null;
   @ApiProperty({ type: 'number' }) areaM2!: number;
+  @ApiProperty({
+    type: 'integer',
+    nullable: true,
+    description: 'v2.1: số phòng ngủ; null = chưa khai',
+  })
+  bedrooms!: number | null;
+  @ApiProperty({
+    type: 'integer',
+    nullable: true,
+    description: 'v2.1: số phòng tắm; null = chưa khai',
+  })
+  bathrooms!: number | null;
   @ApiPropertyOptional({ nullable: true, type: String }) address!: string | null;
   @ApiProperty({ format: 'uuid', description: 'Tỉnh/thành (RE.LOCATION)' }) cityId!: string;
   @ApiProperty({ example: 'Hà Nội', description: 'Tên tỉnh/thành, đọc từ danh mục' }) city!: string;

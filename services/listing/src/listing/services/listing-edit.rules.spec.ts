@@ -8,6 +8,8 @@ const current = {
   priceVnd: 3000000,
   depositAmountVnd: 3000000,
   areaM2: 25,
+  bedrooms: 1,
+  bathrooms: null,
   address: '1 Đại Cồ Việt',
   cityId: '0b6d6b9e-4c1f-4d0a-9a51-2f3f3c1d9e11',
   districtId: '5f1c2a7e-7b0e-4f43-8a3d-0e6c9f1b2a33',
@@ -17,6 +19,17 @@ const current = {
 } as const;
 
 describe('classifyEdit', () => {
+  it('test 37 (v2.1): đổi bedrooms, bathrooms (kể cả về null) không phải nội dung hiển thị', () => {
+    const result = classifyEdit(current, { bedrooms: 2, bathrooms: 1 });
+    expect(result).toEqual({ changed: ['bedrooms', 'bathrooms'], display: false });
+    expect(resubmits('APPROVED', result)).toBe(false);
+    expect(classifyEdit(current, { bedrooms: null })).toEqual({
+      changed: ['bedrooms'],
+      display: false,
+    });
+    expect(classifyEdit(current, { bathrooms: null, bedrooms: 1 }).changed).toEqual([]);
+  });
+
   it('body trống hoặc gửi lại đúng giá trị cũ: không đổi gì', () => {
     expect(classifyEdit(current, {})).toEqual({ changed: [], display: false });
     expect(classifyEdit(current, { title: current.title, priceVnd: 3000000 })).toEqual({

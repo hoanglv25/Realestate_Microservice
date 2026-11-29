@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-29 (T2.7: loại tin `listingType` `RENT`/`SALE`) |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-29 (T2.7: loại tin `listingType` `RENT`/`SALE`; T2.8: số phòng ngủ, phòng tắm) |
 | **Thành phần** | `services/listing/` (cổng 3002, `listing_db` PostGIS, bucket `listing-images`) |
-| **Task** | T2.2 (CRUD, duyệt, ảnh), T2.3 (tìm kiếm PostGIS, `/internal/*`, giữ chỗ), T2.4 (seed 30 tin) và T2.6 (danh mục tỉnh/quận, tin dùng `cityId`/`districtId`), T2.7 (loại tin `RENT`/`SALE`, tin cần bán không có cọc) — `implementation/PHASE-2.md`; T1.4 (S3 trên Cloudflare R2, bỏ tạo bucket lúc khởi động) |
-| **Thiết kế** | `design/LISTING/RE.LISTING/` v2.0, `design/LISTING/RE.LOCATION/` v1.0, ADR-0010, ADR-0015 (Proposed), ADR-0016; `design/SHARED/RE.SERVICE_TEMPLATE/` v2.2 |
-| **Commit / PR** | T2.2: PR #19. T2.3: PR #21. T2.4: PR #23. T2.6: chưa có (nhánh `feature/T2.6-location-catalog`). T2.7: chưa có (nhánh `feature/listing-type`) |
+| **Task** | T2.2 (CRUD, duyệt, ảnh), T2.3 (tìm kiếm PostGIS, `/internal/*`, giữ chỗ), T2.4 (seed 30 tin) và T2.6 (danh mục tỉnh/quận, tin dùng `cityId`/`districtId`), T2.7 (loại tin `RENT`/`SALE`, tin cần bán không có cọc), T2.8 (`bedrooms`, `bathrooms`, lọc tối thiểu) — `implementation/PHASE-2.md`; T1.4 (S3 trên Cloudflare R2, bỏ tạo bucket lúc khởi động) |
+| **Thiết kế** | `design/LISTING/RE.LISTING/` v2.1, `design/LISTING/RE.LOCATION/` v1.0, ADR-0010, ADR-0015 (Proposed), ADR-0016; `design/SHARED/RE.SERVICE_TEMPLATE/` v2.2 |
+| **Commit / PR** | T2.2: PR #19. T2.3: PR #21. T2.4: PR #23. T2.6: chưa có (nhánh `feature/T2.6-location-catalog`). T2.7, T2.8: chưa có (nhánh `feature/listing-type`) |
 
 ## 1. Luồng chung
 
@@ -155,6 +155,9 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | T2.7 ở các file đã có | `listing.enums.ts` thêm `LISTING_TYPES`; `create-listing.dto.ts` `listingType = 'RENT'` mặc định, `depositAmountVnd` `@ValidateIf(checksDeposit)` + ràng buộc `NoDepositForSale`; `update-listing.dto.ts` = `PartialType(OmitType(Create, ['listingType']))`; `listing.sql.ts`, `listing-search.sql.ts`, DTO response, snapshot thêm `listingType`, cọc nullable; `search-listings.query.ts` lọc `listingType`; `listing-command.service.ts` ghi `listing_type`, cọc `NULL` khi `SALE`, `update` chặn cọc trên tin `SALE` sau `lockOwned`; `listing-hold.service.ts` thêm `listing_type = 'RENT'` | Controller, rental | Test 27–33 |
 | `test/listing-type-migration.infra-spec.ts` | T2.7: test 34 — chạy tới trước v2.0, chèn tin kiểu cũ, chạy v2.0 (tin cũ `RENT` giữ cọc, CHECK, index), `down` (xóa tin `SALE` + ảnh, `NOT NULL` lại), `up` lại | `pnpm test:infra` | `listing-location-migration` đổi sang chỉ chạy tới v1.5 |
 | `services/rental/src/rental/clients/listing.client.ts`, `services/deposit-saga.service.ts` | T2.7 (`RE.DEPOSIT_SAGA` v1.5): `ListingSnapshot` có `listingType`, cọc nullable; bước 3 từ chối tin `SALE` hoặc cọc `null` → `409 LISTING_NOT_AVAILABLE`, không gọi `hold` | `DepositSagaService.start` | Test 19 rental |
+| `src/database/migrations/1733500000000-listings-rooms.ts` | T2.8: `bedrooms`, `bathrooms` `smallint` cho phép `NULL` (tin cũ "chưa khai"), CHECK `0..50`, `ix_listings_bedrooms`, `ix_listings_bathrooms`; `down` bỏ cột | `pnpm migration:run` | `RE.LISTING §6.3` |
+| T2.8 ở các file đã có | `listing.enums.ts` `MAX_ROOMS = 50`; `create-listing.dto.ts` hai trường `@IsOptional @IsInt @Min(0) @Max(MAX_ROOMS)` (route 2 nhận qua `PartialType`, `null` = xóa); `listing.sql.ts`, `listing-search.sql.ts`, `ListingDto`, `ListingSummaryDto` thêm hai cột; `search-listings.query.ts` `minBedrooms`, `minBathrooms` (`>=`); `listing-command.service.ts` `INSERT` `$15`, `$16`, `COLUMN_OF`; `listing-edit.rules.ts` hai trường ngoài `DISPLAY_FIELDS` | Controller | Test 35–38 |
+| `test/listing-rooms-migration.infra-spec.ts` | T2.8: test 39 — tới trước v2.1, tin cũ, chạy v2.1 (`NULL`, CHECK, index), `down`, `up` lại | `pnpm test:infra` | `listing-type-migration` đổi sang chỉ chạy tới v2.0 |
 | `.env.example`, `Dockerfile` | Cấu hình dev, ảnh Docker | | |
 | `infra/compose/docker-compose.yml` (khối `listing`) | Service `re-listing`, không publish cổng; `S3_*` lấy từ `.env` (R2, T1.4) | gateway gọi `http://listing:3002` | Chạy kèm `--profile dev` (cần `postgres`; không còn container `s3`) |
 
@@ -196,6 +199,9 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | T2.7: `listingType` không sửa được | Tin `HELD`/`DEPOSITED` không thể đổi sang `SALE` giữa chừng; không phải xử lý cọc khi đổi loại | Cho đổi khi `AVAILABLE` | Người dùng chốt 2026-11-29 |
 | T2.7: tin `SALE` giữ chỗ → `409 LISTING_NOT_AVAILABLE`, chặn ở cả listing (SQL) và rental (bản chụp) | Không thêm mã lỗi; listing là nơi quyết định cuối (một câu `UPDATE`), rental chặn sớm để khỏi gọi `hold` thừa và bảo đảm `amount_vnd` không `null` | Mã lỗi mới `LISTING_NOT_FOR_RENT` | `RE.LISTING §2.1`, `RE.DEPOSIT_SAGA` v1.5 |
 | T2.7: cọc của tin `SALE` khi sửa chặn ở service, không ở DTO | DTO route 2 không biết loại tin đã lưu; service đã đọc dòng `FOR UPDATE` nên không thêm truy vấn, giữ thứ tự 404 → 403 → 400 | Đọc tin trong validator | `RE.LISTING §1.1` |
+| T2.8: số phòng tùy chọn, `NULL` = chưa khai | Tin cũ không có số liệu; client cũ không hỏng; phân biệt "0 phòng ngủ" (studio) với "chưa khai" | Bắt buộc; mặc định `0` | Người dùng chốt 2026-11-29 (C32) |
+| T2.8: sửa số phòng không duyệt lại | Cùng nhóm thông số với diện tích, giá | Xếp vào nội dung hiển thị | Người dùng duyệt kế hoạch 2026-11-29 |
+| T2.8: `minBedrooms` loại tin chưa khai | `NULL >= n` không đúng trong SQL nên tự loại; người lọc cần chắc chắn đủ phòng | `COALESCE(bedrooms, 0)` | `RE.LISTING §1.3` |
 
 ## 5. Câu hỏi vấn đáp
 
@@ -228,6 +234,7 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | Server có kết nối được R2 không, xem ở đâu? | `/health` → `checks.s3` (`HeadBucket listing-images`); sai khóa hoặc chưa có bucket thì `down` | `storage.service.ts`, `RE_Docker_Local_Guide.md` |
 | Tin cần bán khác tin cho thuê ở đâu? | Cột `listing_type = 'SALE'`: không có cọc (`depositAmountVnd: null`), giữ chỗ trả `409`, rental từ chối đặt cọc. Còn lại giống hệt: duyệt, ảnh, tìm kiếm (`?listingType=SALE`) | `RE.LISTING §1.1`, test 27–33 |
 | Giao diện biết ẩn nút đặt cọc bằng gì? | `listingType` có trong `ListingDto`, `ListingSummaryDto`; `SALE` thì không hiện nút | `RE.LISTING` CHANGELOG v2.0 |
+| Lọc "ít nhất 2 phòng ngủ" có ra tin chưa khai số phòng không? | Không: `bedrooms >= 2` với `NULL` là không đúng nên tin bị loại; không lọc thì vẫn hiện (số phòng `null`) | `RE.LISTING §1.3`, test 38 |
 
 ## 6. Hạn chế đã biết
 
@@ -250,3 +257,4 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | Test ảnh và đo số truy vấn cần internet và khóa R2 | Máy không có khóa thì hai khối đó bị bỏ qua | Điền `.env` gốc (`S3_*`, `S3_TEST_BUCKET`) |
 | Tin `SALE` chưa có trạng thái "đã bán" | Chủ tin phải ẩn hoặc xóa khi đã bán | `RE.LISTING §8` mục 4 `[cần xác nhận]` |
 | `PATCH` gửi `depositAmountVnd: null` cho tin `RENT` qua được DTO (`@IsOptional` bỏ qua `null`), DB chặn bằng CHECK → `500` | Như mọi trường khác của route 2 gửi `null` (có từ T2.2) | Ghi nợ kỹ thuật; sửa chung cho route 2 |
+| 30 tin seed chưa có số phòng (`NULL`) | Demo không thấy số phòng, lọc `minBedrooms` ra rỗng trên dữ liệu seed | `RE.LISTING §8` mục 6 `[cần xác nhận]` |

@@ -1000,4 +1000,82 @@ describe('Sản phẩm, duyệt, ảnh với hạ tầng thật', () => {
       expect(both[rentId]).toBe('RENT');
     });
   });
+
+  describe('v2.1: số phòng ngủ, phòng tắm (RE.LISTING test 35–38)', () => {
+    it('Test 35: tạo có bedrooms, bathrooms → 201, response và DB đúng; không gửi → null', async () => {
+      const res = await as(landlordA.token).post(
+        '/api/v1/listings',
+        valid({ bedrooms: 2, bathrooms: 1 }),
+      );
+      expect(res.status).toBe(201);
+      expect(res.body.data).toMatchObject({ bedrooms: 2, bathrooms: 1 });
+      const db = await row(res.body.data.id);
+      expect(db).toMatchObject({ bedrooms: 2, bathrooms: 1 });
+      const none = await as(landlordA.token).post('/api/v1/listings', valid());
+      expect(none.body.data).toMatchObject({ bedrooms: null, bathrooms: null });
+    });
+
+    it('Test 36: âm, > 50, thập phân → 400 VALIDATION_FAILED đúng trường, không tạo', async () => {
+      const before = (await pg.query(`SELECT count(*)::int AS n FROM listings`)).rows[0].n;
+      for (const [over, field] of [
+        [{ bedrooms: -1 }, 'bedrooms'],
+        [{ bedrooms: 51 }, 'bedrooms'],
+        [{ bathrooms: 1.5 }, 'bathrooms'],
+      ] as const) {
+        const res = await as(landlordA.token).post('/api/v1/listings', valid(over));
+        expect(res.status).toBe(400);
+        expect((res.body.error.details as Array<{ field: string }>).map((d) => d.field)).toEqual([
+          field,
+        ]);
+      }
+      expect((await pg.query(`SELECT count(*)::int AS n FROM listings`)).rows[0].n).toBe(before);
+    });
+
+    it('Test 37: sửa số phòng tin APPROVED → giữ APPROVED; gửi null → xóa số đã khai', async () => {
+      const id = await newListing(landlordA, { bedrooms: 1, bathrooms: 1 }, true);
+      const res = await as(landlordA.token).patch(`/api/v1/listings/${id}`, {
+        bedrooms: 3,
+        bathrooms: 2,
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({
+        bedrooms: 3,
+        bathrooms: 2,
+        approvalStatus: 'APPROVED',
+      });
+      const cleared = await as(landlordA.token).patch(`/api/v1/listings/${id}`, { bedrooms: null });
+      expect(cleared.body.data).toMatchObject({
+        bedrooms: null,
+        bathrooms: 2,
+        approvalStatus: 'APPROVED',
+      });
+      expect((await row(id)).bedrooms).toBeNull();
+    });
+
+    it('Test 38: minBedrooms, minBathrooms lọc >= (gồm biên), loại tin chưa khai; sai → 400', async () => {
+      const two = await newListing(landlordA, { bedrooms: 2, bathrooms: 1 }, true);
+      const three = await newListing(landlordA, { bedrooms: 3, bathrooms: 2 }, true);
+      const unknown = await newListing(landlordA, {}, true);
+      const found = async (qs: string) => {
+        const res = await t.http().get(`/api/v1/listings?pageSize=50${qs}`);
+        expect(res.status).toBe(200);
+        return new Map(
+          (res.body.data as Array<{ id: string; bedrooms: number | null }>).map((l) => [l.id, l]),
+        );
+      };
+      const atLeast2 = await found('&minBedrooms=2');
+      expect(atLeast2.has(two)).toBe(true);
+      expect(atLeast2.has(three)).toBe(true);
+      expect(atLeast2.has(unknown)).toBe(false);
+      expect(atLeast2.get(two)).toMatchObject({ bedrooms: 2, bathrooms: 1 });
+      const bath2 = await found('&minBedrooms=2&minBathrooms=2');
+      expect(bath2.has(three)).toBe(true);
+      expect(bath2.has(two)).toBe(false);
+      const all = await found('');
+      expect(all.get(unknown)).toMatchObject({ bedrooms: null, bathrooms: null });
+      for (const bad of ['-1', '51', 'x']) {
+        expect((await t.http().get(`/api/v1/listings?minBedrooms=${bad}`)).status).toBe(400);
+      }
+    });
+  });
 });

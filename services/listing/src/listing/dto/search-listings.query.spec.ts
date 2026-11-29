@@ -30,6 +30,17 @@ describe('SearchListingsQuery (RE.LISTING/API_Spec.md §1.3)', () => {
     }
   });
 
+  it('test 38: minBedrooms, minBathrooms ép số nguyên 0..50; sai → 400 đúng trường', async () => {
+    const { query, fields } = await parse({ minBedrooms: '2', minBathrooms: '0' });
+    expect(fields).toEqual([]);
+    expect(query).toMatchObject({ minBedrooms: 2, minBathrooms: 0 });
+    expect((await parse({ minBedrooms: '' })).query.minBedrooms).toBeUndefined();
+    for (const bad of ['-1', '51', '1.5', 'abc']) {
+      expect((await parse({ minBedrooms: bad })).fields).toEqual(['minBedrooms']);
+      expect((await parse({ minBathrooms: bad })).fields).toEqual(['minBathrooms']);
+    }
+  });
+
   it('ép kiểu từ chuỗi query: số, boolean, CSV tiện ích', async () => {
     const { query, fields } = await parse({
       minPrice: '2000000',

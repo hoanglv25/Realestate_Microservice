@@ -7,7 +7,7 @@
 | **Quy tắc** | BR-03, BR-05, BR-06, BR-14 |
 | **Quyết định** | ADR-0010 (gộp sản phẩm vào listing), ADR-0007 (S3) |
 | **CSDL** | `listing_db` / `listing_user` (PostGIS, pgcrypto); S3 bucket `listing-images` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-29 — v2.0 (phần v1.5 chờ A duyệt: C25; phần v2.0 `listingType` chờ A duyệt: C31, `implementation/van-de-can-quyet-dinh.md`) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-29 — v2.1 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31; v2.1 `bedrooms`/`bathrooms`: C32 — `implementation/van-de-can-quyet-dinh.md`) |
 
 > Báo cáo v2 Bảng 3.8 chỉ liệt kê **thao tác**. Đường dẫn chốt 2026-11-12 (A6); tên trường, giá trị chốt 2026-11-16.
 
@@ -39,6 +39,8 @@
 | `priceVnd` | int | > 0. `RENT`: giá thuê tháng; `SALE` (v2.0): giá bán |
 | `depositAmountVnd` | int \| null | `RENT`: bắt buộc, > 0, tiền cọc (BR-04). `SALE` (v2.0): **không** gửi (gửi số → `400 VALIDATION_FAILED`, `field: depositAmountVnd`), lưu và trả `null`; route 2 trên tin `SALE` gửi trường này → cũng `400` |
 | `areaM2` | number | > 0 |
+| `bedrooms` | int \| null | **v2.1.** Số phòng ngủ, `0..50` (`0` = studio, không có phòng ngủ riêng). Tùy chọn ở route 1, 2; không gửi hoặc `null` → `null` (chưa khai). Route 2 gửi `null` → xóa số đã khai (người dùng chốt 2026-11-29) |
+| `bathrooms` | int \| null | **v2.1.** Số phòng tắm, `0..50`. Như `bedrooms` |
 | `address` | string | Bắt buộc khi tạo (route 1), ≤ 300 (chốt 2026-11-20) |
 | `cityId`, `districtId` | UUID | **v1.5**, thay `city`, `district` dạng chuỗi. Bắt buộc khi tạo (route 1); route 2 gửi **cả hai** hoặc không gửi. `districtId` phải thuộc `cityId` trong danh mục `RE.LOCATION/API_Spec.md §6` (§1.2 mục 2a). Gửi `city`, `district` → `400 VALIDATION_FAILED` (trường lạ) |
 | `amenities` | string[] | Mã trong danh mục cố định: `AIR_CONDITIONER`, `WATER_HEATER`, `WASHING_MACHINE`, `FRIDGE`, `WIFI`, `PARKING`, `ELEVATOR`, `PRIVATE_BATHROOM`, `BALCONY`, `FURNISHED`, `PET_ALLOWED`; mã lạ → `400 VALIDATION_FAILED` |
@@ -49,11 +51,11 @@ Sửa giá hoặc tiền cọc không ảnh hưởng đơn đã tạo (rental gi
 | Trạng thái duyệt | Sửa gì | Kết quả |
 |---|---|---|
 | `APPROVED` | `title`, `description`, `propertyType`, `address`/`cityId`/`districtId`, `lat`/`lng`, hoặc thêm ảnh (route 8) | `PENDING_REVIEW`, xóa `reviewed_*` |
-| `APPROVED` | `priceVnd`, `depositAmountVnd`, `areaM2`, `amenities` | Giữ `APPROVED` |
+| `APPROVED` | `priceVnd`, `depositAmountVnd`, `areaM2`, `bedrooms`, `bathrooms` (v2.1), `amenities` | Giữ `APPROVED` |
 | `REJECTED` | **Bất kỳ** trường nào, hoặc thêm ảnh | `PENDING_REVIEW` (nộp lại), xóa `reject_reason`, `reviewed_*` |
 | `PENDING_REVIEW` | Bất kỳ | Giữ `PENDING_REVIEW` |
 
-Quy tắc "giá, cọc, diện tích, tiện ích không duyệt lại" chỉ áp cho tin `APPROVED`.
+Quy tắc "giá, cọc, diện tích, số phòng, tiện ích không duyệt lại" chỉ áp cho tin `APPROVED` (số phòng xếp cùng nhóm diện tích, v2.1).
 
 **Tin `SALE` (v2.0, C31).** Hệ thống chỉ nhận đặt cọc cho tin `RENT`. Tin `SALE` đi đúng luồng tạo, duyệt, ảnh, ẩn/hiện, xóa, tìm kiếm như tin `RENT`, nhưng **không giữ chỗ được** (§2.1) nên không có đơn đặt cọc; `status` của tin `SALE` chỉ là `AVAILABLE` hoặc `HIDDEN`. Giao diện dựa vào `listingType` để ẩn nút đặt cọc; liên hệ người bán làm sau qua `RE.CHAT` (ngoài phạm vi v2.0). Trạng thái "đã bán" chưa có `[cần xác nhận]`.
 
@@ -73,7 +75,7 @@ Quy tắc "giá, cọc, diện tích, tiện ích không duyệt lại" chỉ á
 
 ### 1.3 Tìm kiếm (route 11)
 
-Query: `listingType` (v2.0), `minPrice`, `maxPrice`, `minArea`, `maxArea`, `cityId`, `districtId` (v1.5, thay `district`), `amenities` (mọi tiện ích phải có), `available` (chỉ `AVAILABLE`), `lat` + `lng` + `radiusKm`, `page`, `pageSize`, `sort` (`price_asc`, `price_desc`, `newest` mặc định, `distance` chỉ khi có `lat/lng`); `pageSize` mặc định 20, tối đa 50. Có `lat/lng/radiusKm` thì dùng `ST_DWithin` trên `geography` (index GiST, Báo cáo T05).
+Query: `listingType` (v2.0), `minPrice`, `maxPrice`, `minArea`, `maxArea`, `minBedrooms`, `minBathrooms` (v2.1), `cityId`, `districtId` (v1.5, thay `district`), `amenities` (mọi tiện ích phải có), `available` (chỉ `AVAILABLE`), `lat` + `lng` + `radiusKm`, `page`, `pageSize`, `sort` (`price_asc`, `price_desc`, `newest` mặc định, `distance` chỉ khi có `lat/lng`); `pageSize` mặc định 20, tối đa 50. Có `lat/lng/radiusKm` thì dùng `ST_DWithin` trên `geography` (index GiST, Báo cáo T05).
 
 Ngữ nghĩa chi tiết (chốt 2026-11-20; sai bất kỳ điều nào → `400 VALIDATION_FAILED`):
 
@@ -82,6 +84,7 @@ Ngữ nghĩa chi tiết (chốt 2026-11-20; sai bất kỳ điều nào → `400
 | `listingType` | `RENT` hoặc `SALE` (v2.0) | So khớp `listings.listing_type`. Không có: trả cả hai loại. Giá trị lạ → `400` |
 | `minPrice`, `maxPrice` | số nguyên ≥ 0 | Lọc `price_vnd`, gồm cả hai đầu. `minPrice > maxPrice` → `400` |
 | `minArea`, `maxArea` | số ≥ 0 | Lọc `area_m2`, gồm cả hai đầu. `minArea > maxArea` → `400` |
+| `minBedrooms`, `minBathrooms` | số nguyên `0..50` (v2.1) | Lọc `bedrooms >= $n`, `bathrooms >= $n`. Tin chưa khai (`NULL`) **bị loại** khi có bộ lọc tương ứng. Không có: không lọc. Sai kiểu, ngoài khoảng → `400` |
 | `cityId` | UUID (v1.5) | So khớp `listings.city_id`. Id không có trong danh mục → kết quả rỗng, không lỗi |
 | `districtId` | UUID (v1.5, thay `district` chuỗi) | So khớp `listings.district_id`. Có cả `cityId` mà quận không thuộc tỉnh → kết quả rỗng, không lỗi. Gửi `district` → `400` (tham số lạ) |
 | `amenities` | CSV, ví dụ `WIFI,PARKING` | Mã trong danh mục §1.1; mã lạ → `400`. Tin phải có **mọi** mã (`amenities @> $1`) |
@@ -103,7 +106,7 @@ Thứ tự (luôn có khóa phụ ổn định, `non-functional-standards.md §1
 |---|---|
 | `id`, `ownerId` | |
 | `listingType` | v2.0, `RENT` hoặc `SALE` |
-| `title`, `description`, `propertyType`, `priceVnd`, `depositAmountVnd`, `areaM2`, `address`, `amenities`, `lat`, `lng` | như §1.1; `lat`/`lng` đọc từ `location`; `depositAmountVnd` là `null` khi `SALE` (v2.0) |
+| `title`, `description`, `propertyType`, `priceVnd`, `depositAmountVnd`, `areaM2`, `bedrooms`, `bathrooms`, `address`, `amenities`, `lat`, `lng` | như §1.1; `lat`/`lng` đọc từ `location`; `depositAmountVnd` là `null` khi `SALE` (v2.0); `bedrooms`, `bathrooms` là `null` khi chưa khai (v2.1) |
 | `cityId`, `districtId`, `city`, `district` | v1.5. `city`, `district` là **tên** đọc bằng truy vấn con theo PK tới `cities`, `districts` trong cùng câu (không lưu ở `listings`). Luôn có giá trị (cột `NOT NULL`, §6.1) |
 | `status`, `approvalStatus` | |
 | `rejectReason` | `null` khi chưa bị từ chối |
@@ -114,7 +117,7 @@ Không trả `version`, `held_until`, `held_by_deposit_id`, `reviewed_by`, `revi
 
 | Route | Request | Response |
 |---|---|---|
-| 1 | Body: bắt buộc `title`, `propertyType`, `priceVnd`, `areaM2`, `address`, `cityId`, `districtId`, `lat`, `lng`; `depositAmountVnd` bắt buộc khi `RENT`, cấm khi `SALE` (v2.0); tùy chọn `listingType` (mặc định `RENT`, v2.0), `description` (≤ 5000), `amenities` (mặc định `[]`, không trùng) | `201 ListingDto` |
+| 1 | Body: bắt buộc `title`, `propertyType`, `priceVnd`, `areaM2`, `address`, `cityId`, `districtId`, `lat`, `lng`; `depositAmountVnd` bắt buộc khi `RENT`, cấm khi `SALE` (v2.0); tùy chọn `listingType` (mặc định `RENT`, v2.0), `bedrooms`, `bathrooms` (v2.1, mặc định `null`), `description` (≤ 5000), `amenities` (mặc định `[]`, không trùng) | `201 ListingDto` |
 | 2 | Body: mọi trường của route 1 **trừ `listingType`** (v2.0), tùy chọn từng trường, ít nhất một trường; tin `SALE` không nhận `depositAmountVnd`; `lat` và `lng` đi cùng nhau; `cityId` và `districtId` đi cùng nhau (v1.5) | `200 ListingDto` |
 | 3, 4 | Không body | `200 ListingDto` |
 | 5 | Không body | `204` |
@@ -125,14 +128,14 @@ Không trả `version`, `held_until`, `held_by_deposit_id`, `reviewed_by`, `revi
 | 10 | Body `{ reason }` 1–500 ký tự | `200 ListingDto`, `approvalStatus = REJECTED` |
 | 12 | Không | `200 ListingDto` của tin `APPROVED`, chưa xóa. **Tin `HIDDEN` vẫn được trả** (chỉ tìm kiếm, route 11, loại tin `HIDDEN`); `404` khi không có, chưa duyệt hoặc đã xóa |
 
-Giới hạn trường theo DDL §6: `address` ≤ 300, `cityId`, `districtId` là UUID, `areaM2` ≤ 999999.99, `lat` -90..90, `lng` -180..180.
+Giới hạn trường theo DDL §6: `address` ≤ 300, `cityId`, `districtId` là UUID, `areaM2` ≤ 999999.99, `bedrooms`, `bathrooms` `0..50` (v2.1), `lat` -90..90, `lng` -180..180.
 
 **`ListingSummaryDto`** (response của route 11; camelCase). Là bản gọn của `ListingDto` cho trang kết quả, để số truy vấn không tăng theo số tin (`Processing_Flow.md §5`):
 
 | Trường | Ghi chú |
 |---|---|
 | `id`, `ownerId` | |
-| `listingType`, `title`, `propertyType`, `priceVnd`, `depositAmountVnd`, `areaM2`, `address`, `cityId`, `city`, `districtId`, `district`, `amenities`, `lat`, `lng` | như `ListingDto` (`listingType` v2.0; `depositAmountVnd` `null` khi `SALE`) |
+| `listingType`, `title`, `propertyType`, `priceVnd`, `depositAmountVnd`, `areaM2`, `bedrooms`, `bathrooms`, `address`, `cityId`, `city`, `districtId`, `district`, `amenities`, `lat`, `lng` | như `ListingDto` (`listingType` v2.0; `depositAmountVnd` `null` khi `SALE`; `bedrooms`, `bathrooms` v2.1) |
 | `status` | `AVAILABLE`, `HELD`, `DEPOSITED` hoặc `RENTED` (không bao giờ `HIDDEN`) |
 | `coverImageUrl` | Presigned GET của ảnh có `sort_order` nhỏ nhất (rồi `created_at`, `id`); `null` khi tin chưa có ảnh |
 | `distanceM` | Số nguyên, mét, làm tròn; **chỉ có khi** request có `lat` và `lng` |
@@ -239,6 +242,8 @@ CREATE TABLE listings (
   price_vnd bigint NOT NULL CHECK (price_vnd > 0),
   deposit_amount_vnd bigint,                           -- v2.0: NULL khi SALE (CK_listings_deposit_by_type)
   area_m2 numeric(8,2) NOT NULL,
+  bedrooms smallint CHECK (bedrooms BETWEEN 0 AND 50),    -- v2.1, NULL = chưa khai
+  bathrooms smallint CHECK (bathrooms BETWEEN 0 AND 50),  -- v2.1, NULL = chưa khai
   address varchar(300),
   city_id uuid NOT NULL REFERENCES cities(id),         -- v1.5, thay city varchar(100) (RE.LOCATION §6)
   district_id uuid NOT NULL REFERENCES districts(id),  -- v1.5, thay district varchar(100)
@@ -270,6 +275,9 @@ CREATE INDEX ix_listings_owner ON listings (owner_id, created_at DESC);
 CREATE INDEX ix_listings_amenities ON listings USING GIN (amenities);                       -- amenities @> $1
 CREATE INDEX ix_listings_created ON listings (created_at DESC, id DESC) WHERE deleted_at IS NULL;  -- sort newest
 CREATE INDEX ix_listings_area ON listings (area_m2);                                        -- minArea, maxArea
+-- v2.1: minBedrooms, minBathrooms của route 11
+CREATE INDEX ix_listings_bedrooms ON listings (bedrooms) WHERE deleted_at IS NULL;
+CREATE INDEX ix_listings_bathrooms ON listings (bathrooms) WHERE deleted_at IS NULL;
 -- v2.0: lọc listingType của route 11
 CREATE INDEX ix_listings_type ON listings (listing_type, approval_status, status) WHERE deleted_at IS NULL;
 
@@ -300,6 +308,13 @@ CREATE INDEX ix_listing_images_listing ON listing_images (listing_id, sort_order
 3. `CREATE INDEX ix_listings_type`.
 
 `down`: **xóa cứng** tin `SALE` cùng ảnh (như §6.1 bước 3, chỉ dữ liệu dev; `RAISE NOTICE` số tin, số ảnh), bỏ index và `CK_listings_deposit_by_type`, khôi phục `NOT NULL` và `CK_listings_deposit_amount_vnd`, bỏ cột `listing_type`.
+
+### 6.3 Migration v2.1 (`1733500000000-listings-rooms.ts`)
+
+1. `ADD COLUMN bedrooms smallint`, `ADD COLUMN bathrooms smallint` (cho phép `NULL`, không mặc định: tin đã có là "chưa khai") + `CK_listings_bedrooms`, `CK_listings_bathrooms` (`BETWEEN 0 AND 50`).
+2. `CREATE INDEX ix_listings_bedrooms`, `ix_listings_bathrooms` (`WHERE deleted_at IS NULL`).
+
+`down`: bỏ hai index, hai cột (mất số đã khai). Seed không đổi: 30 tin seed có số phòng `NULL`.
 
 Seed `seed:listings` (T2.4) giữ tên trong `seed-listings.data.ts` và ghi `city_id`, `district_id` bằng truy vấn con theo tên (id danh mục khác nhau giữa các môi trường, `RE.LOCATION §1.1`); tên không có trong danh mục → seed báo lỗi, hoàn tác.
 
@@ -340,6 +355,12 @@ Seed `seed:listings` (T2.4) giữ tên trong `seed-listings.data.ts` và ghi `ci
 17. Tin `SALE`: `depositAmountVnd` `null` (cột cho phép `NULL`, CHECK theo loại), không giữ chỗ được (`409 LISTING_NOT_AVAILABLE`), không thêm mã lỗi.
 18. `listingType` không sửa được sau khi tạo.
 
+### 2026-11-29 (người dùng chốt, chờ A duyệt C32)
+
+19. Thêm `bedrooms`, `bathrooms` tùy chọn (`null` = chưa khai), tin cũ để `NULL`.
+20. Bộ lọc tối thiểu `minBedrooms`, `minBathrooms` ở route 11; tin chưa khai bị loại khi có bộ lọc.
+21. Sửa số phòng của tin `APPROVED` không duyệt lại (cùng nhóm với `areaM2`). Khoảng `0..50` (đề xuất của Claude, người dùng duyệt kế hoạch).
+
 ## 8. Điểm [cần xác nhận]
 
 v1.5 (người dùng trả lời 2026-11-26, chờ A duyệt ở `implementation/van-de-can-quyet-dinh.md` C25):
@@ -352,3 +373,7 @@ v2.0 (`listingType`, C31):
 3. A duyệt thêm loại tin `SALE` — mở rộng phạm vi Báo cáo v2 (hệ thống cho thuê, FR đặt cọc). Báo cáo cuối kỳ (T7.1) ghi lại.
 4. Trạng thái "đã bán" cho tin `SALE` (hiện chỉ `AVAILABLE`/`HIDDEN`; chủ tin ẩn hoặc xóa khi đã bán). Chưa làm.
 5. Liên hệ người bán qua `RE.CHAT` (hội thoại theo tin `SALE`): thiết kế khi làm chat.
+
+v2.1 (`bedrooms`, `bathrooms`, C32):
+
+6. Seed dev có nên khai số phòng cho 30 tin mẫu không (hiện `NULL`; seed `ON CONFLICT DO NOTHING` nên DB đã seed không đổi). Chưa làm.

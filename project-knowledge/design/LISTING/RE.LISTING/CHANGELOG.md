@@ -2,6 +2,45 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v2.1] — 2026-11-29
+
+- **type:** MINOR
+- **author:** Claude (theo yêu cầu người dùng 2026-11-29), chờ A duyệt (`implementation/van-de-can-quyet-dinh.md` C32)
+- **summary:** Tin đăng có số phòng ngủ `bedrooms`, số phòng tắm `bathrooms` (tùy chọn); tìm kiếm lọc tối thiểu `minBedrooms`, `minBathrooms`.
+
+### Thay đổi
+
+**1.** Hai trường tùy chọn ở route 1, 2, `ListingDto`, `ListingSummaryDto`.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md §1.1, §1.4` | Thêm |
+
+- **Cũ:** không có số phòng.
+- **Mới:** `bedrooms`, `bathrooms` `int 0..50 | null`; không gửi → `null`; sửa không duyệt lại.
+- **Lý do:** người xem cần biết số phòng ngủ, phòng tắm; tùy chọn để client cũ và tin cũ không hỏng (người dùng chốt 2026-11-29).
+
+**2.** Bộ lọc `minBedrooms`, `minBathrooms` (route 11).
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 2 | `API_Spec.md §1.3` | Thêm |
+
+**3.** Migration `1733500000000-listings-rooms.ts`, CHECK `0..50`, index `ix_listings_bedrooms`, `ix_listings_bathrooms` (`non-functional-standards.md §1`).
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 3 | `API_Spec.md §6, §6.3` | Thêm |
+
+### File design đã sửa
+
+- `API_Spec.md`, `Component_Class_Design.md` (§1 bảng v2.1, test 35–39); header 3 file v2.0 → v2.1
+
+### Ảnh hưởng
+
+- Không đổi API nội bộ (bản chụp không có số phòng), không đổi mã lỗi; số truy vấn không đổi.
+- Giao diện: hai ô nhập số ở form tạo/sửa tin; hiện "x phòng ngủ · y phòng tắm" ở chi tiết và thẻ kết quả (ẩn khi `null`); bộ lọc tối thiểu.
+
 ## [v2.0] — 2026-11-29
 
 - **type:** MAJOR

@@ -10,6 +10,9 @@
 export const LISTING_TYPES = ['RENT', 'SALE'] as const;
 export type ListingType = (typeof LISTING_TYPES)[number];
 
+/** Số phòng ngủ, phòng tắm tối đa (`bedrooms`, `bathrooms` `0..50`, CHECK ở migration `1733500000000`, v2.1). */
+export const MAX_ROOMS = 50;
+
 /** Loại BĐS (`listings.property_type`). */
 export const PROPERTY_TYPES = ['ROOM', 'APARTMENT', 'HOUSE'] as const;
 export type PropertyType = (typeof PROPERTY_TYPES)[number];

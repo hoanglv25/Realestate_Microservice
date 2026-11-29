@@ -247,6 +247,32 @@ describe('listingType (RE.LISTING v2.0)', () => {
   });
 });
 
+describe('bedrooms, bathrooms (RE.LISTING v2.1)', () => {
+  it('test 35: tùy chọn; có thì giữ số, 0 hợp lệ (studio), 50 là tối đa', async () => {
+    expect((await parse(CreateListingDto, valid)).dto.bedrooms).toBeUndefined();
+    const { dto, fields } = await parse(CreateListingDto, { ...valid, bedrooms: 0, bathrooms: 50 });
+    expect(fields).toEqual([]);
+    expect(dto).toMatchObject({ bedrooms: 0, bathrooms: 50 });
+  });
+
+  it.each([
+    ['bedrooms âm', { bedrooms: -1 }, 'bedrooms'],
+    ['bedrooms > 50', { bedrooms: 51 }, 'bedrooms'],
+    ['bedrooms thập phân', { bedrooms: 1.5 }, 'bedrooms'],
+    ['bedrooms chuỗi', { bedrooms: '2' }, 'bedrooms'],
+    ['bathrooms âm', { bathrooms: -1 }, 'bathrooms'],
+    ['bathrooms > 50', { bathrooms: 51 }, 'bathrooms'],
+  ])('test 36: %s → từ chối', async (_n, patch, field) => {
+    expect((await parse(CreateListingDto, { ...valid, ...patch })).fields).toEqual([field]);
+  });
+
+  it('test 37: UpdateListingDto nhận số phòng, nhận null (xóa số đã khai)', async () => {
+    expect((await parse(UpdateListingDto, { bedrooms: 3, bathrooms: 2 })).fields).toEqual([]);
+    expect((await parse(UpdateListingDto, { bedrooms: null })).fields).toEqual([]);
+    expect((await parse(UpdateListingDto, { bathrooms: 51 })).fields).toEqual(['bathrooms']);
+  });
+});
+
 describe('RejectListingDto', () => {
   it('reason 1–500 ký tự, đã cắt khoảng trắng', async () => {
     const { dto, fields } = await parse(RejectListingDto, { reason: '  Ảnh sai  ' });

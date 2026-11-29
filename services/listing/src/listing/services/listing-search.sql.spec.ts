@@ -89,6 +89,17 @@ describe('buildSearchSql (RE.LISTING/API_Spec.md §1.3)', () => {
       expect(buildSearchSql(query()).countSql).not.toContain('listing_type');
     });
 
+    it('test 38: minBedrooms, minBathrooms là >= tham số (NULL tự bị loại); 0 vẫn lọc', () => {
+      const built = buildSearchSql(query({ minBedrooms: '0', minBathrooms: '2' }));
+      for (const sql of [built.countSql, built.dataSql]) {
+        expect(sql).toContain('l.bedrooms >= $1');
+        expect(sql).toContain('l.bathrooms >= $2');
+      }
+      expect(built.countParams).toEqual([0, 2]);
+      expectParamsMatch(built.dataSql, built.dataParams);
+      expect(buildSearchSql(query()).countSql).not.toMatch(/bedrooms|bathrooms/);
+    });
+
     it('v1.5: cityId, districtId so khớp cột id, giá trị chỉ nằm ở tham số', () => {
       const built = buildSearchSql(
         query({
@@ -239,6 +250,12 @@ describe('buildSearchSql (RE.LISTING/API_Spec.md §1.3)', () => {
     expect(dataSql).not.toContain('l.description');
     expect(dataSql).not.toContain('reject_reason');
     expect(dataSql).not.toMatch(/AS "approvalStatus"/);
+  });
+
+  it('v2.1: có bedrooms, bathrooms trong cột của ListingSummaryDto', () => {
+    const { dataSql } = buildSearchSql(query());
+    expect(dataSql).toContain('l.bedrooms,');
+    expect(dataSql).toContain('l.bathrooms,');
   });
 
   it('v2.0: có listingType trong cột của ListingSummaryDto', () => {

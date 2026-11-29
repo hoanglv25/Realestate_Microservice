@@ -24,6 +24,8 @@ const COLUMN_OF: Record<string, string> = {
   priceVnd: 'price_vnd',
   depositAmountVnd: 'deposit_amount_vnd',
   areaM2: 'area_m2',
+  bedrooms: 'bedrooms',
+  bathrooms: 'bathrooms',
   address: 'address',
   cityId: 'city_id',
   districtId: 'district_id',
@@ -37,6 +39,8 @@ const toEditable = (row: ListingRow): EditableFields => ({
   priceVnd: row.priceVnd,
   depositAmountVnd: row.depositAmountVnd,
   areaM2: row.areaM2,
+  bedrooms: row.bedrooms,
+  bathrooms: row.bathrooms,
   address: row.address,
   cityId: row.cityId,
   districtId: row.districtId,
@@ -81,8 +85,9 @@ export class ListingCommandService {
     const [row] = await this.dataSource.query<ListingRow[]>(
       `INSERT INTO listings AS l
          (owner_id, title, description, property_type, price_vnd, deposit_amount_vnd, area_m2,
-          address, city_id, district_id, amenities, location, listing_type)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::text[], ${pointSql('$13', '$12')}, $14)
+          address, city_id, district_id, amenities, location, listing_type, bedrooms, bathrooms)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::text[], ${pointSql('$13', '$12')}, $14,
+               $15, $16)
        RETURNING ${listingColumns('l')}`,
       [
         ownerId,
@@ -99,6 +104,8 @@ export class ListingCommandService {
         dto.lat,
         dto.lng,
         dto.listingType,
+        dto.bedrooms ?? null,
+        dto.bathrooms ?? null,
       ],
     );
     return (await this.presenter.present([row]))[0];

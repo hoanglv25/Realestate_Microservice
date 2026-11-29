@@ -78,8 +78,10 @@ describe('Migration loại tin (v2.0) với Postgres thật', () => {
     expect(await column('listing_type')).toBeUndefined();
     const legacy = await insert(3000000);
 
-    // 2. Chạy v2.0
-    const ds = dataSource([join(MIGRATIONS_DIR, '*.ts')]);
+    // 2. Chạy v2.0 (chỉ tới v2.0: migration sau nó, như v2.1 số phòng, không thuộc test này)
+    const ds = dataSource(
+      files.filter((f) => f <= `${V20}.ts`).map((f) => join(MIGRATIONS_DIR, f)),
+    );
     await ds.initialize();
     await ds.runMigrations();
 
