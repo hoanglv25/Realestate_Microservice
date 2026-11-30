@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/listing/src/listing/` (cùng module với `RE.LISTING`) |
 | **Quy ước** | `standards/coding-convention.md`, `standards/non-functional-standards.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-26 — v1.0 (đề xuất, chờ A duyệt) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-26 — v1.0 (A duyệt 2026-11-30, C25) |
 
 ## 1. Cấu trúc
 

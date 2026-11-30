@@ -7,7 +7,7 @@
 | **Quy tắc** | NFR03, NFR06; không chứa `BR-xx` |
 | **Quyết định** | ADR-0003 |
 | **CSDL** | Không. Bộ đếm rate limit trong bộ nhớ của gateway (một instance; chốt 2026-11-16) |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-26 — v1.4 (đề xuất, chờ A duyệt: C25) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-26 — v1.4 (A duyệt 2026-11-30: C25) |
 
 ## 1. Việc gateway làm và không làm
 
