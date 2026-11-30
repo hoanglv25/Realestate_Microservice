@@ -17,9 +17,11 @@ const databaseUrl =
   `postgres://${need('NOTIFICATION_DB_USER')}:${need('NOTIFICATION_DB_PASSWORD')}` +
   `@localhost:${need('POSTGRES_PORT')}/${need('NOTIFICATION_DB_NAME')}` +
   `?options=${encodeURIComponent(`-c search_path=${INFRA_TEST_SCHEMA}`)}`;
+// RabbitMQ: vhost RIÊNG cho test (C38, RABBITMQ_TEST_VHOST, mặc định realestate_test — rabbitmq-init tạo cùng topology),
+// để relay trong test không đổ sự kiện giả vào queue của dev (tech-debt #30).
 const rabbitUrl =
   `amqp://${need('RABBITMQ_USER')}:${need('RABBITMQ_PASSWORD')}` +
-  `@localhost:${need('RABBITMQ_PORT')}/${encodeURIComponent(root.RABBITMQ_VHOST ?? '/')}`;
+  `@localhost:${need('RABBITMQ_PORT')}/${encodeURIComponent(root.RABBITMQ_TEST_VHOST ?? 'realestate_test')}`;
 
 Object.assign(process.env, {
   NODE_ENV: 'test',

@@ -111,6 +111,13 @@ while IFS='=' read -r q want; do
 done <<EOF2
 $expected_bindings
 EOF2
+# vhost cho test:infra (C38): tồn tại, có cùng queue với vhost dev
+tv="${RABBITMQ_TEST_VHOST:-realestate_test}"
+docker exec re-rabbitmq rabbitmqctl list_vhosts name --no-table-headers 2>/dev/null | tr -d '\r' | grep -qx "$tv" && ok=1 || ok=0
+report "$ok" "rabbitmq: vhost test $tv tồn tại"
+tqs="$(docker exec re-rabbitmq rabbitmqctl list_queues -p "$tv" name --no-table-headers 2>/dev/null | tr -d '\r')"
+{ echo "$tqs" | grep -qx notification.events && echo "$tqs" | grep -qx rental.payment-events; } && ok=1 || ok=0
+report "$ok" "rabbitmq: vhost test $tv có cùng queue với dev"
 
 echo
 total=$((pass + fail))

@@ -119,6 +119,9 @@ services:
   # - depends_on.restart=true: rabbitmq duoc compose khoi dong lai thi init chay lai.
   # - Day la tac vu mot lan nen khong co healthcheck; thanh cong khi trang thai "Exited (0)".
   # - curlimages/curl ghim 8.11.1 (image nho, co curl; image rabbitmq khong co curl).
+  # - Them vhost RABBITMQ_TEST_VHOST (mac dinh realestate_test) cho test:infra (C38, tech-debt #30): tao vhost, cap quyen
+  #   cho RABBITMQ_USER, nap CUNG definitions.json (doi "vhost": "/" bang sed), gioi han 1000 message moi queue (policy)
+  #   vi queue trong vhost test khong co consumer. Test KHONG BAO GIO cham vhost dev.
   rabbitmq-init:
     image: docker.io/curlimages/curl:8.11.1
     container_name: re-rabbitmq-init
@@ -131,18 +134,27 @@ services:
     environment:
       RABBITMQ_USER: ${RABBITMQ_USER:?thieu RABBITMQ_USER}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?thieu RABBITMQ_PASSWORD}
+      RABBITMQ_TEST_VHOST: ${RABBITMQ_TEST_VHOST:-realestate_test}
     volumes:
       - ../rabbitmq/definitions.json:/definitions.json:ro
     entrypoint: ['/bin/sh', '-c']
     command:
       - >-
-        curl --silent --show-error --fail-with-body
+        c() { curl --silent --show-error --fail-with-body
         --retry 10 --retry-delay 3 --retry-connrefused --retry-all-errors
         --user "$$RABBITMQ_USER:$$RABBITMQ_PASSWORD"
-        --header 'Content-Type: application/json'
-        --request POST --data-binary @/definitions.json
-        http://rabbitmq:15672/api/definitions
+        --header 'Content-Type: application/json' "$$@"; };
+        API=http://rabbitmq:15672/api;
+        c --request POST --data-binary @/definitions.json $$API/definitions
         && echo 'rabbitmq-init: da nap topology tu definitions.json'
+        && c --request PUT $$API/vhosts/$$RABBITMQ_TEST_VHOST
+        && c --request PUT --data '{"configure":".*","write":".*","read":".*"}'
+        $$API/permissions/$$RABBITMQ_TEST_VHOST/$$RABBITMQ_USER
+        && sed "s|\"vhost\": \"/\"|\"vhost\": \"$$RABBITMQ_TEST_VHOST\"|g" /definitions.json > /tmp/test-definitions.json
+        && c --request POST --data-binary @/tmp/test-definitions.json $$API/definitions
+        && c --request PUT --data '{"pattern":".*","definition":{"max-length":1000},"apply-to":"queues"}'
+        $$API/policies/$$RABBITMQ_TEST_VHOST/test-max-length
+        && echo "rabbitmq-init: da tao vhost test $$RABBITMQ_TEST_VHOST (cung topology)"
     networks: [realestate-net]
 
   # Object storage: Cloudflare R2 (dich vu ngoai, API S3), KHONG chay container - xem
