@@ -66,10 +66,11 @@
 
 ## Phase 4 — Bất đồng bộ, notification, chat
 
-- [x] T4.1 Binding queue, schema sự kiện trong code — A (2026-11-30, kiểm chứng, không đổi code; giao lại từ C)
+- [x] T4.1 Binding queue, schema sự kiện trong code — A (2026-11-30, PR #48, `68ba890`; kiểm chứng, không đổi code; giao lại từ C)
 - [ ] T4.2 notification: consumer, API thông báo — A
 - [ ] T4.3 Thử lại, DLQ, kiểm chứng — A
-- [ ] T4.4 Chat và WebSocket — A
+- [ ] T4.4a Đẩy thông báo thời gian thực (WebSocket) — A (tách từ T4.4, C35 2026-11-30)
+- [ ] T4.4b Chat — người được A giao (tách từ T4.4, C35 2026-11-30)
 
 ## Phase 5 — Hợp đồng và kiểm thử
 
