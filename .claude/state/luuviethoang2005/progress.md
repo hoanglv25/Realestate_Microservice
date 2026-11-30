@@ -1,22 +1,21 @@
 ---
-task: T2.10 identity — thời gian chờ gửi lại OTP theo email (C21)
-updated: 2026-11-30
-percent: 85
+task: T4.1 Binding queue và schema sự kiện trong code
+updated: 2026-11-30 15:40
+percent: 90
 ---
 
 ## Đang làm
-- A chạy `pnpm --filter @realestate/identity test:infra`; push, PR.
+- Bước 5: review thay đổi tài liệu, commit, PR (A duyệt).
 
 ## Đã xong (phiên này)
-- C21 chốt, thêm T2.10 (`ea8b3bd`); thiết kế `RE.IDENTITY` v2.7 (`35eee82`); tick T1.8 (`5d284d1`). A duyệt kế hoạch.
-- Vòng unit: RED 2 fail (test 25, 26) → GREEN `email-verification.service.spec.ts` 14/14.
-- Interface `OtpStore` (`cooldown: {email, seconds}`, `tryStartCooldown(email, …)`), `RedisOtpStore` key `otp-cooldown:<sha256(email chuẩn hóa)>`, `resend` kiểm thời gian chờ trước khi tra tài khoản.
-- Test hạ tầng viết trước: `otp.store.infra-spec.ts` (đổi 8 `save`, 6 `tryStartCooldown`, thêm test 26–27), `otp.infra-spec.ts` (test 25, 26 thay test "email lạ/ACTIVE → 202").
-- Bản sao Linux: `tsc` 0 lỗi; `test` 400 PASS / 7 fail môi trường (`env.bootstrap`); `test:e2e` 116/116; eslint 0; prettier sạch; build OK; `contracts:check` OK.
-- Walkthrough identity, `project-knowledge/CLAUDE.md §2.5`, tech-debt #17 resolved; code-review 0 CRITICAL, 0 MAJOR, 1 MINOR.
+- Lưu trạng thái T2.10 thành `current-task.T2.10.md` (`status: done`, PR #47); khởi tạo T4.1.
+- Rà 18 sự kiện ↔ test hợp đồng phía phát: đủ 18/18, không cần viết thêm test.
+- A kiểm chứng trên máy: `infra:check` 25/25 OK; `test:infra` identity 206/206, rental 68/68, payment 84/84; `contracts:check` 18 event + 4 spec OK.
+- Tick T2.10, T4.1 ở `implementation/progress.md`, thêm hai dòng ghi chú.
 
 ## Còn lại
-- `test:infra` (A); push, PR, merge; tick `implementation/progress.md` T2.10 sau merge.
+- Commit (`docs(progress)`, `docs(state)`), push nhánh, PR vào `develop`, merge.
+- (Tùy A) xóa queue thừa của luồng cũ nếu còn trên RabbitMQ UI; sửa chú thích `'rental.requested'` ở `outbox.service.ts`.
 
 ## Blockers
-- `test:infra` chỉ chạy trên máy A.
+_không có_

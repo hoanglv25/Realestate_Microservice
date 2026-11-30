@@ -52,7 +52,7 @@
 - [x] T2.7 listing: loại tin `listingType` (`RENT`, `SALE`) — A (2026-11-29, PR #37, `e646296`; ngoài kế hoạch, C31)
 - [x] T2.8 listing: số phòng ngủ, phòng tắm — A (2026-11-29, PR #38, `0c854ad`; ngoài kế hoạch, C32)
 - [x] T2.9 listing: job nhả tin `HELD` mồ côi quá hạn — A (2026-11-30, PR #44, `7afaf64`; ngoài kế hoạch, C28)
-- [ ] T2.10 identity: thời gian chờ gửi lại OTP theo email — A (ngoài kế hoạch, C21 2026-11-30)
+- [x] T2.10 identity: thời gian chờ gửi lại OTP theo email — A (2026-11-30, PR #47, `c4a9ec8`; ngoài kế hoạch, C21)
 
 ## Phase 3 — rental, payment
 
@@ -66,7 +66,7 @@
 
 ## Phase 4 — Bất đồng bộ, notification, chat
 
-- [ ] T4.1 Binding queue, schema sự kiện trong code — C (chuyển từ A 2026-11-16)
+- [x] T4.1 Binding queue, schema sự kiện trong code — A (2026-11-30, kiểm chứng, không đổi code; giao lại từ C)
 - [ ] T4.2 notification: consumer, API thông báo — A
 - [ ] T4.3 Thử lại, DLQ, kiểm chứng — A
 - [ ] T4.4 Chat và WebSocket — A
@@ -120,3 +120,5 @@
 | 2026-11-30 | A | T1.7 merge vào `develop` (PR #41, `e9bac35`): `RE.LISTING` v2.2 (MAJOR), BR-04 mới (C33), migration `1733600000000`. listing `test:infra` 168/168, `test` 471 (+6 `env.bootstrap` lỗi môi trường bản sao Linux, tech-debt #18), `test:e2e` 114/114; rental `test` 699/699 (máy A). Chốt C31, C32 (PR #40), tag `v0.5-deposit-flow` (`bae2ac1`). Kiểm chứng compose (máy A, 2026-11-30): migration v2.2 đã tính lại seed (tin đầu 3.200.000 đ: cọc 3.200.000 → 320.000), `GET /api/v1/listings` qua gateway trả cọc đúng 10% (5/5 tin). Còn: giao diện bỏ ô tiền cọc (body cũ nhận `400`) | Tick T1.7; sang Phase 4 (M2 2026-12-04) |
 | 2026-11-30 | A | T2.9 merge vào `develop` (PR #44, `7afaf64`): `HoldReleaseJob` nhả tin `HELD` mồ côi quá `held_until` + 5 phút (C28), `RE.LISTING` v2.3, `@nestjs/schedule` cho listing. listing `test:infra` 172/172 (máy A), `test` 489, `test:e2e` 114/114; compose: tin mồ côi quá 10 phút → `AVAILABLE` ≤ 70 giây, quá 2 phút giữ `HELD`, log `warn`. A chốt C22, C23, C24, C25 (ADR-0015 `Accepted`), C34 (chỉ deploy để demo) | Tick T2.9; tiếp C29, C21, rồi Phase 4 (M2 2026-12-04) |
 | 2026-11-30 | A | T1.8 merge vào `develop` (PR #46, `0d6a8dd`): vân tay `@Idempotent` gồm đường dẫn thật (C29), `RE.SERVICE_TEMPLATE` v2.4, chép sang 5 service. `test:e2e` 6 gói xanh (template 130, api-gateway 146, còn lại 116); test mới tái hiện C29 rồi xanh | Tick T1.8; làm T2.10 (C21) |
+| 2026-11-30 | A | T2.10 merge vào `develop` (PR #47, `c4a9ec8`): thời gian chờ gửi lại OTP theo email (C21), `RE.IDENTITY` v2.7. identity `test:infra` 14/14 suite, 206/206 (máy A, chạy trong T4.1) gồm test 25–27 | Tick T2.10 |
+| 2026-11-30 | A | T4.1 kiểm chứng, không đổi code: 18/18 sự kiện có test phía phát lấy sự kiện thật từ `outbox_events` rồi `expectEventMatchesContract` (identity, rental, payment). Máy A: nạp lại `definitions.json` (`--force-recreate rabbitmq-init`), `infra:check` 25/25 OK (queue, `.dlq`, binding đúng); `test:infra` identity 206/206, rental 68/68, payment 84/84; `contracts:check` 18 event, 4 spec OK | Tick T4.1; sang T4.2 (notification) |
