@@ -4,7 +4,7 @@
 |---|---|
 | **Chức năng** | Quản lý sản phẩm, tải ảnh, tìm kiếm, giữ chỗ và đổi trạng thái theo đơn |
 | **Tham chiếu** | `API_Spec.md`, `Component_Class_Design.md`, ADR-0010 |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.2 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33 — `implementation/van-de-can-quyet-dinh.md`) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.3 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33; v2.3 job nhả giữ chỗ mồ côi: C28 — `implementation/van-de-can-quyet-dinh.md`) |
 
 ## 1. Vòng đời trạng thái BĐS
 
@@ -14,7 +14,8 @@ stateDiagram-v2
     AVAILABLE --> HIDDEN: chủ trọ ẩn
     HIDDEN --> AVAILABLE: chủ trọ hiện
     AVAILABLE --> HELD: rental giữ chỗ
-    HELD --> AVAILABLE: hết hạn / bù trừ
+    HELD --> AVAILABLE: hết hạn / bù trừ (rental)
+    HELD --> AVAILABLE: HoldReleaseJob nhả mồ côi (quá held_until + đệm, v2.3)
     HELD --> DEPOSITED: đơn PAID
     DEPOSITED --> RENTED: đơn RELEASED
     DEPOSITED --> AVAILABLE: đơn REFUNDED
@@ -85,6 +86,7 @@ Một câu `UPDATE listings SET deleted_at = now() WHERE id AND owner_id AND sta
 | Duyệt, từ chối | 3 (`UPDATE ... RETURNING`, đọc lại khi 0 dòng, ảnh) |
 | Giữ chỗ | 1, cộng 1 khi 0 dòng để phân biệt gọi lại |
 | Đổi trạng thái | 1, cộng 1 khi 0 dòng |
+| `HoldReleaseJob` mỗi lượt (v2.3) | 1 (`WITH ... UPDATE ... RETURNING`, dùng `ix_listings_held_until`) |
 
 ## 6. Tìm kiếm theo bán kính
 
@@ -102,3 +104,23 @@ sequenceDiagram
 ```
 
 `ST_DWithin` trên `geography` dùng GiST `ix_listings_location` (Báo cáo T05). Count và data dùng **cùng** mệnh đề `WHERE` do một hàm thuần dựng, nên `total` luôn khớp tập trả về. Không có `lat/lng` thì không có `ST_DWithin`, `ST_Distance`. Mọi giá trị đi qua tham số SQL; cột và hướng sắp xếp lấy từ bảng cố định, không từ input.
+
+## 7. Nhả giữ chỗ mồ côi (v2.3, C28)
+
+```mermaid
+sequenceDiagram
+    participant R as rental (saga)
+    participant L as listing
+    participant J as HoldReleaseJob (listing)
+    R->>L: POST /internal/listings/:id/holds (heldUntil = T)
+    L->>L: UPDATE → HELD, held_until = T
+    L--xR: phản hồi mất / timeout
+    Note over R: 503/504 cho người thuê, chưa có đơn
+    Note over L: tin HELD mồ côi (rental không biết)
+    loop mỗi LISTING_HOLD_RELEASE_INTERVAL_MS (1 phút)
+        J->>L: UPDATE ... WHERE HELD AND held_until < now() - đệm (5 phút)
+    end
+    Note over J: sau T + đệm: tin về AVAILABLE, log warn (id, oldDepositId)
+```
+
+Tin `HELD` có đơn thật: `HoldExpiryJob` của rental hủy link payOS rồi nhả chỗ vài giây sau `T` (`RE.DEPOSIT_SAGA/Processing_Flow.md §4`), nên khi tới `T + đệm` tin đã `AVAILABLE`, job không đụng. Rental tắt lúc `T`: job listing nhả ở `T + đệm` (link payOS đã hết hạn ở `T`); rental bật lại đẩy `AVAILABLE` → `200` (`API_Spec.md §2.2`). Đồng thời: câu `UPDATE` khóa dòng và đánh giá lại điều kiện, lời giữ chỗ chen vào thì dòng bị loại.

@@ -2,6 +2,47 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v2.3] — 2026-11-30
+
+- **type:** MINOR
+- **author:** Claude, theo quyết định của A (`implementation/van-de-can-quyet-dinh.md` C28, chốt 2026-11-30)
+- **summary:** Listing có `HoldReleaseJob` đưa tin `HELD` mồ côi (không đơn nào trỏ tới) về `AVAILABLE` sau `held_until` + khoảng đệm 5 phút.
+
+### Thay đổi
+
+**1.** Job nhả giữ chỗ mồ côi.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md §2.1, §2.3`; `Processing_Flow.md §1, §7` | Thêm |
+
+- **Cũ:** A9 (`held_until < now()` trong câu giữ chỗ) là cơ chế duy nhất; saga của rental chặn bản chụp `HELD` nên A9 không chạy, tin mồ côi kẹt `HELD` vĩnh viễn.
+- **Mới:** mỗi phút một câu `UPDATE` nhả tin `HELD` quá `held_until` hơn 5 phút; tin có đơn thật đã được rental nhả trước đó.
+- **Lý do:** C28 (review 2026-11-28); Báo cáo §4.7.2. Chọn (c) thay vì (a)/(b): giao diện thấy `HELD` vẫn ẩn nút đặt cọc, và không đổi hợp đồng nội bộ.
+
+**2.** Hai biến môi trường, partial index `ix_listings_held_until`, migration `1733700000000`.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 2 | `API_Spec.md §5, §6, §6.5` | Thêm |
+
+**3.** Chốt quyết định 29–33.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 3 | `API_Spec.md §7, §8` | Chốt |
+
+### File design đã sửa
+
+- `API_Spec.md` (§2.1, §2.3, §5, §6, §6.5, §7, §8), `Component_Class_Design.md` (§1 bảng v2.3, test 48–54), `Processing_Flow.md` (§1, §5, §7); header 3 file v2.2 → v2.3
+- Ngoài thư mục: `architecture.md §3` (bảng service), `project-structure.md` (`jobs/`)
+
+### Ảnh hưởng
+
+- Không đổi API công khai, API nội bộ (`listing-internal.v1.yaml`), sự kiện, mã lỗi. Rental, payment không sửa.
+- Listing thêm phụ thuộc `@nestjs/schedule` 6.1.3 và một tiến trình nền (1 truy vấn mỗi phút).
+- Webhook `PAID` trễ hơn khoảng đệm sau `held_until` (tiền vào trước hạn): rental đẩy `DEPOSITED` nhận `409` (C20) — hạn chế đã biết, xử lý tay bằng hoàn tiền.
+
 ## [v2.2] — 2026-11-30
 
 - **type:** MAJOR

@@ -4,10 +4,10 @@
 |---|---|
 | **Mã chức năng** | `RE.LISTING` — sản phẩm của chủ trọ, duyệt, ảnh, tìm kiếm, giữ chỗ nguyên tử |
 | **Service** | `listing` (cổng 3002) |
-| **Quy tắc** | BR-03, BR-04 (v2.2), BR-05, BR-06, BR-14 |
+| **Quy tắc** | BR-03, BR-04 (v2.2), BR-05, BR-06, BR-09 (v2.3), BR-14 |
 | **Quyết định** | ADR-0010 (gộp sản phẩm vào listing), ADR-0016 (S3 trên Cloudflare R2, thay ADR-0007) |
 | **CSDL** | `listing_db` / `listing_user` (PostGIS, pgcrypto); S3 bucket `listing-images` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.2 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33 — `implementation/van-de-can-quyet-dinh.md`) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.3 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33; v2.3 job nhả giữ chỗ mồ côi: C28 — `implementation/van-de-can-quyet-dinh.md`) |
 
 > Báo cáo v2 Bảng 3.8 chỉ liệt kê **thao tác**. Đường dẫn chốt 2026-11-12 (A6); tên trường, giá trị chốt 2026-11-16.
 
@@ -191,7 +191,7 @@ RETURNING status, held_until;
 
 `heldUntil` do rental sinh (`now + HOLD_TTL_SECONDS`); listing chỉ kiểm là chuỗi date-time hợp lệ, **không** thêm luật "phải ở tương lai" (chốt 2026-11-20). Câu `UPDATE` cũng đặt `updated_at = now()`.
 
-Điều kiện `HELD AND held_until < now()` để chỗ giữ của một đơn không tạo được (listing đã `HELD` nhưng rental không nhận được trả lời) tự hết hiệu lực — đây là cách hiện thực câu "`held_until` vẫn bảo đảm chỗ được nhả khi hết hạn" ở Báo cáo §4.7.2 (A9).
+Điều kiện `HELD AND held_until < now()` để chỗ giữ của một đơn không tạo được (listing đã `HELD` nhưng rental không nhận được trả lời) tự hết hiệu lực — đây là cách hiện thực câu "`held_until` vẫn bảo đảm chỗ được nhả khi hết hạn" ở Báo cáo §4.7.2 (A9). A9 chỉ chạy khi có lời giữ chỗ mới; saga của rental chặn bản chụp `HELD` ở bước 3, nên tin `HELD` mồ côi do `HoldReleaseJob` nhả (§2.3, v2.3, C28).
 
 ### 2.2 Đổi trạng thái (c)
 
@@ -214,6 +214,41 @@ Mỗi chuyển là một `UPDATE ... WHERE id AND deleted_at IS NULL AND status 
 | `DEPOSITED` | `AVAILABLE` | Đơn `REFUNDED` | như trên |
 
 Sai cặp → `409 LISTING_INVALID_STATUS`. Về `AVAILABLE` thì xóa `held_until`, `held_by_deposit_id`.
+
+### 2.3 Nhả giữ chỗ mồ côi (`HoldReleaseJob`, v2.3, C28)
+
+Tin `HELD` **mồ côi**: listing đã giữ chỗ (§2.1) nhưng rental không có đơn nào trỏ tới — rental nhận timeout ở lời giữ chỗ, ghi đơn lỗi rồi nhả chỗ cũng lỗi, hoặc rental tắt giữa hai bước (`RE.DEPOSIT_SAGA/API_Spec.md §1`). `HoldExpiryJob` của rental chỉ duyệt đơn của rental nên không thấy tin này; saga chặn bản chụp `HELD` ở bước 3 nên A9 (§2.1) không có lời giữ chỗ nào để chạy. Không xử lý thì tin kẹt `HELD` vĩnh viễn: không đặt cọc, không ẩn (route 3 cần `AVAILABLE`), không xóa (route 5 chặn `HELD`). Báo cáo §4.7.2 yêu cầu `held_until` bảo đảm chỗ được nhả, nên listing tự dọn.
+
+Mỗi `LISTING_HOLD_RELEASE_INTERVAL_MS` (§5, mặc định 60 000; `0` tắt), **một câu**:
+
+```sql
+WITH o AS (
+  SELECT id, held_by_deposit_id FROM listings
+   WHERE status = 'HELD' AND deleted_at IS NULL
+     AND held_until < now() - make_interval(secs => $grace))
+UPDATE listings AS l
+SET status = 'AVAILABLE', held_until = NULL, held_by_deposit_id = NULL,
+    version = l.version + 1, updated_at = now()
+FROM o
+WHERE l.id = o.id AND l.status = 'HELD'
+  AND l.held_until < now() - make_interval(secs => $grace)
+  AND l.held_by_deposit_id IS NOT DISTINCT FROM o.held_by_deposit_id
+RETURNING l.id, o.held_by_deposit_id AS "oldDepositId";
+```
+
+`$grace` = `LISTING_HOLD_RELEASE_GRACE_SECONDS` (mặc định 300). Điều kiện lặp lại trên `l` để Postgres đánh giá lại sau khi khóa dòng: lời giữ chỗ hoặc đổi trạng thái của rental chen vào cùng lúc thì dòng đó bị loại, không ghi chồng.
+
+| Tình huống | Kết quả |
+|---|---|
+| `HELD`, quá `held_until` hơn khoảng đệm (mồ côi) | `AVAILABLE`, xóa `held_until`, `held_by_deposit_id`, `version + 1` |
+| `HELD`, quá hạn chưa tới khoảng đệm | Không đổi: rental (`HoldExpiryJob`, 5 giây) tự xử lý đơn có thật |
+| `HELD` còn hạn; `AVAILABLE`, `DEPOSITED`, `RENTED`, `HIDDEN`; tin đã xóa mềm | Không đổi |
+
+**Vì sao có khoảng đệm.** Tại `held_until` listing không phân biệt tin mồ côi với tin có đơn đang được rental xử lý (hủy link rồi nhả, hoặc webhook `PAID` đang tới). Trong khoảng đệm, rental làm việc của nó; sau khoảng đệm, tin còn `HELD` là tin rental không quản. Link payOS tạo với `expiredAt = held_until` (`payment/clients/payos.client.ts`), nên sau hạn người thuê cũ không trả được vào link đó; tiền vẫn tới thì là "tiền đến muộn", hoàn 100% (BR-10). Đệm tối thiểu 60 giây (§5) để không cấu hình nhầm về 0.
+
+**Sau khi job nhả**, rental gọi đổi trạng thái (§2.2) với `depositId` cũ: đích `AVAILABLE` → `200` (idempotent); đích `DEPOSITED` (webhook `PAID` trễ hơn khoảng đệm) → `409 LISTING_INVALID_STATUS`, rental coi là kết cục cuối (C20) — hạn chế đã biết, xử lý tay bằng hoàn tiền.
+
+Log: lượt nhả ≥ 1 tin → `warn` kèm số tin, `id` tin và `oldDepositId` (bất thường cần xem); 0 tin → không log. Lỗi DB → `warn`, lượt sau chạy lại; lượt trước chưa xong thì bỏ lượt mới (`IntervalJob`). Không phát sự kiện (§3). Nhiều bản sao listing vẫn đúng vì câu `UPDATE` có điều kiện.
 
 ## 3. Sự kiện
 
@@ -243,6 +278,8 @@ Không phát, không nghe (Báo cáo v2 §4.2).
 | `LISTING_IMAGE_MAX_BYTES` | `5242880` (5 MB) | |
 | `LISTING_IMAGE_MAX_COUNT` | `10` | Số ảnh tối đa mỗi tin |
 | `LISTING_IMAGE_TYPES` | `image/jpeg,image/png,image/webp` | |
+| `LISTING_HOLD_RELEASE_INTERVAL_MS` | `60000` | v2.3: chu kỳ `HoldReleaseJob` (§2.3); `0` tắt (test gọi `runOnce`); `0..3600000` |
+| `LISTING_HOLD_RELEASE_GRACE_SECONDS` | `300` | v2.3: khoảng đệm sau `held_until` trước khi nhả tin `HELD` mồ côi (§2.3); `60..86400` |
 
 ## 6. DDL (đề xuất theo Báo cáo Bảng 3.5)
 
@@ -297,6 +334,8 @@ CREATE INDEX ix_listings_bedrooms ON listings (bedrooms) WHERE deleted_at IS NUL
 CREATE INDEX ix_listings_bathrooms ON listings (bathrooms) WHERE deleted_at IS NULL;
 -- v2.0: lọc listingType của route 11
 CREATE INDEX ix_listings_type ON listings (listing_type, approval_status, status) WHERE deleted_at IS NULL;
+-- v2.3: HoldReleaseJob quét tin HELD quá hạn (§2.3)
+CREATE INDEX ix_listings_held_until ON listings (held_until) WHERE status = 'HELD' AND deleted_at IS NULL;
 
 CREATE TABLE listing_images (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -346,6 +385,10 @@ CREATE INDEX ix_listing_images_listing ON listing_images (listing_id, sort_order
 Seed v2.2: `seed-listings.data.ts` bỏ `depositAmountVnd` của 30 tin; seed ghi số tính bằng **cùng hàm** với route 1. DB đã seed (`ON CONFLICT DO NOTHING` không ghi lại) được §6.4 bước 2 tính lại.
 
 Seed `seed:listings` (T2.4) giữ tên trong `seed-listings.data.ts` và ghi `city_id`, `district_id` bằng truy vấn con theo tên (id danh mục khác nhau giữa các môi trường, `RE.LOCATION §1.1`); tên không có trong danh mục → seed báo lỗi, hoàn tác.
+
+### 6.5 Migration v2.3 (`1733700000000-listings-held-until-index.ts`)
+
+`CREATE INDEX ix_listings_held_until ON listings (held_until) WHERE status = 'HELD' AND deleted_at IS NULL` (§6). Không đổi dữ liệu. `down`: `DROP INDEX ix_listings_held_until`.
 
 ## 7. Đã chốt
 
@@ -400,6 +443,14 @@ Seed `seed:listings` (T2.4) giữ tên trong `seed-listings.data.ts` và ghi `ci
 27. DB chỉ CHECK giá tối thiểu, **không** CHECK "cọc = 10% giá": luật tính nằm ở service (một hàm dùng chung cho route 1, 2 và seed); fixture test chèn SQL không bị ràng buộc (A chốt sau review thiết kế 2026-11-30).
 28. Kiểm chứng payOS thật sau v2.2 tốn tối thiểu 50.000 đ mỗi lần (trước 2.000 đ); chấp nhận, tiền vào tài khoản payOS của nhóm. Demo và thí nghiệm dùng webhook giả như cũ; ghi vào walkthrough listing ở T1.7.
 
+### 2026-11-30 (A chốt C28, thiết kế v2.3)
+
+29. Tin `HELD` mồ côi: phương án (c) — listing có `HoldReleaseJob` (§2.3) đưa về `AVAILABLE`. Không làm (a) (bản chụp thêm `heldUntil`) và (b) (bản chụp trả trạng thái hiệu lực): `listing-internal.v1.yaml` không đổi.
+30. Khoảng đệm 5 phút (`LISTING_HOLD_RELEASE_GRACE_SECONDS=300`, tối thiểu 60), chu kỳ 1 phút (`LISTING_HOLD_RELEASE_INTERVAL_MS=60000`).
+31. Không sửa rental, payment: sau khi job nhả, rental nhận `200`/`409` theo §2.2 và C20.
+32. Thêm `@nestjs/schedule` 6.1.3 vào listing (cùng bản rental, `architecture.md §5`); partial index `ix_listings_held_until` (§6.5).
+33. Không đổi BR: đây là hiện thực đúng Báo cáo §4.7.2.
+
 ## 8. Điểm [cần xác nhận]
 
 v1.5 (người dùng trả lời 2026-11-26, chờ A duyệt ở `implementation/van-de-can-quyet-dinh.md` C25):
@@ -418,3 +469,5 @@ v2.1 (`bedrooms`, `bathrooms`, C32):
 6. ~~Seed dev có nên khai số phòng cho 30 tin mẫu không~~ A chốt 2026-11-30 (C32): không khai, 30 tin seed giữ `NULL`.
 
 v2.2 (tiền cọc tự tính, C33): không còn điểm mở.
+
+v2.3 (job nhả giữ chỗ mồ côi, C28): không còn điểm mở.
