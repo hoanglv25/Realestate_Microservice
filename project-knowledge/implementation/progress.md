@@ -67,7 +67,7 @@
 ## Phase 4 — Bất đồng bộ, notification, chat
 
 - [x] T4.1 Binding queue, schema sự kiện trong code — A (2026-11-30, PR #48, `68ba890`; kiểm chứng, không đổi code; giao lại từ C)
-- [ ] T4.2 notification: consumer, API thông báo — A
+- [x] T4.2 notification: consumer, API thông báo — A (2026-11-30, PR #49, `19855c2`)
 - [ ] T4.3 Thử lại, DLQ, kiểm chứng — A
 - [ ] T4.4a Đẩy thông báo thời gian thực (WebSocket) — A (tách từ T4.4, C35 2026-11-30)
 - [ ] T4.4b Chat — người được A giao (tách từ T4.4, C35 2026-11-30)
@@ -123,3 +123,4 @@
 | 2026-11-30 | A | T1.8 merge vào `develop` (PR #46, `0d6a8dd`): vân tay `@Idempotent` gồm đường dẫn thật (C29), `RE.SERVICE_TEMPLATE` v2.4, chép sang 5 service. `test:e2e` 6 gói xanh (template 130, api-gateway 146, còn lại 116); test mới tái hiện C29 rồi xanh | Tick T1.8; làm T2.10 (C21) |
 | 2026-11-30 | A | T2.10 merge vào `develop` (PR #47, `c4a9ec8`): thời gian chờ gửi lại OTP theo email (C21), `RE.IDENTITY` v2.7. identity `test:infra` 14/14 suite, 206/206 (máy A, chạy trong T4.1) gồm test 25–27 | Tick T2.10 |
 | 2026-11-30 | A | T4.1 kiểm chứng, không đổi code: 18/18 sự kiện có test phía phát lấy sự kiện thật từ `outbox_events` rồi `expectEventMatchesContract` (identity, rental, payment). Máy A: nạp lại `definitions.json` (`--force-recreate rabbitmq-init`), `infra:check` 25/25 OK (queue, `.dlq`, binding đúng); `test:infra` identity 206/206, rental 68/68, payment 84/84; `contracts:check` 18 event, 4 spec OK | Tick T4.1; sang T4.2 (notification) |
+| 2026-11-30 | A | T4.2 merge vào `develop` (PR #49, `19855c2`): service `notification` (cổng 3005, `notification_db`) từ template, consumer 18 loại sự kiện (`message-templates.ts`), ghi cùng transaction với `processed_events` + chống trùng lớp 2, thông báo theo vai trò ADMIN, 2 route; `RE.NOTIFICATION` v1.2 (C35, C36); compose `apps`, CI. `test:infra` 28/28, unit 29, e2e 116 (máy A); compose: 8 loại thông báo đúng người nhận. T4.4 tách T4.4a (A), T4.4b chat (người được giao) | Tick T4.2; làm T4.3, giao T4.4b |
