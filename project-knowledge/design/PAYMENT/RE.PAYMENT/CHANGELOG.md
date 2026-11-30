@@ -2,6 +2,31 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v1.5] — 2026-11-30
+
+- **type:** MINOR
+- **author:** Claude, theo quyết định của A (`implementation/van-de-can-quyet-dinh.md` C22, C23, chốt 2026-11-30)
+- **summary:** Chốt hai điểm `[cần xác nhận]` theo hành vi đã có từ T3.1: route đọc order chỉ đọc DB; gọi lại tạo order khi chưa có link giữ `503`.
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md §2` dòng c | Sửa (theo code) |
+| 2 | `API_Spec.md §8` mục 1, 2 | Chốt |
+
+- **Cũ:** §2c "hỏi payOS nếu `PENDING` mà chưa có link"; §8 hai điểm mở.
+- **Mới:** §2c chỉ đọc DB; §8 không còn điểm mở.
+- **Lý do:** SDK tra cứu payOS không trả `checkoutUrl`; hành vi T3.1 an toàn (không trùng order, không mất tiền), kiểm chứng phương án khác cần giao dịch thật.
+
+### File design đã sửa
+
+- `API_Spec.md` (§2, §8); header 3 file v1.4 → v1.5
+
+### Ảnh hưởng
+
+- Không đổi code, hợp đồng, mã lỗi. Hạn chế C23 ghi vào báo cáo cuối kỳ (T7.1).
+
 ## [v1.4] — 2026-11-28
 
 - **type:** PATCH
