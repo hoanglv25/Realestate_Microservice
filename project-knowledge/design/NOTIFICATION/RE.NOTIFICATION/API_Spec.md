@@ -7,7 +7,7 @@
 | **Quy tắc** | BR-19; US07; NFR08 |
 | **Quyết định** | ADR-0006, ADR-0008 (PostgreSQL `jsonb`) |
 | **CSDL** | `notification_db` / `notification_user`: `notifications`, `processed_events` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v1.2 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v1.3 |
 
 ## 1. API công khai
 
@@ -114,3 +114,11 @@ CREATE INDEX ix_notifications_unread ON notifications (user_id) WHERE read_at IS
 1. `data.deepLink` theo cột cuối bảng §2 (C36).
 2. Đẩy WebSocket (§3) làm ở **T4.4a** (A) ngay sau T4.2: `RealtimeGateway` + móc sau commit cho consumer; T4.2 chỉ ghi thông báo, client tải qua route 1. Chat (T4.4b) dùng lại `RealtimeGateway` (C35).
 3. Bản chụp `user_snapshots` từ `identity.registered` thuộc chat (T4.4b); T4.2 không làm. Registry chỉ nhận một handler mỗi `eventType` → chat gọi qua `DomainEventsHandler` hoặc sửa template (C36).
+
+## 9. Kiểm payload (chốt 2026-11-30, C37)
+
+Trước khi dựng thông báo, `checkPayload(event)` (`events/payload-rules.ts`) kiểm **chỉ các trường notification dùng** cho từng loại ở §2: id người nhận và id tài nguyên là UUID, `amountVnd` là số nguyên ≥ 1, `fullName`/`reason` là chuỗi khác rỗng, `reason`/`decision`/`trigger` thuộc tập giá trị của hợp đồng. Sai bất kỳ quy tắc nào → `NonRetryableEventError` → `notification.events.dlq` ngay, không thử lại, không ghi dòng nào (test 3, E9).
+
+- **Bỏ qua trường lạ** (`contracts/events/README.md` "Quy tắc cho consumer"): không kiểm bằng nguyên schema (`additionalProperties: false`) lúc chạy, để bên phát thêm trường không bắt buộc mà notification chưa deploy lại không đẩy mọi sự kiện vào DLQ.
+- Không dùng `ajv` lúc chạy, image không chứa `contracts/` (ghi chú `test/helpers/contracts.ts` của template).
+- Chống lệch hợp đồng: test đối chiếu mỗi quy tắc với schema trong `contracts/events/` (trường phải `required`, cùng kiểu, tập `enum` nằm trong `enum` của schema) và chạy mọi ví dụ — chạy trong CI.

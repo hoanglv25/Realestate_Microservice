@@ -7,7 +7,7 @@
 | **Quy tắc** | NFR01, NFR08; BR-08 (một lần ghi nhận), BR-16 |
 | **Quyết định** | ADR-0006, ADR-0012 |
 | **CSDL** | `outbox_events`, `processed_events` trong DB của từng service |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-16 — v1.1 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v1.2 |
 
 ## 1. Topology
 
@@ -20,6 +20,8 @@
 | `<queue>.dlq` | queue | Message lỗi quá 3 lần, header `x-death` |
 
 Topology nạp bằng container `rabbitmq-init` từ `infra/rabbitmq/definitions.json`. Service **không** tự tạo exchange/queue.
+
+**vhost cho test (C38, 2026-11-30):** `rabbitmq-init` tạo thêm vhost `RABBITMQ_TEST_VHOST` (mặc định `realestate_test`), cấp quyền cho `RABBITMQ_USER` và nạp cùng `definitions.json` vào đó. Mọi `test:infra` kết nối vhost này; vhost dev (`RABBITMQ_VHOST`, mặc định `/`) chỉ nhận sự kiện của service đang chạy. Test không bao giờ đổ sự kiện giả vào `notification.events` của dev (tech-debt #30).
 
 ## 2. Phong bì sự kiện
 

@@ -2,6 +2,33 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v1.2] — 2026-11-30
+
+- **type:** MINOR
+- **author:** hoang.lv (A chốt khi lập kế hoạch T4.3)
+- **summary:** Tách vhost RabbitMQ cho test khỏi vhost dev.
+
+### Thay đổi
+
+**1.**
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §1 (vhost cho test) | Thêm |
+
+- **Cũ:** `test:infra` dùng chung vhost `/` với dev; relay trong test phát sự kiện thật lên `domain.events` → dồn vào `notification.events` (90 message 2026-11-30).
+- **Mới:** vhost `realestate_test` riêng, cùng topology; test chỉ dùng vhost này.
+- **Lý do:** tech-debt #30; bất biến "DLQ chỉ chứa message cố ý làm hỏng" (§`Processing_Flow.md` 4) và số liệu E3/E9 không bị nhiễu (C38).
+
+### File design đã sửa
+
+- `API_Spec.md` §1
+- Header 3 file: v1.1 → v1.2
+
+### Ảnh hưởng
+
+- `infra/compose/docker-compose.yml` (`rabbitmq-init`), `.env.example` (`RABBITMQ_TEST_VHOST`), `infra/scripts/check-infra.*`, `test/setup-infra-env.ts` của `_template-nest` và 6 service (ADR-0014).
+
 ## [v1.1] — 2026-11-16
 
 - **type:** MINOR

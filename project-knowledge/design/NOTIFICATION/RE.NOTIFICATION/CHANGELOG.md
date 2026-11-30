@@ -2,6 +2,35 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v1.3] — 2026-11-30
+
+- **type:** MINOR
+- **author:** hoang.lv (A chốt khi lập kế hoạch T4.3)
+- **summary:** Chốt cách kiểm payload ở phía nhận: quy tắc viết tay cho trường đang dùng, bỏ qua trường lạ, đối chiếu schema bằng test.
+
+### Thay đổi
+
+**1.**
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §9 mới | Thêm |
+| 2 | `Component_Class_Design.md` §1 (`events/payload-rules.ts`) | Thêm |
+
+- **Cũ:** test 3 ("payload sai schema → DLQ") chưa nói kiểm bằng gì; T4.2 chỉ kiểm có id người nhận.
+- **Mới:** `checkPayload` theo `payload-rules.ts`; sai → `NonRetryableEventError` → DLQ; trường lạ được bỏ qua.
+- **Lý do:** `contracts/events/README.md` yêu cầu consumer bỏ qua trường lạ; schema `additionalProperties: false` dùng lúc chạy sẽ đẩy sự kiện hợp lệ vào DLQ khi bên phát thêm trường; image không có `contracts/` (C37).
+
+### File design đã sửa
+
+- `API_Spec.md` §9
+- `Component_Class_Design.md` §1
+- Header 3 file: v1.2 → v1.3
+
+### Ảnh hưởng
+
+- notification (A, T4.3): thêm `payload-rules.ts`, `message-templates.ts` gọi `checkPayload`.
+
 ## [v1.2] — 2026-11-30
 
 - **type:** MINOR
