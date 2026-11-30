@@ -34,6 +34,9 @@ Object.assign(process.env, {
   SWAGGER_ENABLED: 'false',
   DATABASE_URL: databaseUrl,
   RABBITMQ_URL: rabbitUrl,
+  // RE.LISTING v2.3 (T2.9): HoldReleaseJob không tự chạy (fixture HELD quá hạn không bị nhả giữa chừng,
+  // không làm lệch đếm truy vấn); test gọi runOnce()
+  LISTING_HOLD_RELEASE_INTERVAL_MS: '0',
 });
 // S3 do storage.infra-spec.ts tự bật khi .env gốc có cấu hình R2 (để test messaging không có thêm check 's3')
 for (const name of [
