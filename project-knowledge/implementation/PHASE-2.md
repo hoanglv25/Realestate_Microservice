@@ -280,3 +280,33 @@ pnpm lint; pnpm format:check; pnpm build; pnpm contracts:check
 Compose profile `apps`: đặt một tin seed `HELD`, `held_until = now() - interval '10 minutes'`, `held_by_deposit_id` ngẫu nhiên (mô phỏng mồ côi); chờ ≤ 1 phút → tin `AVAILABLE`, log `warn` của listing có id tin; tin `HELD` còn hạn hoặc quá hạn dưới 5 phút không đổi.
 
 **DoD:** Test 48–54 của `RE.LISTING/Component_Class_Design.md §3` pass; mọi test listing pass; compose kiểm chứng đạt; walkthrough listing cập nhật (CLAUDE.md §8).
+
+## T2.10 identity: thời gian chờ gửi lại OTP theo email (C21)
+
+> Task ngoài kế hoạch, thêm 2026-11-30 theo C21 (A chốt 2026-11-30; phát hiện ở T2.5, 2026-11-20).
+
+| | |
+|---|---|
+| **Người làm** | A |
+| **Thời lượng** | ~2 giờ (ước 2026-11-30) `[cần xác nhận]` |
+| **Hạn** | Trước T5.2 (Postman) — A chốt |
+| **Mã WBS** | Ngoài file xlsx |
+| **Đọc trước** | `van-de-can-quyet-dinh.md` C21 và mục D 2026-11-30; `design/IDENTITY/RE.IDENTITY/` v2.7 (`API_Spec.md §1.6, §9`; `Component_Class_Design.md §3`, test 17, 25–27) |
+| **Phụ thuộc** | T2.5 (OTP) — đã merge |
+
+**Các bước:**
+
+1. Tài liệu trước: C21, `RE.IDENTITY` v2.7 + `CHANGELOG.md`.
+2. identity (TDD): `OtpStore` — `save` và `tryStartCooldown` nhận email thay `userId` cho thời gian chờ; `RedisOtpStore` key `otp-cooldown:<sha256(email)>`; `EmailVerificationService.resend` kiểm thời gian chờ trước khi tra tài khoản.
+3. Sửa test đơn vị (`FakeOtpStore`) và test hạ tầng (`otp.store.infra-spec.ts`, `otp.infra-spec.ts`) theo key mới; thêm ca email không tồn tại, email đã xác minh.
+4. Walkthrough identity.
+
+**Kiểm chứng:**
+
+```powershell
+pnpm --filter @realestate/identity test; pnpm --filter @realestate/identity test:e2e
+pnpm --filter @realestate/identity test:infra
+pnpm lint; pnpm format:check; pnpm build; pnpm contracts:check
+```
+
+**DoD:** Test 17, 25–27 của `RE.IDENTITY/Component_Class_Design.md §3` pass; mọi test identity pass; walkthrough identity cập nhật.

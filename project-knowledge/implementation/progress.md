@@ -52,6 +52,7 @@
 - [x] T2.7 listing: loại tin `listingType` (`RENT`, `SALE`) — A (2026-11-29, PR #37, `e646296`; ngoài kế hoạch, C31)
 - [x] T2.8 listing: số phòng ngủ, phòng tắm — A (2026-11-29, PR #38, `0c854ad`; ngoài kế hoạch, C32)
 - [x] T2.9 listing: job nhả tin `HELD` mồ côi quá hạn — A (2026-11-30, PR #44, `7afaf64`; ngoài kế hoạch, C28)
+- [ ] T2.10 identity: thời gian chờ gửi lại OTP theo email — A (ngoài kế hoạch, C21 2026-11-30)
 
 ## Phase 3 — rental, payment
 
