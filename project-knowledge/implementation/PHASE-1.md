@@ -240,3 +240,33 @@ pnpm lint; pnpm format:check; pnpm build; pnpm contracts:check
 Compose profile `apps`: chạy migration và seed; tạo tin giá 3.500.000 đ qua gateway → `depositAmountVnd = 350000`; gửi `depositAmountVnd` → `400`; đặt cọc tin đó (sau duyệt) → link payOS 350.000 đ.
 
 **DoD:** Test 40–47 của `RE.LISTING/Component_Class_Design.md §3` pass; mọi test listing và rental pass; DB dev và seed có cọc = 10% giá thuê; walkthrough listing cập nhật (CLAUDE.md §8); báo nhóm giao diện bỏ ô nhập tiền cọc.
+
+## T1.8 Idempotency-Key gắn với đường dẫn thật (C29)
+
+> Task ngoài kế hoạch, thêm 2026-11-30 theo C29 (A chốt 2026-11-30, phát hiện khi review 2026-11-28).
+
+| | |
+|---|---|
+| **Người làm** | A |
+| **Thời lượng** | ~3 giờ (ước 2026-11-30) `[cần xác nhận]` |
+| **Hạn** | Trước T5.2 (Postman) — A chốt |
+| **Mã WBS** | Ngoài file xlsx |
+| **Đọc trước** | `van-de-can-quyet-dinh.md` C29 và mục D 2026-11-30; `design/SHARED/RE.SERVICE_TEMPLATE/` v2.4 (`API_Spec.md §1`, `Processing_Flow.md §3`, `Component_Class_Design.md` bảng test); ADR-0014 |
+| **Phụ thuộc** | T1.2 (template), T3.5, T3.6 (route `@Idempotent` ở rental, payment) — đã merge |
+
+**Các bước:**
+
+1. Tài liệu trước: C29, `RE.SERVICE_TEMPLATE` v2.4 + `CHANGELOG.md`.
+2. `services/_template-nest` (TDD): `request-fingerprint.ts` thêm `fingerprintRequest(path, body)` + spec; `idempotency.interceptor.ts` dùng nó; `test/idempotency.e2e-spec.ts` thêm route có `:id`, ca "cùng key khác `:id` → `422`", "cùng key cùng `:id` → replay".
+3. Chép ba file nguồn và spec sang api-gateway, identity, listing, payment, rental (ADR-0014); kiểm giống hệt template.
+4. Walkthrough template (mục idempotency).
+
+**Kiểm chứng:**
+
+```powershell
+pnpm --filter @realestate/template-nest test; pnpm --filter @realestate/template-nest test:e2e
+pnpm -r --filter "./services/*" test:e2e
+pnpm lint; pnpm format:check; pnpm build; pnpm contracts:check
+```
+
+**DoD:** Test idempotency mới pass ở template và 5 service; bản chép giống hệt template; mọi `test`, `test:e2e` của 6 gói pass; walkthrough cập nhật.
