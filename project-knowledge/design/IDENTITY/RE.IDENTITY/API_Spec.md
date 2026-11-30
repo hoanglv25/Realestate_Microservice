@@ -6,7 +6,7 @@
 | **Service** | `identity` (cổng 3001) |
 | **Quy tắc** | BR-01, BR-02; quy tắc phụ Bảng 2.6 |
 | **CSDL** | `identity_db` / `identity_user`; Redis (refresh token, OTP, token đặt lại mật khẩu); SMTP (dev: Gmail App Password, v2.5) |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v2.6 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.7 |
 
 ## 1. API công khai
 
@@ -22,7 +22,7 @@
 | 8 | `GET /api/v1/admin/users` | admin | `200` danh sách phân trang | Chốt 2026-11-13; §1.11 |
 | 9 | ~~`PATCH /api/v1/admin/users/:id/role`~~ | — | **Bỏ** (2026-11-18): vai trò cố định từ lúc tạo tài khoản | Bỏ 2026-11-18 |
 | 10 | `POST /api/v1/auth/verify-otp` | public | `200` cặp token; tài khoản `ACTIVE` | Chốt 2026-11-13 (B10) |
-| 11 | `POST /api/v1/auth/resend-otp` | public | `202` luôn (không lộ email) | Chốt 2026-11-13 (B10) |
+| 11 | `POST /api/v1/auth/resend-otp` | public | `202`; lần hai trong 60 giây → `429` với **mọi** email (v2.7, C21: không lộ email) | Chốt 2026-11-13 (B10), 2026-11-30 (C21) |
 | 12 | `POST /api/v1/auth/forgot-password` | public | `202` luôn (Bảng 2.6: không lộ email có tồn tại) | Chốt 2026-11-13 (B10) |
 | 13 | `POST /api/v1/auth/reset-password` | public | `204`; thu hồi mọi phiên | Chốt 2026-11-13 (B10) |
 | 14 | `POST /api/v1/auth/google` | public | `200` cặp token | Chốt 2026-11-13 (B10) |
@@ -102,7 +102,7 @@ Route 10, body `{ email, otp }`:
 | 3 | Sai mã: tăng số lần sai; lần thứ 5 xóa OTP | `400 IDENTITY_OTP_INVALID` |
 | 4 | Đúng | Xóa OTP; `UPDATE users SET status='ACTIVE', email_verified_at=now() WHERE id AND status='PENDING_VERIFICATION'`; cấp phiên → `200` cặp token |
 
-Route 11, body `{ email }`: còn trong 60 giây kể từ lần gửi trước → `429 IDENTITY_OTP_RESEND_TOO_SOON`; email không tồn tại hoặc đã xác minh → `202` không gửi; còn lại sinh OTP mới (thay mã cũ, đặt lại số lần sai) và gửi → `202`. Gửi email không chờ, lỗi chỉ ghi log `warn` (chốt 2026-11-20, v2.3). Cooldown hiện lưu theo `userId` nên `429` chỉ có với email có tài khoản: còn lộ email, đề xuất chuyển sang `lower(email)` ở `implementation/van-de-can-quyet-dinh.md` C21 (chưa sửa).
+Route 11, body `{ email }`: còn trong 60 giây kể từ lần gửi trước → `429 IDENTITY_OTP_RESEND_TOO_SOON`; email không tồn tại hoặc đã xác minh → `202` không gửi; còn lại sinh OTP mới (thay mã cũ, đặt lại số lần sai) và gửi → `202`. Gửi email không chờ, lỗi chỉ ghi log `warn` (chốt 2026-11-20, v2.3). **v2.7 (C21):** thời gian chờ tính theo **email đã chuẩn hóa** (`trim` + chữ thường), kiểm bằng `SET NX` **trước** khi tra tài khoản, cho mọi email — email không tồn tại, đã xác minh hay đang chờ đều: lần đầu `202`, lần hai trong 60 giây `429`. Không còn phân biệt được email có tài khoản qua route này. Đăng ký (route 1) gửi OTP đầu cũng bắt đầu thời gian chờ theo email.
 
 ### 1.7 Quên mật khẩu (route 12, 13) — Bảng 2.6
 
@@ -315,3 +315,9 @@ CREATE TABLE bank_accounts (
 2. Định dạng mã hóa `iv ‖ authTag ‖ ciphertext`, AAD = `userId`; giải mã lỗi → `500`; không xoay khóa (§1.4).
 3. Route 8: `page`, `pageSize` (20/50), `role?`, sắp `created_at DESC, id DESC`, tối đa hai truy vấn, hai index (§1.11, §6).
 4. Khai tài khoản nhận tiền khi rút lần đầu hoặc hoàn lần đầu, không có mục riêng ở hồ sơ (§1.4).
+
+## 9. Đã chốt 2026-11-30 (v2.7, C21)
+
+1. Thời gian chờ gửi lại OTP theo email chuẩn hóa, không theo `userId`; key Redis `identity:otp-cooldown:<sha256(email)>` (không lưu email trần trong tên key).
+2. Route 11 kiểm thời gian chờ trước khi tra DB, áp cho mọi email; `429 IDENTITY_OTP_RESEND_TOO_SOON` không còn lộ email có tài khoản. Không thêm mã lỗi.
+3. Không đổi route 1: email đã có vẫn `409 IDENTITY_EMAIL_TAKEN` (hành vi Báo cáo, ngoài phạm vi C21).

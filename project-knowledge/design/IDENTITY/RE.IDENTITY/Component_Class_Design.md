@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/identity/src/identity/` |
 | **Quy ước** | `standards/coding-convention.md`, `standards/security-policy.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v2.6 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.7 |
 
 ## 1. Cấu trúc
 
@@ -113,7 +113,7 @@ identity:rt:<sha256(token)>   hash {userId, familyId, used}   TTL 7 ngày
 identity:revoked:<familyId>   "1"                             TTL 7 ngày
 identity:user-families:<userId> set {familyId}                TTL 7 ngày (SADD + gia hạn khi create và rotate)
 identity:otp:<userId>         hash {otpHash, attempts}        TTL OTP_TTL_SECONDS
-identity:otp-cooldown:<userId> "1"                            TTL OTP_RESEND_COOLDOWN_SECONDS
+identity:otp-cooldown:<sha256(email)> "1"                     TTL OTP_RESEND_COOLDOWN_SECONDS  (v2.7, C21: theo email chuẩn hóa)
 identity:pwreset:<sha256(token)> userId                       TTL PASSWORD_RESET_TTL_SECONDS
 ```
 
@@ -155,7 +155,7 @@ OTP băm bằng SHA-256 kèm `userId` trước khi lưu; so sánh hằng thời 
 | 14 | Đăng nhập khi chưa xác minh / bị khóa (đúng mật khẩu) | `403 IDENTITY_EMAIL_NOT_VERIFIED` / `403 IDENTITY_ACCOUNT_LOCKED`; sai mật khẩu vẫn `401` | Mới |
 | 15 | OTP đúng | `ACTIVE`, trả cặp token | Mới |
 | 16 | OTP sai 5 lần | Lần 5 xóa mã; mã đúng sau đó vẫn `400` | Mới |
-| 17 | Gửi lại OTP trong 60 giây | `429 IDENTITY_OTP_RESEND_TOO_SOON` | Mới |
+| 17 | Gửi lại OTP trong 60 giây (email đang chờ xác minh) | `429 IDENTITY_OTP_RESEND_TOO_SOON` | Mới |
 | 18 | Quên mật khẩu email không tồn tại | `202`, không gửi email | Mới |
 | 19 | Đặt lại mật khẩu, dùng lại token | Lần 1 `204` và refresh token cũ `401`; lần 2 `400` | Mới |
 | 20 | Google, user mới thiếu `role` | `400 IDENTITY_ROLE_REQUIRED`; có `role` → tạo user `ACTIVE` + `identity.registered` | Mới |
@@ -166,6 +166,9 @@ OTP băm bằng SHA-256 kèm `userId` trước khi lưu; so sánh hằng thời 
 | 23 | `phone` trùng (đăng ký và `PATCH /users/me`) | `409 IDENTITY_PHONE_TAKEN`; email trùng vẫn `IDENTITY_EMAIL_TAKEN` | Mới |
 | 23a | `PATCH /users/me` với `fullName: null` | `400 VALIDATION_FAILED`; họ tên không đổi | Mới (v2.4) |
 | 24 | Google, `GOOGLE_CLIENT_ID` không đặt | `503 DEPENDENCY_UNAVAILABLE` trước khi kiểm token | Mới (`test`) |
+| 25 | v2.7 (C21): email **không tồn tại** gửi lại hai lần trong 60 giây | Lần đầu `202`, lần hai `429 IDENTITY_OTP_RESEND_TOO_SOON` — giống hệt email có tài khoản; không gửi thư | Mới (`test`, `test:infra`) |
+| 26 | v2.7 (C21): email **đã xác minh** gửi lại hai lần; email viết hoa/khoảng trắng khác nhau | Như 25; `A@x.com ` và `a@x.com` chung một thời gian chờ | Mới (`test`, `test:infra`) |
+| 27 | v2.7 (C21): key Redis | `identity:otp-cooldown:<sha256(email)>`, không chứa email trần; đăng ký đặt thời gian chờ theo email (gửi lại ngay sau đăng ký → `429`) | Mới (`test:infra`) |
 
 ## 6. Đã chốt
 
