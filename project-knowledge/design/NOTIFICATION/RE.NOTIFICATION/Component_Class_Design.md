@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/notification/src/notification/` |
 | **Quy ước** | `standards/coding-convention.md`, `design/SHARED/RE.MESSAGING/` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-16 — v1.1 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v1.2 |
 
 ## 1. Cấu trúc
 
@@ -16,7 +16,7 @@ src/notification/
 ├─ events/
 │  ├─ domain-events.handler.ts            # đăng ký handler cho mọi eventType ở API_Spec §2
 │  └─ message-templates.ts                # hàm thuần: event → [{ userId, type, title, body, data }]
-├─ realtime/realtime.gateway.ts           # Socket.IO, dùng chung với RE.CHAT
+├─ realtime/realtime.gateway.ts           # Socket.IO, dùng chung với RE.CHAT — làm ở T4.4a (C35)
 ├─ entities/notification.entity.ts
 └─ errors/notification.errors.ts
 ```
