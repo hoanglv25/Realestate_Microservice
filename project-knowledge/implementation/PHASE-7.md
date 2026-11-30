@@ -52,6 +52,13 @@
 | **Mã WBS** | E8-2, E8-3, E8-5a–c |
 | **Đọc trước** | `guides/RE_Report_Defense_Guide.md §4–6` |
 
+**Nếu demo trên bản deploy Render gói miễn phí (C34, A chốt 2026-11-30):**
+
+1. Trước demo 5–10 phút: gọi `/health` của gateway, identity, listing, rental, payment (và notification khi có) — mỗi service thức sau khoảng 1 phút; gọi lại tới khi tất cả trả `200`.
+2. Đặt `HOLD_TTL_SECONDS` ngắn (ví dụ 60) nếu muốn trình diễn hết hạn giữ chỗ trong buổi demo.
+3. Trong buổi demo không để khoảng lặng quá 15 phút; nếu có thì lặp lại bước 1 trước khi thao tác tiếp.
+4. Thí nghiệm E1–E10 và số liệu báo cáo lấy trên compose, không lấy trên Render.
+
 **DoD:** Tổng duyệt 2 lần có bấm giờ; video dự phòng ≤ 10 phút; mỗi người trả lời được câu hỏi phần mình.
 
 ---
