@@ -2,6 +2,7 @@ import type Redis from 'ioredis';
 import { AppException } from '../../common/errors/app.exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import type { OtpAttempt, OtpStore } from './otp.store';
+import { hashToken } from './redis-refresh-token.store';
 
 /**
  * Một lần thử OTP, nguyên tử trong Redis.
@@ -25,7 +26,7 @@ return {attempts, hash}
  * OTP trong Redis (`Component_Class_Design §3`):
  *
  *   <prefix>otp:<userId>           hash { otpHash, attempts }   TTL = OTP_TTL_SECONDS
- *   <prefix>otp-cooldown:<userId>  '1'                          TTL = OTP_RESEND_COOLDOWN_SECONDS
+ *   <prefix>otp-cooldown:<sha256(email chuẩn hóa)>  '1'          TTL = OTP_RESEND_COOLDOWN_SECONDS (v2.7, C21)
  */
 export class RedisOtpStore implements OtpStore {
   constructor(
@@ -39,8 +40,12 @@ export class RedisOtpStore implements OtpStore {
     return `${this.prefix}otp:${userId}`;
   }
 
-  private cooldownKey(userId: string): string {
-    return `${this.prefix}otp-cooldown:${userId}`;
+  /**
+   * Thời gian chờ theo email (v2.7, C21): `trim` + chữ thường như `normalizeEmail` của DTO (chuẩn hóa lại vì
+   * `issue` nhận email từ DB), băm SHA-256 để tên key không chứa email trần.
+   */
+  private cooldownKey(email: string): string {
+    return `${this.prefix}otp-cooldown:${hashToken(email.trim().toLowerCase())}`;
   }
 
   async assertReady(): Promise<void> {
@@ -66,7 +71,7 @@ export class RedisOtpStore implements OtpStore {
     userId: string,
     otpHash: string,
     ttlSeconds: number,
-    cooldownSeconds: number,
+    cooldown: { email: string; seconds: number },
   ): Promise<void> {
     const key = this.otpKey(userId);
     // multi: ghi và đặt TTL cùng lúc, không để lại key không có hạn nếu sập giữa chừng
@@ -75,14 +80,16 @@ export class RedisOtpStore implements OtpStore {
       .del(key)
       .hset(key, { otpHash, attempts: '0' })
       .expire(key, ttlSeconds);
-    if (cooldownSeconds > 0) tx.set(this.cooldownKey(userId), '1', 'EX', cooldownSeconds);
+    if (cooldown.seconds > 0) {
+      tx.set(this.cooldownKey(cooldown.email), '1', 'EX', cooldown.seconds);
+    }
     await tx.exec();
   }
 
-  async tryStartCooldown(userId: string, cooldownSeconds: number): Promise<boolean> {
+  async tryStartCooldown(email: string, cooldownSeconds: number): Promise<boolean> {
     if (cooldownSeconds <= 0) return true;
     return (
-      (await this.redis.set(this.cooldownKey(userId), '1', 'EX', cooldownSeconds, 'NX')) === 'OK'
+      (await this.redis.set(this.cooldownKey(email), '1', 'EX', cooldownSeconds, 'NX')) === 'OK'
     );
   }
 

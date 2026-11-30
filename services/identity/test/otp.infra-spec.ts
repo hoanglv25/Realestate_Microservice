@@ -3,6 +3,7 @@ import { expectEventMatchesContract } from './helpers/contracts';
 import { startIdentityInfra } from './helpers/identity-infra';
 import type { IdentityInfra } from './helpers/identity-infra';
 import { expectNoMail, otpOf, waitForMails } from './helpers/mail-capture';
+import { hashToken } from '../src/identity/stores/redis-refresh-token.store';
 
 /**
  * Đăng ký, xác minh email OTP, đăng nhập theo trạng thái: test 13–17 của `Component_Class_Design §5`,
@@ -72,7 +73,11 @@ describe('Xác minh email OTP với hạ tầng thật', () => {
       expect(stored.otpHash).toMatch(/^[0-9a-f]{64}$/);
       expect(JSON.stringify(stored)).not.toContain(otp);
       expect(await x.redis.ttl(key)).toBeGreaterThan(290);
-      expect(await x.redis.ttl(`${x.redisPrefix}otp-cooldown:${id}`)).toBeGreaterThan(50);
+      // v2.7 (C21): thời gian chờ theo email (sha256), không theo userId
+      expect(
+        await x.redis.ttl(`${x.redisPrefix}otp-cooldown:${hashToken(b.email as string)}`),
+      ).toBeGreaterThan(50);
+      expect(await x.redis.exists(`${x.redisPrefix}otp-cooldown:${id}`)).toBe(0);
     });
 
     it('ghi identity.registered cùng transaction, đúng contract; password_hash không nằm trong response', async () => {
@@ -314,7 +319,7 @@ describe('Xác minh email OTP với hạ tầng thật', () => {
       const id = (await row(b.email as string)).id as string;
       const oldOtp = otpOf((await waitForMails(b.email as string))[0]);
       await verify(b.email as string, wrongOf(oldOtp)); // attempts = 1
-      await x.redis.del(`${x.redisPrefix}otp-cooldown:${id}`); // coi như đã qua 60 giây
+      await x.redis.del(`${x.redisPrefix}otp-cooldown:${hashToken(b.email as string)}`); // coi như đã qua 60 giây
 
       const res = await resend((b.email as string).toUpperCase());
       expect(res.status).toBe(202);
@@ -329,16 +334,25 @@ describe('Xác minh email OTP với hạ tầng thật', () => {
       expect((await verify(b.email as string, newOtp)).status).toBe(200);
     });
 
-    it('email không tồn tại, hoặc đã ACTIVE -> 202, KHÔNG gửi thư (không lộ email)', async () => {
+    it('test 25 (v2.7, C21): email không tồn tại -> 202 rồi 429 như email có tài khoản, KHÔNG gửi thư', async () => {
       const unknown = email();
       expect((await resend(unknown)).status).toBe(202);
+      const again = await resend(unknown);
+      expect(again.status).toBe(429);
+      expect(again.body.error.code).toBe('IDENTITY_OTP_RESEND_TOO_SOON');
       await expectNoMail(unknown);
+    });
 
+    it('test 26 (v2.7, C21): email đã ACTIVE -> 202 (không thư) rồi 429; viết hoa/khoảng trắng chung thời gian chờ', async () => {
       const b = body();
       await register(b);
       const otp = otpOf((await waitForMails(b.email as string))[0]);
       await verify(b.email as string, otp);
+      await x.redis.del(`${x.redisPrefix}otp-cooldown:${hashToken(b.email as string)}`); // qua thời gian chờ của đăng ký
+
       expect((await resend(b.email as string)).status).toBe(202);
+      const again = await resend(` ${(b.email as string).toUpperCase()} `);
+      expect(again.status).toBe(429);
       await new Promise((resolve) => setTimeout(resolve, 500));
       expect(await waitForMails(b.email as string, 1)).toHaveLength(1);
     });

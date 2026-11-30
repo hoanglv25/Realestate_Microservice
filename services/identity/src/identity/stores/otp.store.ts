@@ -12,11 +12,22 @@ export interface OtpStore {
   /** Ném `503 DEPENDENCY_UNAVAILABLE` nếu Redis chưa sẵn sàng (gọi TRƯỚC khi ghi DB lúc đăng ký). */
   assertReady(): Promise<void>;
 
-  /** Thay mã cũ (nếu có), đặt lại số lần sai về 0, hết hạn sau `ttlSeconds`; bắt đầu thời gian chờ gửi lại. */
-  save(userId: string, otpHash: string, ttlSeconds: number, cooldownSeconds: number): Promise<void>;
+  /**
+   * Thay mã cũ (nếu có), đặt lại số lần sai về 0, hết hạn sau `ttlSeconds`; bắt đầu thời gian chờ gửi lại
+   * theo **email** (v2.7, C21).
+   */
+  save(
+    userId: string,
+    otpHash: string,
+    ttlSeconds: number,
+    cooldown: { email: string; seconds: number },
+  ): Promise<void>;
 
-  /** Bắt đầu thời gian chờ gửi lại nếu chưa có. `false` = vẫn đang chờ (nguyên tử, hai request song song chỉ một bên được). */
-  tryStartCooldown(userId: string, cooldownSeconds: number): Promise<boolean>;
+  /**
+   * Bắt đầu thời gian chờ gửi lại của **email** nếu chưa có. `false` = vẫn đang chờ (nguyên tử, hai request song
+   * song chỉ một bên được). Theo email, không theo `userId`, để áp cho cả email không có tài khoản (v2.7, C21).
+   */
+  tryStartCooldown(email: string, cooldownSeconds: number): Promise<boolean>;
 
   /**
    * Một lần thử: tăng số lần thử (nguyên tử) TRƯỚC khi người gọi so mã, để request song song không né được giới hạn.
