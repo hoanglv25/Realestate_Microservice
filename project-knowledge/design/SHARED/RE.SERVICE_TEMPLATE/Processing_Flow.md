@@ -4,7 +4,7 @@
 |---|---|
 | **Chức năng** | Vòng đời request, gọi service khác, idempotency, lỗi về client |
 | **Tham chiếu** | `API_Spec.md`, `Component_Class_Design.md`, `standards/reliability-standard.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v2.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.4 |
 
 ## 1. Vòng đời một request
 
@@ -65,10 +65,10 @@ Không gọi khi đang giữ transaction (`coding-convention.md §4`).
 
 | Trạng thái khóa trong Redis | Hành vi |
 |---|---|
-| Chưa có | Ghi `IN_PROGRESS` (NX), chạy handler, lưu kết quả thuần + fingerprint body, TTL `IDEMPOTENCY_TTL_SECONDS` |
+| Chưa có | Ghi `IN_PROGRESS` (NX), chạy handler, lưu kết quả thuần + fingerprint, TTL `IDEMPOTENCY_TTL_SECONDS`. Fingerprint = sha256 của `{ path: req.path, body }` đã chuẩn hóa (v2.4, C29): khóa Redis theo **mẫu** route, nên đường dẫn **thật** phải nằm trong fingerprint |
 | `IN_PROGRESS` | `409 IDEMPOTENCY_IN_PROGRESS` |
 | Có kết quả, cùng fingerprint | Trả lại kết quả, bọc `meta` của request mới |
-| Có kết quả, khác fingerprint | `422 IDEMPOTENCY_KEY_REUSED` |
+| Có kết quả, khác fingerprint (khác body, hoặc cùng mẫu route nhưng khác tài nguyên `:id`) | `422 IDEMPOTENCY_KEY_REUSED` |
 | Handler lỗi (cả `4xx` và `5xx`) | Xóa khóa; gửi lại cùng khóa sẽ chạy lại handler (`idempotency.interceptor.ts`, đã kiểm 2026-11-16) |
 
 ## 4. Khởi động và tắt

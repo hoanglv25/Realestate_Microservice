@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/_template-nest/src/` |
 | **Quy ước** | `standards/coding-convention.md`, `standards/reliability-standard.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v2.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.4 |
 
 ## 1. Cấu trúc
 
@@ -128,7 +128,8 @@ Làm theo `services/_template-nest/README.md §1` (PowerShell, robocopy). Việc
 | `test/example.e2e-spec.ts` | Route mẫu công khai và nội bộ: `id` sai → `400 VALIDATION_FAILED`, message "id phải là UUID", `details` (v2.0) |
 | `test/contracts-helper.e2e-spec.ts` | `expectResponseMatchesOpenApi`: khớp, thừa trường, thiếu trường, sai format, `$ref` response, status/đường dẫn/spec không có |
 | `src/common/response/page-query.dto.spec.ts` | `PageQueryDto`: mặc định `page=1`, `pageSize=20`; ép kiểu query; từ chối `page < 1`, `pageSize` ngoài 1–50; `skip` |
-| `test/idempotency.e2e-spec.ts` | Replay, `422`, `409` |
+| `test/idempotency.e2e-spec.ts` | Replay, `422`, `409`; v2.4: cùng key khác `:id` (body rỗng) → `422`, cùng key cùng `:id` → replay |
+| `src/common/idempotency/request-fingerprint.spec.ts` | v2.4: `fingerprintRequest` đổi khi đường dẫn đổi, giữ khi chỉ thứ tự khóa body đổi |
 | `test/http-client.e2e-spec.ts`, `http-client-defaults.e2e-spec.ts` | Retry, timeout, giữ nguyên `4xx`, truyền `X-Request-ID`; gắn `X-Internal-Token`, đích trả lỗi xác thực nội bộ → `503 NOT_EXECUTED` không retry (v2.3) |
 | `test/logging.e2e-spec.ts` | Log JSON có `correlationId`; `x-internal-token` bị ẩn (v2.3) |
 | `test/health.e2e-spec.ts` | `200`/`503` theo phụ thuộc |
