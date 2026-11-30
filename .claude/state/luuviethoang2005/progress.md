@@ -1,28 +1,22 @@
 ---
-task: T2.9 listing — job nhả tin HELD mồ côi quá hạn
-updated: 2026-11-30 14:25
-percent: 90
+task: T2.10 identity — thời gian chờ gửi lại OTP theo email (C21)
+updated: 2026-11-30
+percent: 85
 ---
 
 ## Đang làm
-- Commit; A push + PR; A xác nhận dòng log `warn` của `HoldReleaseJob`.
+- A chạy `pnpm --filter @realestate/identity test:infra`; push, PR.
 
 ## Đã xong (phiên này)
-- C28 chốt (c), T2.9 (`09a3446`); thiết kế `RE.LISTING` v2.3 + architecture, project-structure, glossary (`b85e595`). A duyệt kế hoạch (thêm `@nestjs/schedule` 6.1.3; chép `IntervalJob`).
-- Bước 0: `package.json` listing + `pnpm-lock.yaml` (+3 dòng, tạo ở bản sao Linux).
-- Vòng 1 env: RED 8 fail → GREEN 30/30.
-- Vòng 2 `IntervalJob` (chép từ rental): RED TS2307 → GREEN 5/5.
-- Vòng 3 `HoldReleaseJob`: RED TS2307 → GREEN 10/10 (`src/listing/jobs`).
-- Vòng 4 module + `setup-env`/`setup-infra-env` tắt lịch: `tsc` 0 lỗi, `test:e2e` 114/114.
-- Vòng 5–6: viết trước `test/listing-hold-release.infra-spec.ts` (test 51–54), rồi migration `1733700000000`.
-- Compose, `.env.example` gốc và listing: hai biến.
-- Bản sao Linux: `test` 489 PASS / 6 fail môi trường (`env.bootstrap`, mốc 471/6); eslint 0; prettier sạch; build OK; `contracts:check` OK.
-
-- A: `test:infra` 172/172; compose: tin mồ côi quá 10 phút → `AVAILABLE`, quá 2 phút giữ `HELD`.
-- Walkthrough listing, tech-debt #29, code-review (0 CRITICAL, 0 MAJOR).
+- C21 chốt, thêm T2.10 (`ea8b3bd`); thiết kế `RE.IDENTITY` v2.7 (`35eee82`); tick T1.8 (`5d284d1`). A duyệt kế hoạch.
+- Vòng unit: RED 2 fail (test 25, 26) → GREEN `email-verification.service.spec.ts` 14/14.
+- Interface `OtpStore` (`cooldown: {email, seconds}`, `tryStartCooldown(email, …)`), `RedisOtpStore` key `otp-cooldown:<sha256(email chuẩn hóa)>`, `resend` kiểm thời gian chờ trước khi tra tài khoản.
+- Test hạ tầng viết trước: `otp.store.infra-spec.ts` (đổi 8 `save`, 6 `tryStartCooldown`, thêm test 26–27), `otp.infra-spec.ts` (test 25, 26 thay test "email lạ/ACTIVE → 202").
+- Bản sao Linux: `tsc` 0 lỗi; `test` 400 PASS / 7 fail môi trường (`env.bootstrap`); `test:e2e` 116/116; eslint 0; prettier sạch; build OK; `contracts:check` OK.
+- Walkthrough identity, `project-knowledge/CLAUDE.md §2.5`, tech-debt #17 resolved; code-review 0 CRITICAL, 0 MAJOR, 1 MINOR.
 
 ## Còn lại
-- Push, PR, merge; tick `implementation/progress.md` T2.9 sau merge.
+- `test:infra` (A); push, PR, merge; tick `implementation/progress.md` T2.10 sau merge.
 
 ## Blockers
-- `test:infra`, compose chỉ chạy trên máy A.
+- `test:infra` chỉ chạy trên máy A.

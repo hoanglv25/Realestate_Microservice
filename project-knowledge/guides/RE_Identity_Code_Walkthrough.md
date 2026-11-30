@@ -5,11 +5,11 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-28 |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-30 (T2.10, C21) |
 | **Thành phần** | `services/identity/` (cổng 3001); phần chép từ `services/_template-nest/` ghi rõ ở §3 |
-| **Task** | `T2.1`, phần `seed:users` của `T2.4`, và `T2.5` (xác minh OTP, quên mật khẩu, Google, khóa tài khoản, số điện thoại; `implementation/PHASE-2.md`); phần đã có từ trước (đăng ký, đăng nhập, làm mới, `/me`, seed ADMIN) giải thích ở §1, §3 để đủ bức tranh; `T1.5` gỡ Mailpit (`implementation/PHASE-1.md`) |
-| **Thiết kế** | `design/IDENTITY/RE.IDENTITY/` (v2.5), `design/SHARED/RE.SERVICE_TEMPLATE/` (v2.0), `design/PAYMENT/RE.PAYOUT/` (v1.2, chỉ một `[cần xác nhận]`) |
-| **Commit / PR** | T2.1: PR #16, merge `b88817a` (2026-11-19). C19: nhánh `fix/C19-uuid-validation-failed`. T2.5: nhánh `feature/T2.5-identity-otp-account` (chưa commit lúc viết, A xem diff trước). T1.5: nhánh `feature/T1.5-remove-mailpit` |
+| **Task** | `T2.1`, phần `seed:users` của `T2.4`, và `T2.5` (xác minh OTP, quên mật khẩu, Google, khóa tài khoản, số điện thoại; `implementation/PHASE-2.md`); phần đã có từ trước (đăng ký, đăng nhập, làm mới, `/me`, seed ADMIN) giải thích ở §1, §3 để đủ bức tranh; `T1.5` gỡ Mailpit (`implementation/PHASE-1.md`); `T2.10` thời gian chờ gửi lại OTP theo email (C21) |
+| **Thiết kế** | `design/IDENTITY/RE.IDENTITY/` (v2.7), `design/SHARED/RE.SERVICE_TEMPLATE/` (v2.0), `design/PAYMENT/RE.PAYOUT/` (v1.2, chỉ một `[cần xác nhận]`) |
+| **Commit / PR** | T2.1: PR #16, merge `b88817a` (2026-11-19). C19: nhánh `fix/C19-uuid-validation-failed`. T2.5: nhánh `feature/T2.5-identity-otp-account` (chưa commit lúc viết, A xem diff trước). T1.5: nhánh `feature/T1.5-remove-mailpit`. T2.10: nhánh `feature/T2.10-resend-otp-cooldown-by-email` |
 
 ## 1. Luồng chung
 
@@ -52,7 +52,7 @@ sequenceDiagram
     I->>R: assertReady (PING, 503 nếu Redis dừng) — TRƯỚC khi ghi DB
     I->>DB: BEGIN, INSERT users (PENDING_VERIFICATION) + outbox, COMMIT (2 truy vấn)
     I-->>C: 201 (không chờ phần dưới)
-    I--)R: EmailVerificationService.issue: otp:<userId> {sha256(userId:otp), attempts 0} TTL 300, cooldown 60
+    I--)R: EmailVerificationService.issue: otp:<userId> {sha256(userId:otp), attempts 0} TTL 300, otp-cooldown:<sha256(email)> 60
     I--)M: MailService.sendOtp (nền, lỗi chỉ log warn)
     C->>I: POST /auth/verify-otp {email, otp}
     I->>DB: SELECT user (PENDING_VERIFICATION)
@@ -110,7 +110,7 @@ services/identity/
 | `controllers/users.internal.controller.ts` | `GET /internal/users/:id/bank-account` | `BankAccountService.getForPayout` | `@InternalApi('payment')` (T1.6, ADR-0017: chỉ payment, header `X-Internal-Token`), `@ApiExcludeController`, `:id` qua `createUuidParamPipe` |
 | `services/auth.service.ts` | Đăng ký (kiểm Redis trước, transaction user `PENDING_VERIFICATION` + outbox, rồi sinh OTP nền), đăng nhập (kiểm trạng thái sau mật khẩu), `verifyOtp` = `verify` + `issueSession`, `resendOtp`, `refresh`, `logout`, `me` | Store, `TokenService`, `PasswordService`, `OutboxService`, `EmailVerificationService` | Trùng email/phone phân biệt theo **tên ràng buộc** của lỗi 23505 |
 | `services/mail.service.ts` | `sendOtp`, `sendPasswordReset`: trả về ngay, gửi nền, mọi lỗi (kể cả ném đồng bộ) chỉ thành một dòng log `warn` | `EmailVerificationService`, `PasswordResetService` | Log chỉ có tên mẫu, `errName`, `errCode`, `responseCode`; **không** OTP, link, địa chỉ nhận, thông điệp lỗi gốc |
-| `services/email-verification.service.ts` | `issue` (OTP `randomInt`, lưu băm), `verify` (so `timingSafeEqual`, `UPDATE` có điều kiện trạng thái), `resend` (cooldown), `ensureAvailable` | `AuthService` | Mọi lý do `verify` thất bại cùng `IDENTITY_OTP_INVALID` |
+| `services/email-verification.service.ts` | `issue` (OTP `randomInt`, lưu băm), `verify` (so `timingSafeEqual`, `UPDATE` có điều kiện trạng thái), `resend` (kiểm thời gian chờ theo email **trước** khi tra tài khoản, v2.7), `ensureAvailable` | `AuthService` | Mọi lý do `verify` thất bại cùng `IDENTITY_OTP_INVALID` |
 | `services/password-reset.service.ts` | `request` (luôn xong êm; token 32 byte base64url, Redis chỉ giữ `sha256`), `reset` (`GETDEL`, đổi mật khẩu, `revokeAllForUser`) | `AuthController` | Băm mật khẩu **sau** khi token hợp lệ |
 | `services/google-auth.service.ts` | Dòng 0–8 của `API_Spec §1.8`: tìm theo liên kết, theo email, hoặc tạo mới; cấp phiên | `AuthController` | Thua cuộc đua (23505) thì chạy lại một lần; lần chạy lại vẫn trùng `UQ_user_identities_user_provider` (tài khoản đã liên kết `sub` khác) → 401 (dòng 4a, v2.4); `GOOGLE_CLIENT_ID` trống → 503 trước khi kiểm token, log `warn` lúc khởi động |
 | `services/google-id-token.verifier.ts` | Bọc `google-auth-library` `verifyIdToken`; token sai → 401, không tải được khóa Google → 503 | `GoogleAuthService` | Token DI để test thay bản giả; không chép lỗi gốc (chứa token) |
@@ -122,7 +122,7 @@ services/identity/
 | `services/bank-account.service.ts` | `upsertMine` (một câu `INSERT … ON CONFLICT`), `getMine`, `getForPayout` | Controller bank-account, controller nội bộ | Raw SQL cho upsert; `getMine` không đọc cột mã hóa |
 | `services/user-admin.service.ts` | `list(query)` bằng `findAndCount`; T2.5: `lock` (một `UPDATE … status <> 'LOCKED'`, rồi `revokeAllForUser`), `unlock` (một `UPDATE` với `CASE` theo `email_verified_at`) | `UsersAdminController` | `list` chọn 7 cột của `UserDto`; `lock`, `unlock` đúng 2 truy vấn (UPDATE, SELECT) |
 | `stores/refresh-token.store.ts` | Interface store + token DI | `AuthService`, `UserAdminService`, `PasswordResetService` | Thêm `revokeAllForUser` |
-| `stores/otp.store.ts`, `stores/redis-otp.store.ts` | Interface và cài đặt Redis của OTP: `save`, `tryStartCooldown` (`SET NX`), `attempt` (script Lua), `remove`, `assertReady` | `EmailVerificationService` | Key `otp:<userId>`, `otp-cooldown:<userId>` (`Component_Class_Design §3`) |
+| `stores/otp.store.ts`, `stores/redis-otp.store.ts` | Interface và cài đặt Redis của OTP: `save`, `tryStartCooldown` (`SET NX`), `attempt` (script Lua), `remove`, `assertReady` | `EmailVerificationService` | Key `otp:<userId>`, `otp-cooldown:<sha256(email chuẩn hóa)>` (`Component_Class_Design §3`, v2.7) |
 | `stores/redis-refresh-token.store.ts` | Cài đặt Redis, hai script Lua: `ROTATE_LUA` (xoay vòng, `SADD`, gia hạn), `REVOKE_ALL_LUA` | Provider ở module | Key: `rt:`, `revoked:`, `user-families:` (`Component_Class_Design §3`) |
 | `entities/user.entity.ts`, `user-identity.entity.ts` | Bảng `users` (T2.5: `phone`, `status`, `email_verified_at`, `locked_*`), `user_identities` (Google ghi vào đây) | TypeORM | `USER_STATUSES` khớp CHECK `CK_users_status` |
 | `entities/bank-account.entity.ts` | Bảng `bank_accounts` | `BankAccountService.getMine`, `getForPayout` | Cột mã hóa là `bytea` ↔ `Buffer` |
@@ -170,7 +170,7 @@ services/identity/
 | `src/identity/dto/upsert-bank-account.dto.spec.ts`, `list-users.query.spec.ts` | unit | Luật DTO (trim, 6–19 chữ số, role, pageSize) |
 | `src/identity/services/user-admin.service.spec.ts`, `user-admin.lock.spec.ts` | unit | `findAndCount` 7 cột, không `passwordHash`; T2.5: khóa (điều kiện `status <> LOCKED`, thứ tự commit rồi thu hồi, idempotent, 404, tự khóa 409, Redis lỗi), mở khóa (`CASE`, không đụng phiên) |
 | `src/identity/services/mail.service.spec.ts` | unit | Nội dung thư, **không chờ** SMTP, lỗi không ném, log không chứa OTP, link, địa chỉ |
-| `src/identity/services/email-verification.service.spec.ts` | unit | Băm OTP, đúng, sai, 5 lần (test 16), cooldown 429 (test 17), email lạ im lặng; `FakeOtpStore` cùng luật với Lua |
+| `src/identity/services/email-verification.service.spec.ts` | unit | Băm OTP, đúng, sai, 5 lần (test 16), cooldown 429 (test 17, key theo email), email lạ và email đã xác minh: lần hai `429`, không thư (test 25, 26); `FakeOtpStore` cùng luật với Lua |
 | `src/identity/services/password-reset.service.spec.ts` | unit | Token băm, link, email lạ/khóa không gửi, dùng một lần, thu hồi phiên sau khi đổi mật khẩu |
 | `src/identity/services/google-auth.service.spec.ts`, `google-id-token.verifier.spec.ts` | unit | 9 nhánh `API_Spec §1.8`, test 20, 21, 21a, 24, đua 23505 (kể cả `UQ_user_identities_user_provider` ở lần đầu); verifier phân biệt token sai (401) với lỗi mạng (503) |
 | `src/identity/services/profile.service.spec.ts`, `unique-violation.spec.ts` | unit | Chỉ ghi trường có mặt, `null` xóa số, test 23; tên ràng buộc của 23505 |
@@ -183,8 +183,8 @@ services/identity/
 | `test/internal-users.infra-spec.ts` | infra | API nội bộ: đúng 4 trường, khớp `identity-internal.v1.yaml` (200, 400, 404), bản mã hỏng → 500 |
 | `test/admin-users.infra-spec.ts` | infra | Route 8: quyền, thứ tự, phân trang, lọc role, ≤ 2 truy vấn, `EXPLAIN` dùng index |
 | `test/auth.infra-spec.ts`, `seed-admin.infra-spec.ts`, `messaging.infra-spec.ts` | infra | Đã có; T2.5: đăng ký rồi kích hoạt bằng SQL (`registerActive`) vì đăng nhập cần `ACTIVE`; `seed-admin` thêm test 12b |
-| `test/otp.store.infra-spec.ts` | infra (Redis) | Script Lua đếm lần thử, 20 lần song song chỉ 5 thấy hash, không tạo key không TTL, cooldown `NX` song song, `assertReady` |
-| `test/otp.infra-spec.ts` | infra (email bắt bằng `mail-capture`) | Test 13–17: đúng một thư OTP, Redis chỉ giữ băm, `phone` 409, login theo trạng thái, OTP đúng/sai/5 lần/song song, resend, Redis dừng → 503; đếm truy vấn |
+| `test/otp.store.infra-spec.ts` | infra (Redis) | Script Lua đếm lần thử, 20 lần song song chỉ 5 thấy hash, không tạo key không TTL, cooldown `NX` song song, `assertReady`; test 26–27: key theo `sha256(email)` chuẩn hóa, không theo `userId` |
+| `test/otp.infra-spec.ts` | infra (email bắt bằng `mail-capture`) | Test 13–17: đúng một thư OTP, Redis chỉ giữ băm, `phone` 409, login theo trạng thái, OTP đúng/sai/5 lần/song song, resend; test 25, 26: email lạ, email đã ACTIVE → `202` rồi `429`, không thư; Redis dừng → 503; đếm truy vấn |
 | `test/password-reset.infra-spec.ts` | infra (email bắt bằng `mail-capture`) | Test 18, 19: email lạ không thư, token chỉ băm, dùng một lần, 10 reset song song một thắng, thu hồi mọi phiên |
 | `test/google.infra-spec.ts`, `google-disabled.infra-spec.ts` | infra | Test 20, 21, 21a, 24 (verifier giả qua `overrides`); `GOOGLE_CLIENT_ID` trống ở **file riêng** vì ConfigModule chốt env lúc import |
 | `test/account.infra-spec.ts` | infra | Test 22, 22a, 23: khóa (refresh 401, login 403, idempotent, thu hồi mọi họ), mở khóa theo `email_verified_at`, phân quyền, `PATCH /users/me` (test 23a: `fullName: null` → 400) |
@@ -217,6 +217,7 @@ services/identity/
 | `seedUsers`, `seedAdmin` ghi `status='ACTIVE'`, `email_verified_at=now()` (T2.5) | Mở khóa chọn trạng thái theo `email_verified_at`; để `NULL` thì tài khoản seed bị khóa rồi mở sẽ về `PENDING_VERIFICATION` | Chỉ dựa `DEFAULT` | `tech-debt.md` #16 (resolved) |
 | Không có route đổi vai trò | Vai trò cố định từ lúc tạo; muốn vai trò khác thì email mới | Route 9 | A chốt 2026-11-18 |
 | Gửi email **không `await`**, `.catch` log `warn` (cả `register`) | Phản hồi không phụ thuộc SMTP; `forgot-password`, `resend-otp` không lộ email có tài khoản qua độ trễ; lỗi mail không đổi kết quả (người dùng gửi lại) | `await` (SMTP chậm làm chậm API, lộ email qua độ trễ); hàng đợi riêng (thêm hạ tầng) | A duyệt 2026-11-20, `API_Spec §1.1` v2.3 |
+| Thời gian chờ gửi lại OTP theo `sha256(trim+lower(email))`, kiểm **trước** khi tra tài khoản (T2.10) | `resend-otp` trả `429` như nhau cho mọi email nên hai lần gọi liên tiếp không lộ email có tài khoản; băm để tên key không chứa email trần; chuẩn hóa lại trong store vì `issue` nhận email từ DB | Giữ theo `userId` (lộ email); thêm `429` giả cho email lạ (hai nơi giữ thời gian chờ) | C21 (A chốt 2026-11-30), `API_Spec §1.6` v2.7 |
 | Redis kiểm sống **trước** khi ghi DB lúc đăng ký (`assertReady`, kiểm `status === 'ready'` rồi `PING`) | Redis dừng thì không tạo tài khoản mà không thể nhận mã; `PING` trên client đang kết nối lại sẽ treo trong hàng đợi | Ghi DB rồi mới sinh OTP (tài khoản mồ côi) | `API_Spec §1.1` |
 | OTP: `HINCRBY attempts` trong **Lua**, tăng **trước** khi so | 20 request song song vẫn chỉ 5 lần thấy hash; `HINCRBY` ngoài Lua trên key không tồn tại sẽ tạo hash không TTL | `HGET` rồi so rồi `HINCRBY` (đua, né giới hạn) | `Component_Class_Design §3`, `otp.store.infra-spec.ts` |
 | OTP lưu `sha256(userId:otp)`, so `timingSafeEqual` | Đọc Redis không cho mã dùng được; gắn `userId` để cùng mã khác người cho băm khác nhau | Lưu mã rõ; so `===` | `Component_Class_Design §3` |
@@ -255,7 +256,7 @@ services/identity/
 | Vì sao đăng ký trả 201 dù email chưa chắc đã gửi được? | Gửi nền để phản hồi không phụ thuộc SMTP và không lộ email qua độ trễ; lỗi chỉ log `warn`, người dùng bấm gửi lại. Đánh đổi: `201` không bảo đảm đã có thư | `mail.service.spec.ts`, §4 |
 | Kẻ đoán OTP làm được gì? | Mỗi tài khoản tối đa 5 lần thử trong 5 phút; bộ đếm tăng nguyên tử trong Lua trước khi so nên gửi song song cũng không thêm lần; sau 5 lần sai mã bị hủy phải xin mã mới (cách nhau 60 giây) | `otp.store.infra-spec.ts`, `otp.infra-spec.ts` |
 | Vì sao đăng nhập sai mật khẩu vẫn `401` dù tài khoản chưa xác minh? | Kiểm trạng thái sau mật khẩu: kẻ không biết mật khẩu không biết tài khoản đó chưa xác minh hay bị khóa | `auth.service.spec.ts` (test 14) |
-| Quên mật khẩu có lộ email nào đã đăng ký không? | Luôn `202`, cùng dạng response, gửi mail nền nên độ trễ không khác. Còn một chỗ lộ: `resend-otp` trả `429` chỉ với tài khoản có thật (đề xuất sửa ở C21, chưa làm) | `van-de-can-quyet-dinh.md` C21 |
+| Quên mật khẩu có lộ email nào đã đăng ký không? | Luôn `202`, cùng dạng response, gửi mail nền nên độ trễ không khác. `resend-otp` cũng vậy: thời gian chờ theo email nên lần hai trong 60 giây trả `429` với mọi email, có tài khoản hay không (T2.10) | `otp.infra-spec.ts` (test 25, 26), C21 |
 | Token đặt lại mật khẩu bị lộ qua Redis thì sao? | Redis chỉ có `sha256(token)`, không dùng ngược được; token chỉ nằm trong email và dùng một lần (`GETDEL`) | `password-reset.infra-spec.ts` |
 | Đặt lại mật khẩu xong, phiên cũ thế nào? | Mọi họ refresh token bị thu hồi (`revokeAllForUser`); access token còn hạn tối đa 15 phút | `password-reset.infra-spec.ts` |
 | Người dùng Google và người đăng ký email trùng email thì sao? | Cùng email thì tự liên kết, giữ vai trò. Nếu tài khoản email còn chờ OTP thì thành `ACTIVE` và mật khẩu bị xóa | §4, `google.infra-spec.ts` |
@@ -277,7 +278,7 @@ services/identity/
 | Người dùng không còn trong DB nhưng token còn hạn → `PUT` lỗi khóa ngoại → 500 | T2.5 chỉ khóa, không xóa người dùng nên vẫn chưa xảy ra | Map lỗi `23503` sang `IDENTITY_USER_NOT_FOUND` khi có API xóa; ghi `tech-debt.md` #10 |
 | `findAndCount` có thể trả `total` tính từ trang đầu khi trang chưa đầy | Không sai; đồng thời có người đăng ký giữa hai truy vấn thì `total` lệch tạm thời | Chấp nhận |
 | `expectResponseMatchesOpenApi` chép logic `rewriteRefs` của `check-openapi.mjs` | Hai nơi phải sửa cùng lúc nếu đổi cách nạp schema | Script ESM không import được từ test TS; gộp khi có chỗ đặt chung (ghi `tech-debt.md`) |
-| `resend-otp` còn lộ email có tài khoản: `429` chỉ với tài khoản có thật (cooldown lưu theo `userId`) | Gọi hai lần liên tiếp phân biệt được email có tài khoản `PENDING_VERIFICATION` | Đặt thời gian chờ theo `lower(email)` cho mọi request (`van-de-can-quyet-dinh.md` C21, chưa sửa); `tech-debt.md` #17 |
+| Thời gian chờ theo email: ai biết email người khác có thể gọi `resend-otp` liên tục để người đó phải chờ 60 giây mới xin mã được (T2.10) | Chậm tối đa 60 giây mỗi lần; không lộ gì, không gửi thư thừa | Chấp nhận (C21); cần thì thêm giới hạn theo IP ở gateway |
 | Gửi email nền: nếu Redis hoặc SMTP lỗi sau commit thì tài khoản có nhưng không có OTP | Người dùng phải bấm gửi lại; `201` không bảo đảm đã có thư | Chấp nhận (`API_Spec §1.1`) |
 | `test:infra` không đi qua SMTP thật (T1.5) | Lỗi cấu hình `createTransport` (cổng, TLS, đăng nhập) không bị test bắt | Kiểm tay khi đổi cấu hình: đăng ký qua Swagger, OTP về hộp thư; log `warn` `responseCode` 535 là sai App Password |
 | Ai chạy identity cũng cần thông tin SMTP thật (T1.5) | Thiếu `SMTP_HOST`/`MAIL_FROM` thì identity không khởi động; sai App Password thì không có OTP | Gmail chung của nhóm, App Password chia sẻ qua kênh riêng, không vào repo |

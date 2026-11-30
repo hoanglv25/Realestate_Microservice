@@ -16,16 +16,22 @@ class FakeOtpStore implements OtpStore {
     if (this.down) throw new Error('redis not ready');
   }
 
-  async save(userId: string, hash: string, ttl: number, cooldown: number): Promise<void> {
+  async save(
+    userId: string,
+    hash: string,
+    ttl: number,
+    cooldown: { email: string; seconds: number },
+  ): Promise<void> {
     if (this.fail) throw new Error('redis down');
     this.otps.set(userId, { hash, attempts: 0, ttl });
-    this.lastCooldown = cooldown;
-    if (cooldown > 0) this.cooldowns.add(userId);
+    this.lastCooldown = cooldown.seconds;
+    if (cooldown.seconds > 0) this.cooldowns.add(cooldown.email);
   }
 
-  async tryStartCooldown(userId: string): Promise<boolean> {
-    if (this.cooldowns.has(userId)) return false;
-    this.cooldowns.add(userId);
+  /** v2.7 (C21): thời gian chờ theo email (bản thật chuẩn hóa + băm, test ở otp.store.infra-spec.ts). */
+  async tryStartCooldown(email: string): Promise<boolean> {
+    if (this.cooldowns.has(email)) return false;
+    this.cooldowns.add(email);
     return true;
   }
 
@@ -180,7 +186,7 @@ describe('EmailVerificationService.verify', () => {
 });
 
 describe('EmailVerificationService.resend', () => {
-  it('email không tồn tại hoặc đã xác minh: im lặng, không gửi (không lộ email)', async () => {
+  it('email không tồn tại hoặc đã xác minh: lần đầu im lặng, không gửi (không lộ email)', async () => {
     for (const user of [null, { ...PENDING, status: 'ACTIVE' } as User]) {
       const { service, mail, store } = setup(user);
       await expect(service.resend(PENDING.email)).resolves.toBeUndefined();
@@ -189,11 +195,31 @@ describe('EmailVerificationService.resend', () => {
     }
   });
 
+  it.each([
+    ['test 25: email không tồn tại', null],
+    ['test 26: email đã xác minh', { ...PENDING, status: 'ACTIVE' } as User],
+  ])(
+    'v2.7 (C21) %s: gửi lại lần hai trong thời gian chờ -> 429 như email đang chờ xác minh, không gửi thư',
+    async (_name, user) => {
+      const { service, mail, store, users } = setup(user);
+      await service.resend(PENDING.email);
+      await expect(service.resend(PENDING.email)).rejects.toMatchObject({
+        code: IdentityError.OTP_RESEND_TOO_SOON,
+        status: 429,
+      });
+      expect(mail.sendOtp).not.toHaveBeenCalled();
+      expect(store.cooldowns.has(PENDING.email)).toBe(true);
+      // còn trong thời gian chờ thì không cần tra DB (429 trước khi biết email có tài khoản hay không)
+      expect(users.findOne).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('test 17: còn trong thời gian chờ thì 429 IDENTITY_OTP_RESEND_TOO_SOON', async () => {
     const { service, store, mail } = setup();
     await service.issue(PENDING.id, PENDING.email); // đăng ký đã bắt đầu thời gian chờ
     mail.sendOtp.mockClear();
-    expect(store.cooldowns.has(PENDING.id)).toBe(true);
+    expect(store.cooldowns.has(PENDING.email)).toBe(true); // v2.7: theo email, không theo userId
+    expect(store.cooldowns.has(PENDING.id)).toBe(false);
 
     await expect(service.resend(PENDING.email)).rejects.toMatchObject({
       code: IdentityError.OTP_RESEND_TOO_SOON,

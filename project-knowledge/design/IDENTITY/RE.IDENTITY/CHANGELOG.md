@@ -2,6 +2,32 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v2.7] — 2026-11-30
+
+- **type:** MINOR
+- **author:** Claude, theo quyết định của A (`implementation/van-de-can-quyet-dinh.md` C21, chốt 2026-11-30)
+- **summary:** Thời gian chờ gửi lại OTP theo email chuẩn hóa và áp cho mọi email, để `429` ở route 11 không còn lộ email có tài khoản.
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md §1` (route 11), `§1.6`, `§9` | Sửa |
+| 2 | `Component_Class_Design.md §3` (key Redis), test 17, 25–27 | Sửa, thêm |
+
+- **Cũ:** cooldown theo `userId`, chỉ kiểm khi tài khoản `PENDING_VERIFICATION` → email lạ luôn `202`, email có tài khoản lần hai `429`: dò được email đã đăng ký.
+- **Mới:** cooldown theo `sha256(email chuẩn hóa)`, kiểm trước khi tra DB cho mọi email → mọi email đều `202` rồi `429` trong 60 giây.
+- **Lý do:** C21 (phát hiện T2.5, 2026-11-20); `standards/security-policy.md` (không lộ sự tồn tại tài khoản).
+
+### File design đã sửa
+
+- `API_Spec.md` (§1, §1.6, §9), `Component_Class_Design.md` (§3, bảng test); header 3 file v2.6 → v2.7
+
+### Ảnh hưởng
+
+- Không đổi hợp đồng, mã lỗi. Email lạ/đã xác minh gửi lại lần hai trong 60 giây nay nhận `429` (trước `202`).
+- Key cooldown cũ theo `userId` hết hạn sau 60 giây, không cần dọn.
+
 ## [v2.6] — 2026-11-28
 
 - **type:** PATCH

@@ -48,12 +48,10 @@ export class EmailVerificationService {
    */
   async issue(userId: string, email: string): Promise<void> {
     const otp = randomInt(0, 1_000_000).toString().padStart(6, '0');
-    await this.store.save(
-      userId,
-      hashOtp(userId, otp),
-      this.config.otpTtlSeconds,
-      this.config.otpResendCooldownSeconds,
-    );
+    await this.store.save(userId, hashOtp(userId, otp), this.config.otpTtlSeconds, {
+      email,
+      seconds: this.config.otpResendCooldownSeconds,
+    });
     this.mail.sendOtp(email, otp);
   }
 
@@ -82,15 +80,16 @@ export class EmailVerificationService {
   }
 
   /**
-   * Gửi lại OTP. Email không có tài khoản, hoặc không còn chờ xác minh: im lặng (không lộ email).
-   * Còn trong thời gian chờ: `429 IDENTITY_OTP_RESEND_TOO_SOON` (chỉ với tài khoản có thật, xem C21).
+   * Gửi lại OTP (`RE.IDENTITY/API_Spec.md §1.6`, v2.7, C21). Thời gian chờ theo email, kiểm TRƯỚC khi tra tài
+   * khoản và cho MỌI email: lần hai trong thời gian chờ → `429 IDENTITY_OTP_RESEND_TOO_SOON` dù email có tài khoản
+   * hay không, nên route này không lộ email đã đăng ký. Email không có tài khoản hoặc không còn chờ xác minh: im lặng.
    */
   async resend(email: string): Promise<void> {
-    const user = await findUserByEmail(this.users, email);
-    if (user?.status !== 'PENDING_VERIFICATION') return;
-    if (!(await this.store.tryStartCooldown(user.id, this.config.otpResendCooldownSeconds))) {
+    if (!(await this.store.tryStartCooldown(email, this.config.otpResendCooldownSeconds))) {
       throw otpResendTooSoon();
     }
+    const user = await findUserByEmail(this.users, email);
+    if (user?.status !== 'PENDING_VERIFICATION') return;
     await this.issue(user.id, user.email);
   }
 }

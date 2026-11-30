@@ -39,7 +39,7 @@
 - [x] T1.5 Gỡ Mailpit, email identity qua SMTP thật — A (2026-11-28, PR #35, `e435220`; ngoài kế hoạch, C27)
 - [x] T1.6 Xác thực service-to-service cho `/internal/*` — A (2026-11-29, PR #36, `570561a`; ngoài kế hoạch, C30, ADR-0017)
 - [x] T1.7 Tiền cọc tự tính bằng 10% giá thuê — A (2026-11-30, PR #41, `e9bac35`; ngoài kế hoạch, C33)
-- [ ] T1.8 Idempotency-Key gắn với đường dẫn thật — A (ngoài kế hoạch, C29 2026-11-30)
+- [x] T1.8 Idempotency-Key gắn với đường dẫn thật — A (2026-11-30, PR #46, `0d6a8dd`; ngoài kế hoạch, C29)
 
 ## Phase 2 — identity, listing
 
@@ -52,6 +52,7 @@
 - [x] T2.7 listing: loại tin `listingType` (`RENT`, `SALE`) — A (2026-11-29, PR #37, `e646296`; ngoài kế hoạch, C31)
 - [x] T2.8 listing: số phòng ngủ, phòng tắm — A (2026-11-29, PR #38, `0c854ad`; ngoài kế hoạch, C32)
 - [x] T2.9 listing: job nhả tin `HELD` mồ côi quá hạn — A (2026-11-30, PR #44, `7afaf64`; ngoài kế hoạch, C28)
+- [ ] T2.10 identity: thời gian chờ gửi lại OTP theo email — A (ngoài kế hoạch, C21 2026-11-30)
 
 ## Phase 3 — rental, payment
 
@@ -118,3 +119,4 @@
 | 2026-11-29 | A | Đồng bộ tiến độ: tick T1.5 (PR #35), T1.6 (PR #36); thêm dòng cho 4 task ngoài kế hoạch đã merge nhưng chưa có trong file: T1.4 (PR #34), T2.6 (PR #33), T2.7 (PR #37), T2.8 (PR #38). Phase 1, 2, 3 xong toàn bộ. C31, C32 đã merge nhưng `van-de-can-quyet-dinh.md` vẫn ghi "Cần A" | Ghi chốt C31, C32; đặt tag `v0.5-deposit-flow`; mở T1.7; sang Phase 4 (M2 2026-12-04) |
 | 2026-11-30 | A | T1.7 merge vào `develop` (PR #41, `e9bac35`): `RE.LISTING` v2.2 (MAJOR), BR-04 mới (C33), migration `1733600000000`. listing `test:infra` 168/168, `test` 471 (+6 `env.bootstrap` lỗi môi trường bản sao Linux, tech-debt #18), `test:e2e` 114/114; rental `test` 699/699 (máy A). Chốt C31, C32 (PR #40), tag `v0.5-deposit-flow` (`bae2ac1`). Kiểm chứng compose (máy A, 2026-11-30): migration v2.2 đã tính lại seed (tin đầu 3.200.000 đ: cọc 3.200.000 → 320.000), `GET /api/v1/listings` qua gateway trả cọc đúng 10% (5/5 tin). Còn: giao diện bỏ ô tiền cọc (body cũ nhận `400`) | Tick T1.7; sang Phase 4 (M2 2026-12-04) |
 | 2026-11-30 | A | T2.9 merge vào `develop` (PR #44, `7afaf64`): `HoldReleaseJob` nhả tin `HELD` mồ côi quá `held_until` + 5 phút (C28), `RE.LISTING` v2.3, `@nestjs/schedule` cho listing. listing `test:infra` 172/172 (máy A), `test` 489, `test:e2e` 114/114; compose: tin mồ côi quá 10 phút → `AVAILABLE` ≤ 70 giây, quá 2 phút giữ `HELD`, log `warn`. A chốt C22, C23, C24, C25 (ADR-0015 `Accepted`), C34 (chỉ deploy để demo) | Tick T2.9; tiếp C29, C21, rồi Phase 4 (M2 2026-12-04) |
+| 2026-11-30 | A | T1.8 merge vào `develop` (PR #46, `0d6a8dd`): vân tay `@Idempotent` gồm đường dẫn thật (C29), `RE.SERVICE_TEMPLATE` v2.4, chép sang 5 service. `test:e2e` 6 gói xanh (template 130, api-gateway 146, còn lại 116); test mới tái hiện C29 rồi xanh | Tick T1.8; làm T2.10 (C21) |
