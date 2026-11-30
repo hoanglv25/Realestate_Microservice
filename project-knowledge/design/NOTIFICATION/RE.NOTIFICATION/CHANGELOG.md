@@ -2,6 +2,37 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v1.2] — 2026-11-30
+
+- **type:** MINOR
+- **author:** hoang.lv (A chốt khi lập kế hoạch T4.2)
+- **summary:** Chốt `data.deepLink` từng loại thông báo; xếp đẩy WebSocket vào T4.4a, bản chụp người dùng vào chat.
+
+### Thay đổi
+
+**1.**
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §2 (cột `data.deepLink`), §3, §8 mới | Sửa, thêm |
+| 2 | `Component_Class_Design.md` §1 (ghi chú `realtime/`) | Sửa |
+
+- **Cũ:** chỉ có ví dụ `deepLink` `/deposits/uuid` ở §1; §3 không nói task nào làm đẩy WebSocket.
+- **Mới:** bảng `deepLink` cho 18 sự kiện; đẩy WebSocket ở T4.4a (A, ngay sau T4.2), chat dùng lại; `user_snapshots` thuộc chat.
+- **Lý do:** test 1 (`Component_Class_Design.md §3`) kiểm `deepLink` mỗi loại; chat do người khác làm trong cùng service (`van-de-can-quyet-dinh.md` C35, C36).
+
+### File design đã sửa
+
+- `API_Spec.md` §2, §3, §8
+- `Component_Class_Design.md` §1
+- Header 3 file: v1.1 → v1.2
+
+### Ảnh hưởng
+
+- notification (A, T4.2): `message-templates.ts` theo bảng §2; không có `realtime/`.
+- T4.4a (A): `RealtimeGateway`, móc sau commit (sửa `_template-nest`, chép sang service, ADR-0014).
+- Chat (T4.4b): dùng `RealtimeGateway`; ghi `user_snapshots` qua `identity.registered` theo §8.3.
+
 ## [v1.1] — 2026-11-16
 
 - **type:** MINOR

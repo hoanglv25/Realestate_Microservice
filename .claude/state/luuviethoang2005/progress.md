@@ -1,21 +1,21 @@
 ---
-task: T4.1 Binding queue và schema sự kiện trong code
-updated: 2026-11-30 15:40
-percent: 90
+task: T4.2 notification — consumer, API thông báo
+updated: 2026-11-30 23:30
+percent: 95
 ---
 
 ## Đang làm
-- Bước 5: review thay đổi tài liệu, commit, PR (A duyệt).
+- A commit, push, PR vào `develop`.
 
 ## Đã xong (phiên này)
-- Lưu trạng thái T2.10 thành `current-task.T2.10.md` (`status: done`, PR #47); khởi tạo T4.1.
-- Rà 18 sự kiện ↔ test hợp đồng phía phát: đủ 18/18, không cần viết thêm test.
-- A kiểm chứng trên máy: `infra:check` 25/25 OK; `test:infra` identity 206/206, rental 68/68, payment 84/84; `contracts:check` 18 event + 4 spec OK.
-- Tick T2.10, T4.1 ở `implementation/progress.md`, thêm hai dòng ghi chú.
+- Thiết kế v1.2, C35, C36, tách T4.4a/T4.4b; scaffold; migration; module thông báo; test unit 29, infra 15 (+ messaging, storage = 28 trên máy A); e2e 116.
+- Compose, CI, `.env.example`, README; kiểm chứng compose đầu-cuối 8 loại thông báo khớp kỳ vọng.
+- Walkthrough `RE_Notification_Code_Walkthrough.md`; code-review 0 CRITICAL, 0 MAJOR; sửa đếm `createMany`.
+- Trang test local `scripts/notification-test-ui/` (exclude khỏi git).
 
 ## Còn lại
-- Commit (`docs(progress)`, `docs(state)`), push nhánh, PR vào `develop`, merge.
-- (Tùy A) xóa queue thừa của luồng cũ nếu còn trên RabbitMQ UI; sửa chú thích `'rental.requested'` ở `outbox.service.ts`.
+- Commit, PR, merge; tick T4.2 ở `implementation/progress.md` sau merge.
+- Tiếp T4.3 (retry, DLQ, kiểm chứng) hoặc T4.4a (WebSocket).
 
 ## Blockers
 _không có_

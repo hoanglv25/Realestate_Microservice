@@ -7,7 +7,7 @@
 | **Quy tắc** | BR-19; US07; NFR08 |
 | **Quyết định** | ADR-0006, ADR-0008 (PostgreSQL `jsonb`) |
 | **CSDL** | `notification_db` / `notification_user`: `notifications`, `processed_events` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-16 — v1.1 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v1.2 |
 
 ## 1. API công khai
 
@@ -30,28 +30,28 @@ Mỗi thông báo:
 
 ## 2. Sự kiện nghe (queue `notification.events`)
 
-Người nhận và loại chốt 2026-11-16. Nội dung từng loại ở `message-templates.ts`.
+Người nhận và loại chốt 2026-11-16; `deepLink` chốt 2026-11-30 (C36) — đường dẫn của giao diện, thay `:x` bằng giá trị trong payload. Tiêu đề, nội dung từng loại ở `message-templates.ts`; `data` gồm các id có trong payload (`depositId`, `listingId`, `viewingId`, `withdrawalId`…) và `deepLink`.
 
-| Sự kiện | Người nhận | `type` |
-|---|---|---|
-| `identity.registered` | `userId` | `WELCOME` |
-| `rental.viewing-requested` | `ownerId` | `VIEWING_REQUESTED` |
-| `rental.viewing-responded` | `tenantId` | `VIEWING_RESPONDED` |
-| `rental.viewing-confirmed` | `ownerId` | `VIEWING_CONFIRMED` |
-| `rental.viewing-cancelled` | `reason = TENANT` → `ownerId`; `reason = LISTING_DEPOSITED` → `tenantId` | `VIEWING_CANCELLED` |
-| `rental.deposit-created` | `tenantId` | `DEPOSIT_CREATED` |
-| `payment.deposited` | `tenantId` | `DEPOSIT_PAID` |
-| `rental.deposit-expired` | `tenantId` | `DEPOSIT_EXPIRED` |
-| `rental.deposit-cancelled` | `tenantId` | `DEPOSIT_CANCELLED` |
-| `rental.deposit-handed-over` | `ownerId` | `DEPOSIT_HANDED_OVER` |
-| `rental.release-reminder` | `tenantId` | `RELEASE_REMINDER` |
-| `rental.deposit-released` | `ownerId`, `tenantId` | `DEPOSIT_RELEASED` |
-| `payment.refunded` | `tenantId` | `DEPOSIT_REFUNDED` |
-| `payment.refund-rejected` | `tenantId` | `REFUND_REJECTED` |
-| `payment.late-payment-credited` | `tenantId`, quản trị viên | `LATE_PAYMENT` |
-| `payment.withdrawal-requested` | quản trị viên | `WITHDRAWAL_REQUESTED` |
-| `payment.withdrawal-completed` | `ownerId` | `WITHDRAWAL_COMPLETED` |
-| `payment.withdrawal-failed` | `ownerId` | `WITHDRAWAL_FAILED` |
+| Sự kiện | Người nhận | `type` | `data.deepLink` |
+|---|---|---|---|
+| `identity.registered` | `userId` | `WELCOME` | `/account` |
+| `rental.viewing-requested` | `ownerId` | `VIEWING_REQUESTED` | `/viewings/:viewingId` |
+| `rental.viewing-responded` | `tenantId` | `VIEWING_RESPONDED` | `/viewings/:viewingId` |
+| `rental.viewing-confirmed` | `ownerId` | `VIEWING_CONFIRMED` | `/viewings/:viewingId` |
+| `rental.viewing-cancelled` | `reason = TENANT` → `ownerId`; `reason = LISTING_DEPOSITED` → `tenantId` | `VIEWING_CANCELLED` | `/viewings/:viewingId` |
+| `rental.deposit-created` | `tenantId` | `DEPOSIT_CREATED` | `/deposits/:depositId` |
+| `payment.deposited` | `tenantId` | `DEPOSIT_PAID` | `/deposits/:depositId` |
+| `rental.deposit-expired` | `tenantId` | `DEPOSIT_EXPIRED` | `/deposits/:depositId` |
+| `rental.deposit-cancelled` | `tenantId` | `DEPOSIT_CANCELLED` | `/deposits/:depositId` |
+| `rental.deposit-handed-over` | `ownerId` | `DEPOSIT_HANDED_OVER` | `/deposits/:depositId` |
+| `rental.release-reminder` | `tenantId` | `RELEASE_REMINDER` | `/deposits/:depositId` |
+| `rental.deposit-released` | `ownerId`, `tenantId` | `DEPOSIT_RELEASED` | `/deposits/:depositId` |
+| `payment.refunded` | `tenantId` | `DEPOSIT_REFUNDED` | `/deposits/:depositId` |
+| `payment.refund-rejected` | `tenantId` | `REFUND_REJECTED` | `/deposits/:depositId` |
+| `payment.late-payment-credited` | `tenantId`, quản trị viên | `LATE_PAYMENT` | người thuê `/deposits/:depositId`; quản trị viên `/admin/refund-requests` |
+| `payment.withdrawal-requested` | quản trị viên | `WITHDRAWAL_REQUESTED` | `/admin/withdrawals/:withdrawalId` |
+| `payment.withdrawal-completed` | `ownerId` | `WITHDRAWAL_COMPLETED` | `/withdrawals` |
+| `payment.withdrawal-failed` | `ownerId` | `WITHDRAWAL_FAILED` | `/withdrawals` |
 
 "Quản trị viên" = một thông báo theo vai trò: `recipient_role = 'ADMIN'`, `user_id = null`; mọi admin cùng thấy (JWT `role`), đẩy WebSocket tới phòng `role:ADMIN`; một admin đánh dấu đã đọc thì đã đọc với mọi admin (chốt 2026-11-16).
 
@@ -61,7 +61,7 @@ Sự kiện của payment chưa có `tenantId` trong payload báo cáo → xem `
 
 ## 3. Đẩy thời gian thực
 
-Socket.IO: sau khi transaction của consumer commit, đẩy sự kiện `notification` tới phòng `user:<userId>` (hoặc `role:ADMIN`); đẩy hỏng thì client vẫn tải qua route 1. Kết nối xác thực bằng access token. Chi tiết kết nối ở `RE.CHAT/API_Spec.md §3`.
+Socket.IO (làm ở T4.4a ngay sau T4.2, C35): sau khi transaction của consumer commit, đẩy sự kiện `notification` tới phòng `user:<userId>` (hoặc `role:ADMIN`); đẩy hỏng thì client vẫn tải qua route 1. Kết nối xác thực bằng access token. Chi tiết kết nối ở `RE.CHAT/API_Spec.md §3`.
 
 ## 4. Catalog mã lỗi
 
@@ -108,3 +108,9 @@ CREATE INDEX ix_notifications_unread ON notifications (user_id) WHERE read_at IS
 2. Người nhận và loại theo bảng §2.
 3. Quản trị viên nhận thông báo theo vai trò (`recipient_role = 'ADMIN'`).
 4. Email thông báo (X3) ngoài phạm vi.
+
+## 8. Đã chốt 2026-11-30
+
+1. `data.deepLink` theo cột cuối bảng §2 (C36).
+2. Đẩy WebSocket (§3) làm ở **T4.4a** (A) ngay sau T4.2: `RealtimeGateway` + móc sau commit cho consumer; T4.2 chỉ ghi thông báo, client tải qua route 1. Chat (T4.4b) dùng lại `RealtimeGateway` (C35).
+3. Bản chụp `user_snapshots` từ `identity.registered` thuộc chat (T4.4b); T4.2 không làm. Registry chỉ nhận một handler mỗi `eventType` → chat gọi qua `DomainEventsHandler` hoặc sửa template (C36).

@@ -73,16 +73,34 @@ docker compose ... start notification
 
 ---
 
-## T4.4 Chat và WebSocket
+## T4.4a Đẩy thông báo thời gian thực (WebSocket)
 
 | | |
 |---|---|
-| **Người làm** | A |
-| **Thời lượng** | ~10 giờ (ước 2026-11-16) |
+| **Người làm** | A (C35, chốt 2026-11-30) |
+| **Thời lượng** | ~5 giờ (ước 2026-11-30) |
+| **Hạn** | M3 — 2026-12-09; làm ngay sau T4.2 |
+| **Đọc trước** | `design/NOTIFICATION/RE.NOTIFICATION/` §3, `design/NOTIFICATION/RE.CHAT/API_Spec.md §3`, `RE.GATEWAY §6` |
+| **Phụ thuộc** | T4.2, T1.2 (chuyển tiếp `/ws`) |
+
+**Các bước:** móc sau commit cho `EventConsumer` (sửa `_template-nest`, chép sang 6 service, ADR-0014); cài `@nestjs/websockets`, `@nestjs/platform-socket.io` (`architecture.md §5`); `RealtimeGateway` (`path /ws`, xác thực `auth.token`, phòng `user:<id>`, `role:ADMIN`, CORS theo biến môi trường); consumer đẩy `notification` sau commit.
+
+**DoD:** kết nối qua gateway `8080/ws` có token nhận sự kiện `notification` sau khi đặt cọc; token sai bị ngắt; đẩy hỏng chỉ log `warn`.
+
+---
+
+## T4.4b Chat
+
+| | |
+|---|---|
+| **Người làm** | Người được A giao (đang làm, 2026-11-30) |
+| **Thời lượng** | ~8 giờ (ước 2026-11-16, phần chat) |
 | **Hạn** | M3 — 2026-12-09; quá hạn thì cắt (mục 1 ở `README.md §6`) |
 | **Đọc trước** | `design/NOTIFICATION/RE.CHAT/` |
-| **Phụ thuộc** | T4.2, T1.2 (chuyển tiếp WebSocket) |
+| **Phụ thuộc** | T4.2 (service), T4.4a (`RealtimeGateway`) |
 
-**Các bước:** `RealtimeGateway` (Socket.IO, xác thực JWT); `ConversationService`, `MessageService`; 4 route.
+**Các bước:** `src/chat/` trong `services/notification`; migration riêng (`conversations`, `conversation_participants`, `messages`, `user_snapshots`); `ConversationService`, `MessageService`; 4 route; đẩy `message` qua `RealtimeGateway`. `user_snapshots` ghi từ `identity.registered` qua `DomainEventsHandler` (C36).
 
 **DoD:** Test 1–5 ở `RE.CHAT/Component_Class_Design.md §3` pass. Có thể cắt (`README.md §6`).
+
+> T4.4 cũ "Chat và WebSocket" (A, ~10 giờ) tách thành T4.4a, T4.4b ngày 2026-11-30 (C35).
