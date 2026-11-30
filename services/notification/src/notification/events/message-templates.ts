@@ -1,5 +1,6 @@
 import type { DomainEvent } from '../../messaging/domain-event';
 import { NonRetryableEventError } from '../../messaging/event-handler.registry';
+import { checkPayload } from './payload-rules';
 
 /** Loại thông báo (`RE.NOTIFICATION/API_Spec.md §2`, cột `type`). */
 export type NotificationType =
@@ -54,14 +55,8 @@ const DATA_KEYS = [
 const vnd = new Intl.NumberFormat('vi-VN');
 const money = (p: Payload): string => `${vnd.format(Number(p.amountVnd))} đ`;
 
-/** Lấy chuỗi bắt buộc trong payload; thiếu thì thử lại cũng vô ích -> DLQ ngay. */
-function need(p: Payload, key: string): string {
-  const v = p[key];
-  if (typeof v !== 'string' || v.length === 0) {
-    throw new NonRetryableEventError(`Payload thiếu trường "${key}"`);
-  }
-  return v;
-}
+/** Đọc id đã được `checkPayload` kiểm (UUID). */
+const need = (p: Payload, key: string): string => p[key] as string;
 const user = (p: Payload, key: string): Recipient => ({ userId: need(p, key) });
 const ADMIN: Recipient = { role: 'ADMIN' };
 const depositLink = (p: Payload) => `/deposits/${need(p, 'depositId')}`;
@@ -267,12 +262,13 @@ const TEMPLATES: Record<string, Template> = {
 /** 18 loại sự kiện notification nghe (`API_Spec.md §2`; queue `notification.events`). */
 export const HANDLED_EVENT_TYPES: readonly string[] = Object.keys(TEMPLATES);
 
-/** Hàm thuần: một sự kiện -> các thông báo cần tạo. Loại không xử lý hoặc payload thiếu người nhận -> DLQ. */
+/** Hàm thuần: một sự kiện -> các thông báo cần tạo. Loại không xử lý hoặc payload sai quy tắc (`payload-rules.ts`) -> DLQ. */
 export function renderNotifications(event: DomainEvent<Payload>): NotificationDraft[] {
   const template = TEMPLATES[event.eventType];
   if (!template) {
     throw new NonRetryableEventError(`Không có mẫu thông báo cho "${event.eventType}"`);
   }
+  checkPayload(event);
   const p = event.payload;
   const ids: Record<string, string> = {};
   for (const k of DATA_KEYS) {
