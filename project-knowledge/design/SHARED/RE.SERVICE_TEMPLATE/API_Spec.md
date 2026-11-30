@@ -7,7 +7,7 @@
 | **Quy tắc** | Không có `BR-xx`; hiện thực NFR02, NFR03, NFR06 |
 | **Quyết định** | ADR-0011, ADR-0013, ADR-0014, ADR-0017 |
 | **CSDL** | Tùy chọn: bật khi có `DATABASE_URL` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v2.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.4 |
 
 > Mô tả hợp đồng mà template **đã có trong code**. Nguồn: `services/_template-nest/README.md`. Mọi service kế thừa nguyên các hợp đồng này.
 
@@ -36,7 +36,7 @@ Theo `standards/api-convention.md §4–5`. Do `ResponseEnvelopeInterceptor` và
 | Thiếu vai trò | 403 | `FORBIDDEN_ROLE` |
 | Chưa cấu hình JWT | 503 | `AUTH_NOT_CONFIGURED` |
 | Thiếu `Idempotency-Key` ở route `@Idempotent()` | 400 | `IDEMPOTENCY_KEY_REQUIRED` |
-| Cùng khóa, khác body | 422 | `IDEMPOTENCY_KEY_REUSED` |
+| Cùng khóa, khác body hoặc khác đường dẫn thật (v2.4, C29: ví dụ `/deposits/A/...` rồi `/deposits/B/...`) | 422 | `IDEMPOTENCY_KEY_REUSED` |
 | Cùng khóa, lần đầu chưa xong | 409 | `IDEMPOTENCY_IN_PROGRESS` |
 | Chưa bật Redis cho idempotency | 503 | `IDEMPOTENCY_UNAVAILABLE` |
 | DB/Redis/RabbitMQ không kết nối được | 503 | `DEPENDENCY_UNAVAILABLE` |

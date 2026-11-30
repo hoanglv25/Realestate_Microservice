@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-28 |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-30 (T1.8: vân tay idempotency gồm đường dẫn thật, C29) |
 | **Thành phần** | `services/_template-nest/` (mọi service chép `src/common`, `src/messaging`, `src/storage`, `src/health`, `src/redis`, `src/database` từ đây, ADR-0014) |
-| **Task** | T1.6 (`implementation/PHASE-1.md`); các task trước: T1.1, T1.2, T1.4 |
-| **Thiết kế** | `design/SHARED/RE.SERVICE_TEMPLATE/` (v2.3), `design/SHARED/RE.MESSAGING/`, ADR-0011, ADR-0013, ADR-0014, ADR-0016, ADR-0017 |
-| **Commit / PR** | `[cần xác nhận]` — nhánh `feature/T1.6-internal-service-auth`, chưa commit |
+| **Task** | T1.6, T1.8 (`implementation/PHASE-1.md`); các task trước: T1.1, T1.2, T1.4 |
+| **Thiết kế** | `design/SHARED/RE.SERVICE_TEMPLATE/` (v2.4), `design/SHARED/RE.MESSAGING/`, ADR-0011, ADR-0013, ADR-0014, ADR-0016, ADR-0017 |
+| **Commit / PR** | T1.6: PR #36. T1.8: chưa có (nhánh `feature/T1.8-idempotency-fingerprint`) |
 
 ## 1. Luồng chung
 
@@ -141,7 +141,7 @@ services/_template-nest/
 | `logging/correlation-id.middleware.ts` (+ spec) | Đọc/sinh `X-Request-ID`, mở CLS, gắn header response | `app.setup.ts` | |
 | `logging/access-log.middleware.ts` | Một dòng tổng kết mỗi request (bỏ `/health`) | `app.setup.ts` | Không log header |
 | `response/*.ts` | Envelope `{ data, meta }`, `@RawResponse`, `@ApiEnvelope`, `Paginated`, `PageQueryDto` (+ spec) | APP_INTERCEPTOR, controller | |
-| `idempotency/*.ts` | `@Idempotent()`, interceptor Redis `SET NX`, vân tay body (+ spec) | Route ghi quan trọng | C29 (phạm vi key) chờ A |
+| `idempotency/*.ts` | `@Idempotent()`, interceptor Redis `SET NX`; khóa Redis `idem:<service>:<method>:<mẫu route>:<sub>:<key>`; vân tay `fingerprintRequest(req.path, body)` — đường dẫn thật + body chuẩn hóa (T1.8, C29); `fingerprintBody` giữ cho spec cũ (+ spec) | Route ghi quan trọng (rental: yêu cầu hoàn; payment: rút, admin hoàn tất rút/hoàn) | Cùng key khác `:id` → `422 IDEMPOTENCY_KEY_REUSED` |
 | `lifecycle/shutdown-logger.service.ts` | Log khi nhận tín hiệu tắt | `AppModule` | |
 
 ### 3.4 `database`, `messaging`, `redis`, `storage`, `health`, `example`, `scripts`
@@ -202,6 +202,7 @@ services/_template-nest/
 | `outcome` vẫn `UNKNOWN` nếu lần thử trước có thể đã chạy | Giữ đúng C14: một lần timeout trước đó vẫn có thể đã thực hiện | Luôn `NOT_EXECUTED` | spec "lần 1 timeout, lần 2 bị từ chối" |
 | Template chỉ có cơ chế; tên bên gọi và việc bắt buộc biến ở service | Template không chứa client hay luật của service cụ thể | Đặt danh sách bên gọi trong template | `RE.SERVICE_TEMPLATE §4` |
 | Test "chưa cấu hình" nằm ở file riêng, bỏ env trước khi import | `ConfigModule` chốt env lúc import; `createTestApp` của listing, payment, gateway không có `overrides` | Override provider (chỉ template, identity có) | `http-client-defaults.e2e-spec.ts` (cùng cách) |
+| T1.8: đường dẫn thật vào vân tay, không vào khóa Redis | Khóa giữ theo mẫu route để mọi request cùng thao tác chung một không gian khóa; vân tay khác thì trả `422` rõ ràng thay vì chạy lại hai lần với một key (key là "một thao tác") | Đưa `req.path` vào khóa Redis (dùng lại key cho tài nguyên khác sẽ chạy cả hai, khó phát hiện client sai) | C29, `RE.SERVICE_TEMPLATE` v2.4 |
 
 ## 5. Câu hỏi vấn đáp
 
@@ -213,6 +214,7 @@ services/_template-nest/
 | Quên gắn `@InternalApi` thì sao? | Guard thấy đường dẫn dưới `/internal` mà không có metadata → 403 và log `error`, không bao giờ mở | `internal-auth.e2e-spec.ts` |
 | Token hai đầu lệch nhau, người dùng thấy gì? | `503 UPSTREAM_UNAVAILABLE`; log bên gọi có `code` (`INTERNAL_AUTH_INVALID`, `INTERNAL_CALLER_FORBIDDEN`, `INTERNAL_AUTH_NOT_CONFIGURED`) để biết sửa đầu nào | `RE_Docker_Local_Guide.md §9` |
 | Token có lọt vào log không? | Không: logger redact `x-internal-token`; serializer lỗi axios bỏ `config` (chứa header); message lỗi parser không chứa token. Có test | `logging.e2e-spec.ts` |
+| Dùng lại một Idempotency-Key cho hai đơn khác nhau thì sao? | Khóa Redis theo mẫu route nên trùng nhau, nhưng vân tay có đường dẫn thật (`/deposits/A/...` khác `/deposits/B/...`) nên khác → `422 IDEMPOTENCY_KEY_REUSED`; đơn thứ hai không bị trả nhầm kết quả của đơn đầu | T1.8, C29, `test/idempotency.e2e-spec.ts` |
 
 ## 6. Hạn chế đã biết
 
@@ -222,4 +224,5 @@ services/_template-nest/
 | Không mTLS, không mã hóa trong mạng nội bộ | Ai nghe được mạng nội bộ thấy token | Deploy: service con là mạng riêng (Render Private Service) |
 | `createTestApp` của các service lệch nhau (có/không `overrides`) | Test dùng chung phải tránh `overrides` | Đồng bộ helper test từ template (ADR-0014) |
 | `env.bootstrap.spec.ts` phụ thuộc `ts-node` | Máy có `NODE_PATH` trỏ thư mục module toàn cục nạp nhầm `typescript`, cả file đỏ | Bỏ `NODE_PATH` khi chạy test |
-| Idempotency key gắn theo mẫu route (C29) | Dùng lại key cho tài nguyên khác → nhận nhầm kết quả cũ | Chờ A chốt C29 |
+| ~~Idempotency key gắn theo mẫu route (C29)~~ | Hết từ T1.8: đường dẫn thật nằm trong vân tay, dùng lại key cho tài nguyên khác → `422` | — |
+| T1.8: bản ghi idempotency lưu trước khi triển khai | Gửi lại cùng key trong `IDEMPOTENCY_TTL_SECONDS` nhận `422` (vân tay đổi cách tính) | Chỉ dữ liệu dev; client sinh key mới |

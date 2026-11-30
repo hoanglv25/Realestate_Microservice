@@ -2,6 +2,32 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v2.4] — 2026-11-30
+
+- **type:** MINOR
+- **author:** Claude, theo quyết định của A (`implementation/van-de-can-quyet-dinh.md` C29, chốt 2026-11-30)
+- **summary:** Fingerprint của `@Idempotent` băm cả đường dẫn thật và body: dùng lại `Idempotency-Key` cho tài nguyên khác trả `422 IDEMPOTENCY_KEY_REUSED` thay vì trả nhầm kết quả cũ.
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md §1` (bảng lỗi), `Processing_Flow.md §3`, `Component_Class_Design.md` (test) | Sửa |
+
+- **Cũ:** khóa Redis theo mẫu route (`/deposits/:id/refund-request`), fingerprint chỉ băm body → cùng key, khác `:id`, body rỗng/giống nhau → `200` kèm kết quả của tài nguyên trước (`Idempotent-Replayed: true`), thao tác không chạy.
+- **Mới:** fingerprint = sha256 của `{ path: req.path, body }` (`fingerprintRequest`) → trường hợp trên `422 IDEMPOTENCY_KEY_REUSED`. Khóa Redis, TTL, mã lỗi không đổi.
+- **Lý do:** C29 (review 2026-11-28): ba route tiền `POST /deposits/:id/refund-request`, `POST /admin/withdrawals/:id/complete`, `POST /admin/refund-requests/:id/complete`.
+
+### File design đã sửa
+
+- `API_Spec.md §1`, `Processing_Flow.md §3`, `Component_Class_Design.md` (bảng test); header 3 file v2.3 → v2.4
+
+### Ảnh hưởng
+
+- Sửa `_template-nest` rồi chép sang api-gateway, identity, listing, payment, rental (ADR-0014). Không đổi hợp đồng, mã lỗi.
+- Bản ghi idempotency đã lưu trước khi triển khai (≤ `IDEMPOTENCY_TTL_SECONDS`) gửi lại cùng key sẽ nhận `422` vì vân tay đổi cách tính — chỉ dữ liệu dev.
+- Giao diện: mỗi thao tác trên một tài nguyên dùng key riêng (đã là quy ước); nhận `422` thì sinh key mới.
+
 ## [v2.3] — 2026-11-28
 
 - **type:** MINOR

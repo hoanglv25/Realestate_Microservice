@@ -1,4 +1,4 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { Body, Controller, Param, Post } from '@nestjs/common';
 import { IsInt, Min } from 'class-validator';
 import { Public } from '../src/common/auth/public.decorator';
 import { AppException } from '../src/common/errors/app.exception';
@@ -59,6 +59,13 @@ class TestIdemController {
       throw new AppException('BIZ_FAILED', 'Nghiệp vụ lỗi', 409);
     }
     return { ok: true, n: ++this.calls };
+  }
+
+  /** Như route tiền `POST /deposits/:id/refund-request`: body rỗng, tài nguyên nằm ở `:id` (C29). */
+  @Post('items/:id/close')
+  @Idempotent()
+  close(@Param('id') id: string): { closed: string; n: number } {
+    return { closed: id, n: ++this.calls };
   }
 
   @Post('slow')
@@ -136,6 +143,31 @@ describe('@Idempotent() với Idempotency-Key', () => {
     expect(res.status).toBe(422);
     expect(res.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
     expect(res.body.meta.correlationId).toBeDefined();
+    expect(ctrl.calls).toBe(1);
+  });
+
+  it('v2.4 (C29): cùng key, cùng mẫu route nhưng KHÁC :id, body rỗng -> 422 IDEMPOTENCY_KEY_REUSED, không trả nhầm kết quả cũ', async () => {
+    const close = (id: string) =>
+      t.http().post(`/api/v1/test-idem/items/${id}/close`).set('Idempotency-Key', 'k-close').send();
+    const first = await close('A');
+    expect(first.status).toBe(201);
+    expect(first.body.data).toEqual({ closed: 'A', n: 1 });
+
+    const other = await close('B');
+    expect(other.status).toBe(422);
+    expect(other.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+    expect(other.headers['idempotent-replayed']).toBeUndefined();
+    expect(ctrl.calls).toBe(1);
+  });
+
+  it('v2.4 (C29): cùng key, cùng :id -> vẫn trả lại kết quả cũ (replay)', async () => {
+    const close = () =>
+      t.http().post('/api/v1/test-idem/items/A/close').set('Idempotency-Key', 'k-close-2').send();
+    await close();
+    const again = await close();
+    expect(again.status).toBe(201);
+    expect(again.headers['idempotent-replayed']).toBe('true');
+    expect(again.body.data).toEqual({ closed: 'A', n: 1 });
     expect(ctrl.calls).toBe(1);
   });
 

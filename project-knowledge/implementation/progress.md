@@ -39,6 +39,7 @@
 - [x] T1.5 Gỡ Mailpit, email identity qua SMTP thật — A (2026-11-28, PR #35, `e435220`; ngoài kế hoạch, C27)
 - [x] T1.6 Xác thực service-to-service cho `/internal/*` — A (2026-11-29, PR #36, `570561a`; ngoài kế hoạch, C30, ADR-0017)
 - [x] T1.7 Tiền cọc tự tính bằng 10% giá thuê — A (2026-11-30, PR #41, `e9bac35`; ngoài kế hoạch, C33)
+- [ ] T1.8 Idempotency-Key gắn với đường dẫn thật — A (ngoài kế hoạch, C29 2026-11-30)
 
 ## Phase 2 — identity, listing
 
