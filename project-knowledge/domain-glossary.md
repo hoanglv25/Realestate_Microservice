@@ -107,6 +107,7 @@ Một khái niệm một cách gọi. Nhóm chốt 2026-11-12.
 | Thuật ngữ | Định nghĩa trong dự án |
 |---|---|
 | **Giữ chỗ (hold)** | Chuyển BĐS `AVAILABLE → HELD` có hạn `held_until`, bằng một câu `UPDATE` có điều kiện |
+| **Giữ chỗ mồ côi (orphan hold)** | Tin `HELD` mà rental không có đơn nào trỏ tới (rental timeout hoặc tắt giữa lúc giữ chỗ và ghi đơn); `HoldReleaseJob` của listing nhả sau `held_until` + khoảng đệm (`RE.LISTING/API_Spec.md §2.3`, C28) |
 | **Saga** | Chuỗi transaction cục bộ ở rental, listing, payment; rental điều phối (ADR-0004) |
 | **Bù trừ (compensation)** | Nhả chỗ giữ, hủy link payOS, hoàn tiền |
 | **Đối soát (reconcile)** | `SagaReconcileJob` xử lý đơn dừng giữa chừng dựa trên `saga_log` và tra cứu payment order |

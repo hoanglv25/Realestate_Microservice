@@ -49,7 +49,7 @@ Không có chuỗi A → B → C để trả lời cùng một request, trừ b�
 |---|---|---|---|
 | api-gateway 8080 | Không | Định tuyến, xác thực JWT, kiểm vai trò mức tuyến, sinh `X-Request-ID`, CORS, rate limit, chặn `/internal` | Nghiệp vụ, kiểm chủ sở hữu, gộp dữ liệu |
 | identity 3001 | `identity_db`: người dùng, mật khẩu băm, vai trò, trạng thái tài khoản, tài khoản ngân hàng; Redis: refresh token, OTP | Đăng ký và xác minh OTP, đăng nhập (mật khẩu, Google), quên mật khẩu, khóa tài khoản, phát JWT, cung cấp tài khoản nhận tiền; gửi email OTP qua SMTP | Nghe sự kiện |
-| listing 3002 | `listing_db` (PostGIS): sản phẩm, trạng thái bất động sản, ảnh (key S3) | Quản lý sản phẩm theo chủ sở hữu, duyệt, tìm kiếm, khoảng cách, giữ chỗ nguyên tử | Biết đơn đặt cọc |
+| listing 3002 | `listing_db` (PostGIS): sản phẩm, trạng thái bất động sản, ảnh (key S3) | Quản lý sản phẩm theo chủ sở hữu, duyệt, tìm kiếm, khoảng cách, giữ chỗ nguyên tử; nhả giữ chỗ mồ côi quá hạn (job, C28) | Biết đơn đặt cọc |
 | rental 3003 | `rental_db`: lịch xem, đơn đặt cọc, `saga_log`, `audit_log`, mọi hạn thời gian | Điều phối saga đặt cọc, máy trạng thái đơn, công việc nền | Giữ tiền |
 | payment 3004 | `payment_db`: payment order, webhook, ví trung gian, yêu cầu hoàn, lệnh rút, chứng từ, nhật ký | Tích hợp payOS, ghi nhận và chi tiền | Biết phòng, hợp đồng |
 | notification 3005 | `notification_db`: thông báo, hội thoại, tin nhắn | Tạo thông báo từ sự kiện, nhắn tin WebSocket | Quyết định kết quả nghiệp vụ |

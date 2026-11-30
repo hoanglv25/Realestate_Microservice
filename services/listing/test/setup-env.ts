@@ -10,6 +10,8 @@ process.env.SWAGGER_ENABLED = 'false';
 // API nội bộ (ADR-0017): service test vừa gọi ra bằng TEST_INTERNAL_TOKEN vừa nhận hai bên gọi mẫu
 process.env.INTERNAL_AUTH_TOKEN = TEST_INTERNAL_TOKEN;
 process.env.INTERNAL_CALLER_TOKENS = TEST_CALLER_TOKENS;
+// RE.LISTING v2.3 (T2.9): HoldReleaseJob không tự chạy trong test; test gọi runOnce()
+process.env.LISTING_HOLD_RELEASE_INTERVAL_MS = '0';
 
 for (const name of [
   'DATABASE_URL',

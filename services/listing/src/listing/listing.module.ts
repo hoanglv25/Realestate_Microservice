@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { EnvVars } from '../config/env.validation';
 import { ListingsAdminController } from './controllers/listings.admin.controller';
 import { ListingsController } from './controllers/listings.controller';
 import { ListingsInternalController } from './controllers/listings.internal.controller';
@@ -8,6 +11,7 @@ import { City } from './entities/city.entity';
 import { District } from './entities/district.entity';
 import { ListingImage } from './entities/listing-image.entity';
 import { Listing } from './entities/listing.entity';
+import { HOLD_RELEASE_CONFIG, HoldReleaseConfig, HoldReleaseJob } from './jobs/hold-release.job';
 import { ListingCommandService } from './services/listing-command.service';
 import { ListingHoldService } from './services/listing-hold.service';
 import { ListingImageService } from './services/listing-image.service';
@@ -25,9 +29,14 @@ import { LocationQueryService } from './services/location-query.service';
  *
  * T2.6: danh mục tỉnh/thành, quận/huyện (`RE.LOCATION`): `LocationsController` (/cities, /districts,
  * công khai) và `LocationQueryService` (cũng dùng để kiểm cặp `cityId`/`districtId` khi tạo, sửa tin).
+ *
+ * T2.9 (C28): `HoldReleaseJob` nhả tin `HELD` mồ côi quá `held_until` + khoảng đệm (`RE.LISTING/API_Spec.md §2.3`).
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([Listing, ListingImage, City, District])],
+  imports: [
+    ScheduleModule.forRoot(),
+    TypeOrmModule.forFeature([Listing, ListingImage, City, District]),
+  ],
   controllers: [
     ListingsController,
     ListingsAdminController,
@@ -42,6 +51,15 @@ import { LocationQueryService } from './services/location-query.service';
     ListingImageService,
     ListingHoldService,
     LocationQueryService,
+    HoldReleaseJob,
+    {
+      provide: HOLD_RELEASE_CONFIG,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<EnvVars, true>): HoldReleaseConfig => ({
+        intervalMs: config.get('LISTING_HOLD_RELEASE_INTERVAL_MS', { infer: true }),
+        graceSeconds: config.get('LISTING_HOLD_RELEASE_GRACE_SECONDS', { infer: true }),
+      }),
+    },
   ],
 })
 export class ListingModule {}

@@ -147,6 +147,41 @@ describe('validateEnv', () => {
     ).toBeDefined();
   });
 
+  describe('job nhả giữ chỗ mồ côi (RE.LISTING §5, v2.3, C28; test 50)', () => {
+    it('mặc định: chu kỳ 60000 ms, đệm 300 giây', () => {
+      expect(validateEnv({ SERVICE_NAME: 'listing' })).toMatchObject({
+        LISTING_HOLD_RELEASE_INTERVAL_MS: 60000,
+        LISTING_HOLD_RELEASE_GRACE_SECONDS: 300,
+      });
+    });
+
+    it('chu kỳ 0 hợp lệ (tắt lịch); đệm đúng 60 giây hợp lệ', () => {
+      expect(
+        validateEnv({
+          SERVICE_NAME: 'listing',
+          LISTING_HOLD_RELEASE_INTERVAL_MS: '0',
+          LISTING_HOLD_RELEASE_GRACE_SECONDS: '60',
+        }),
+      ).toMatchObject({
+        LISTING_HOLD_RELEASE_INTERVAL_MS: 0,
+        LISTING_HOLD_RELEASE_GRACE_SECONDS: 60,
+      });
+    });
+
+    it.each([
+      ['LISTING_HOLD_RELEASE_INTERVAL_MS', '-1'],
+      ['LISTING_HOLD_RELEASE_INTERVAL_MS', '3600001'],
+      ['LISTING_HOLD_RELEASE_GRACE_SECONDS', '59'],
+      ['LISTING_HOLD_RELEASE_GRACE_SECONDS', '0'],
+      ['LISTING_HOLD_RELEASE_GRACE_SECONDS', '86401'],
+      ['LISTING_HOLD_RELEASE_GRACE_SECONDS', 'năm phút'],
+    ])('%s=%s -> lỗi', (name, value) => {
+      expect(() => validateEnv({ SERVICE_NAME: 'listing', [name]: value })).toThrow(
+        new RegExp(name),
+      );
+    });
+  });
+
   describe('biến ảnh tin đăng (RE.LISTING §5)', () => {
     it('mặc định: 5 MB, 10 ảnh, jpeg/png/webp', () => {
       expect(validateEnv({ SERVICE_NAME: 'listing' })).toMatchObject({

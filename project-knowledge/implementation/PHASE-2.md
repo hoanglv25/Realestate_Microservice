@@ -247,3 +247,36 @@ pnpm --filter @realestate/listing openapi:export
 ```
 
 **DoD:** Test 35–39 `RE.LISTING/Component_Class_Design.md §3` pass; test cũ của listing vẫn pass; walkthrough `RE_Listing…` cập nhật (CLAUDE.md §8).
+
+## T2.9 listing: job nhả tin `HELD` mồ côi quá hạn
+
+> Task ngoài kế hoạch, thêm 2026-11-30 theo C28 (A chốt 2026-11-30, phương án (c)). Sửa cho đúng Báo cáo §4.7.2 ("`held_until` vẫn bảo đảm chỗ được nhả khi hết hạn"); không đổi BR.
+
+| | |
+|---|---|
+| **Người làm** | A |
+| **Thời lượng** | ~4 giờ (ước 2026-11-30) `[cần xác nhận]` |
+| **Hạn** | Trước T6.2 (E1–E3, 2026-12-10) — A chốt |
+| **Mã WBS** | Ngoài file xlsx |
+| **Đọc trước** | `van-de-can-quyet-dinh.md` C28 và mục D 2026-11-30; `design/LISTING/RE.LISTING/` v2.3 (`API_Spec.md §2.3, §5, §6, §6.5`; `Processing_Flow.md §1, §7`; `Component_Class_Design.md` bảng v2.3, test 48–54); `services/rental/src/rental/jobs/interval-job.ts`, `hold-expiry.job.ts` |
+| **Phụ thuộc** | T2.3 (giữ chỗ, đổi trạng thái), T3.4b (`HoldExpiryJob` của rental) — đã merge |
+
+**Các bước:**
+
+1. Tài liệu trước: C28, `RE.LISTING` v2.3 + `CHANGELOG.md`, `architecture.md §3`, `project-structure.md`.
+2. Thêm `@nestjs/schedule` 6.1.3 vào listing (A duyệt `pnpm add`).
+3. listing (TDD): khung `IntervalJob` (theo `reuse-scan`), `HoldReleaseJob`, hai biến môi trường, nối `ScheduleModule` vào `ListingModule`.
+4. Migration `1733700000000` (partial index `ix_listings_held_until`) + test hạ tầng.
+5. Compose, `.env.example`; walkthrough listing.
+
+**Kiểm chứng:**
+
+```powershell
+pnpm --filter @realestate/listing test; pnpm --filter @realestate/listing test:e2e
+pnpm --filter @realestate/listing test:infra
+pnpm lint; pnpm format:check; pnpm build; pnpm contracts:check
+```
+
+Compose profile `apps`: đặt một tin seed `HELD`, `held_until = now() - interval '10 minutes'`, `held_by_deposit_id` ngẫu nhiên (mô phỏng mồ côi); chờ ≤ 1 phút → tin `AVAILABLE`, log `warn` của listing có id tin; tin `HELD` còn hạn hoặc quá hạn dưới 5 phút không đổi.
+
+**DoD:** Test 48–54 của `RE.LISTING/Component_Class_Design.md §3` pass; mọi test listing pass; compose kiểm chứng đạt; walkthrough listing cập nhật (CLAUDE.md §8).

@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/listing/src/listing/` |
 | **Quy ước** | `standards/coding-convention.md`, `standards/non-functional-standards.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.2 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33 — `implementation/van-de-can-quyet-dinh.md`) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.3 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33; v2.3 job nhả giữ chỗ mồ côi: C28 — `implementation/van-de-can-quyet-dinh.md`) |
 
 ## 1. Cấu trúc
 
@@ -89,6 +89,20 @@ v2.2 (tiền cọc tự tính 10% giá thuê, C33):
 | Test đang gửi `depositAmountVnd` trong body (`dto/create-listing.dto.spec.ts`, `test/*.e2e-spec.ts`, `test/*.infra-spec.ts`) | Bỏ trường khỏi body; kiểm số tự tính. Test 27–30, 34 sửa theo v2.2 |
 | `test/helpers/listing-fixtures.ts` (chèn thẳng SQL, có cột `deposit_amount_vnd`) | Tin `RENT` ghi `depositOf(priceVnd)` để dữ liệu test khớp luật; tin `SALE` `NULL`. Fixture 5.000 tin của `listing-search.infra-spec.ts` (giá 2–10 triệu, cọc cố định) giữ nguyên: qua CHECK, DB không ép cọc = 10% (`API_Spec.md §7` mục 27) |
 | `entities/listing.entity.ts`, `dto/listing.dto.ts`, `listing-summary.dto.ts`, `internal-listing.dto.ts`, `services/listing-query.service.ts`, `listing-hold.service.ts` | Không đổi (vẫn đọc, trả `depositAmountVnd`) |
+
+v2.3 (`HoldReleaseJob`, C28):
+
+| File | Sửa |
+|---|---|
+| `package.json` | Thêm `@nestjs/schedule` 6.1.3 (cùng bản rental; `architecture.md §5`) |
+| `src/listing/jobs/interval-job.ts` (+ spec) | Khung chạy định kỳ như `services/rental/src/rental/jobs/interval-job.ts` (không chạy chồng, `0` tắt, lỗi chỉ log). Chép hay đưa vào template chốt ở `reuse-scan` (developer Bước 2a) |
+| `src/listing/jobs/hold-release.job.ts` (+ spec) | Mới: `HoldReleaseJob extends IntervalJob`; `runOnce()` một câu `API_Spec.md §2.3`, trả `{ released, ids }`; log `warn` khi ≥ 1 tin |
+| `src/config/env.validation.ts` (+ spec) | `LISTING_HOLD_RELEASE_INTERVAL_MS` (`0..3600000`, mặc định 60000), `LISTING_HOLD_RELEASE_GRACE_SECONDS` (`60..86400`, mặc định 300) |
+| `src/listing/listing.module.ts` | `ScheduleModule.forRoot()`, provider `HoldReleaseJob` + `HOLD_RELEASE_CONFIG` lấy từ `ConfigService` |
+| `src/database/migrations/1733700000000-listings-held-until-index.ts` | Mới (`API_Spec.md §6.5`) |
+| `test/setup-infra-env.ts`, `test/setup-env.ts` | `LISTING_HOLD_RELEASE_INTERVAL_MS=0`: job không tự chạy trong test (fixture `HELD` quá hạn của `listing-internal` không bị nhả giữa chừng, không làm lệch đếm truy vấn — tech-debt #26) |
+| `test/listing-hold-release.infra-spec.ts` | Mới: test 51–54 |
+| `.env.example` (gốc, listing), `infra/compose/docker-compose.yml` (khối `listing`) | Hai biến |
 
 ## 2. Sơ đồ lớp
 
@@ -175,6 +189,14 @@ classDiagram
 | 46 | v2.2: migration `1733600000000` trên tin `RENT` (kể cả xóa mềm) và `SALE`; có tin `RENT` < 500 000; CHECK; `down` | Cọc `RENT` = 10% giá, `SALE` giữ `null`, `updated_at` không đổi; có tin < 500 000 → lỗi, dữ liệu không đổi; CHECK chặn `INSERT` tin `RENT` 499 999; `down` bỏ CHECK |
 | 47 | v2.2: seed 30 tin; số truy vấn tạo, sửa | Cọc seed = `depositOf(priceVnd)`; số truy vấn theo `Processing_Flow.md §5` (không tăng) |
 
+| 48 | v2.3: `HoldReleaseJob.runOnce` (unit, DataSource giả) | Một truy vấn, tham số khoảng đệm đúng; trả số tin và id; log `warn` khi ≥ 1 tin, không log khi 0 |
+| 49 | v2.3: `IntervalJob` (unit) | `0` không đăng ký lịch; lượt trước chưa xong thì bỏ lượt mới; lỗi chỉ log `warn`, lượt sau vẫn chạy |
+| 50 | v2.3: biến môi trường (unit) | Mặc định 60000, 300; đệm < 60, chu kỳ âm hoặc > 3600000 → lỗi khởi động |
+| 51 | v2.3: tin `HELD` mồ côi quá `held_until` hơn đệm (Postgres thật) | `AVAILABLE`, `held_until`, `held_by_deposit_id` `NULL`, `version + 1`; kết quả có `id` và `oldDepositId` |
+| 52 | v2.3: tin `HELD` quá hạn dưới đệm; `HELD` còn hạn; `DEPOSITED`; `HIDDEN`; tin `HELD` đã xóa mềm | Không đổi gì (`version` giữ) |
+| 53 | v2.3: sau khi job nhả: đổi trạng thái đích `AVAILABLE` với `depositId` cũ; đích `DEPOSITED`; giữ chỗ đơn mới | `200`; `409 LISTING_INVALID_STATUS`; `200` (`HELD` mới) — C28 không còn kẹt |
+| 54 | v2.3: migration `1733700000000`; số truy vấn mỗi lượt | Index `ix_listings_held_until` có điều kiện `status = 'HELD'`; `down` bỏ index; 1 truy vấn mỗi lượt |
+
 ## 4. Đã chốt
 
-Xem `API_Spec.md §7` (2026-11-16, 2026-11-19, 2026-11-20, 2026-11-29, 2026-11-30).
+Xem `API_Spec.md §7` (2026-11-16, 2026-11-19, 2026-11-20, 2026-11-29, 2026-11-30 — C33 và C28).

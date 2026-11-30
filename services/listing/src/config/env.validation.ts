@@ -53,6 +53,11 @@ export interface EnvVars {
   LISTING_IMAGE_MAX_COUNT: number;
   /** Loại file ảnh được phép (Content-Type được ký vào presigned PUT). */
   LISTING_IMAGE_TYPES: string[];
+  // listing-service: nhả giữ chỗ mồ côi (RE.LISTING/API_Spec.md §2.3, §5, v2.3, C28)
+  /** Chu kỳ `HoldReleaseJob` (ms); `0` tắt lịch (test gọi `runOnce`). */
+  LISTING_HOLD_RELEASE_INTERVAL_MS: number;
+  /** Khoảng đệm sau `held_until` trước khi nhả tin `HELD` mồ côi (giây), tối thiểu 60. */
+  LISTING_HOLD_RELEASE_GRACE_SECONDS: number;
 }
 
 const optionalString = Joi.string().trim().empty('');
@@ -131,6 +136,11 @@ export const envSchema = Joi.object<EnvVars>({
         : names;
     }),
   S3_PRESIGN_TTL_SECONDS: Joi.number().integer().min(60).max(604800).default(900),
+
+  // --- listing-service: nhả giữ chỗ mồ côi (RE.LISTING §2.3, v2.3, C28) ---
+  LISTING_HOLD_RELEASE_INTERVAL_MS: Joi.number().integer().min(0).max(3600000).default(60000),
+  // Tối thiểu 60 giây: đệm 0 sẽ giành chỗ của đơn có thật mà rental (HoldExpiryJob) chưa kịp xử lý
+  LISTING_HOLD_RELEASE_GRACE_SECONDS: Joi.number().integer().min(60).max(86400).default(300),
 
   // --- listing-service: ảnh tin đăng ---
   LISTING_IMAGE_MAX_BYTES: Joi.number().integer().min(1).default(5242880),

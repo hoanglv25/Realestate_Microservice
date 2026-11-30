@@ -295,6 +295,9 @@ services:
       LISTING_IMAGE_MAX_BYTES: ${LISTING_IMAGE_MAX_BYTES:-5242880}
       LISTING_IMAGE_MAX_COUNT: ${LISTING_IMAGE_MAX_COUNT:-10}
       LISTING_IMAGE_TYPES: ${LISTING_IMAGE_TYPES:-image/jpeg,image/png,image/webp}
+      # Nhả giữ chỗ mồ côi (RE.LISTING §2.3, C28)
+      LISTING_HOLD_RELEASE_INTERVAL_MS: ${LISTING_HOLD_RELEASE_INTERVAL_MS:-60000}
+      LISTING_HOLD_RELEASE_GRACE_SECONDS: ${LISTING_HOLD_RELEASE_GRACE_SECONDS:-300}
     secrets: [jwt_public_key]
     # Khong co `ports:`: chi goi duoc trong mang realestate-net (qua api-gateway)
     depends_on:

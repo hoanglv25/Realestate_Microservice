@@ -63,6 +63,7 @@ Realestate_Microservice/
 │  │  └─ src/listing/
 │  │     ├─ controllers/ listings, listings.admin, listings.internal, locations (T2.6, RE.LOCATION — đề xuất)
 │  │     ├─ services/ listing-command, listing-query, listing-search.sql, listing-review, listing-image, listing-hold (+ .rules), location-query (T2.6)
+│  │     ├─ jobs/ interval-job, hold-release (T2.9, C28)
 │  │     └─ dto/ entities/ errors/ seed/
 │  │
 │  ├─ rental/                         ✓ T3.2 (lịch xem, saga luồng thành công, payment.deposited); + T3.3–T3.5. Cổng 3003, rental_db + Redis (RE.VIEWING, RE.DEPOSIT_SAGA, RE.DEPOSIT_LIFECYCLE)
@@ -114,7 +115,7 @@ Mỗi service có thêm: `Dockerfile`, `Dockerfile.dockerignore`, `package.json`
 | `src/<miền>/` | Module nghiệp vụ theo mẫu `services/identity/src/identity/` (`coding-convention.md §2`) |
 | `controllers/*.internal.controller.ts` | API cho service khác, `@Public`, `@ApiExcludeController`, gateway chặn |
 | `clients/` | Nơi duy nhất gọi service khác hoặc payOS. Listing và notification không có thư mục này |
-| `jobs/` | Công việc nền; chỉ rental có |
+| `jobs/` | Công việc nền: rental (hết hạn, đối soát, giải ngân), listing (T2.9: nhả giữ chỗ mồ côi) |
 | `domain/` | Hàm thuần, test không cần hạ tầng |
 | `http/` | Interceptor, pipe riêng của module (payment: đổi lỗi cỡ tệp multer sang mã của thiết kế) |
 | `errors/<miền>.errors.ts` | Mã lỗi `<MIỀN>_*`, khớp catalog trong `API_Spec.md` |

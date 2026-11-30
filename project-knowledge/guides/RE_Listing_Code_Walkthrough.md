@@ -4,15 +4,15 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-30 (T1.7: tiền cọc tự tính 10% giá thuê, giá thuê tối thiểu 500.000 đ) |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-30 (T1.7: tiền cọc tự tính 10% giá thuê; T2.9: `HoldReleaseJob` nhả giữ chỗ mồ côi, C28) |
 | **Thành phần** | `services/listing/` (cổng 3002, `listing_db` PostGIS, bucket `listing-images`) |
-| **Task** | T2.2 (CRUD, duyệt, ảnh), T2.3 (tìm kiếm PostGIS, `/internal/*`, giữ chỗ), T2.4 (seed 30 tin) và T2.6 (danh mục tỉnh/quận, tin dùng `cityId`/`districtId`), T2.7 (loại tin `RENT`/`SALE`, tin cần bán không có cọc), T2.8 (`bedrooms`, `bathrooms`, lọc tối thiểu) — `implementation/PHASE-2.md`; T1.4 (S3 trên Cloudflare R2, bỏ tạo bucket lúc khởi động), T1.7 (tiền cọc tự tính, C33) — `PHASE-1.md` |
-| **Thiết kế** | `design/LISTING/RE.LISTING/` v2.2, `design/LISTING/RE.LOCATION/` v1.0, ADR-0010, ADR-0015 (Proposed), ADR-0016; `design/SHARED/RE.SERVICE_TEMPLATE/` v2.2 |
-| **Commit / PR** | T2.2: PR #19. T2.3: PR #21. T2.4: PR #23. T2.6: PR #33. T2.7: PR #37. T2.8: PR #38. T1.7: chưa có (nhánh `feature/T1.7-deposit-ten-percent`) |
+| **Task** | T2.2 (CRUD, duyệt, ảnh), T2.3 (tìm kiếm PostGIS, `/internal/*`, giữ chỗ), T2.4 (seed 30 tin) và T2.6 (danh mục tỉnh/quận, tin dùng `cityId`/`districtId`), T2.7 (loại tin `RENT`/`SALE`, tin cần bán không có cọc), T2.8 (`bedrooms`, `bathrooms`, lọc tối thiểu), T2.9 (job nhả giữ chỗ mồ côi, C28) — `implementation/PHASE-2.md`; T1.4 (S3 trên Cloudflare R2, bỏ tạo bucket lúc khởi động), T1.7 (tiền cọc tự tính, C33) — `PHASE-1.md` |
+| **Thiết kế** | `design/LISTING/RE.LISTING/` v2.3, `design/LISTING/RE.LOCATION/` v1.0, ADR-0010, ADR-0015 (Proposed), ADR-0016; `design/SHARED/RE.SERVICE_TEMPLATE/` v2.2 |
+| **Commit / PR** | T2.2: PR #19. T2.3: PR #21. T2.4: PR #23. T2.6: PR #33. T2.7: PR #37. T2.8: PR #38. T1.7: PR #41. T2.9: chưa có (nhánh `feature/T2.9-release-expired-holds`) |
 
 ## 1. Luồng chung
 
-Chủ trọ gọi gateway (8080) với JWT. Gateway kiểm chữ ký và vai trò thô theo `routes.ts`, rồi chuyển cho listing. Listing kiểm lại JWT bằng khóa công khai (`JwtAuthGuard`, `@Roles`), kiểm **chủ sở hữu** bằng `sub` (không bao giờ từ body, BR-03), rồi ghi bằng **một câu SQL có điều kiện**. Ảnh đi thẳng từ trình duyệt lên S3 bằng presigned PUT; listing chỉ cấp URL và kiểm lại bằng `HeadObject`. Sản phẩm và tin đăng là một bản ghi `listings` (ADR-0010). Listing không phát và không nghe sự kiện, không gọi service khác. Từ T2.7 mỗi tin có `listingType`: `RENT` (cho thuê, như trước) hoặc `SALE` (cần bán): tin `SALE` đi cùng luồng tạo/duyệt/ảnh/tìm kiếm nhưng không có tiền cọc và giữ chỗ luôn `409`, nên không bao giờ có đơn đặt cọc. Từ T1.7 chủ trọ **không nhập** tiền cọc: listing tự tính `depositOf(priceVnd)` = 10% giá thuê (làm tròn tới 1.000 đ) khi tạo tin `RENT` và mỗi lần sửa giá, ghi cùng câu `INSERT`/`UPDATE`; body có `depositAmountVnd` → `400` trường lạ; giá thuê tin `RENT` ≥ 500.000 đ.
+Chủ trọ gọi gateway (8080) với JWT. Gateway kiểm chữ ký và vai trò thô theo `routes.ts`, rồi chuyển cho listing. Listing kiểm lại JWT bằng khóa công khai (`JwtAuthGuard`, `@Roles`), kiểm **chủ sở hữu** bằng `sub` (không bao giờ từ body, BR-03), rồi ghi bằng **một câu SQL có điều kiện**. Ảnh đi thẳng từ trình duyệt lên S3 bằng presigned PUT; listing chỉ cấp URL và kiểm lại bằng `HeadObject`. Sản phẩm và tin đăng là một bản ghi `listings` (ADR-0010). Listing không phát và không nghe sự kiện, không gọi service khác. Từ T2.9 listing có một công việc nền: `HoldReleaseJob` mỗi phút nhả tin `HELD` mồ côi (rental không có đơn) đã quá `held_until` hơn 5 phút (C28). Từ T2.7 mỗi tin có `listingType`: `RENT` (cho thuê, như trước) hoặc `SALE` (cần bán): tin `SALE` đi cùng luồng tạo/duyệt/ảnh/tìm kiếm nhưng không có tiền cọc và giữ chỗ luôn `409`, nên không bao giờ có đơn đặt cọc. Từ T1.7 chủ trọ **không nhập** tiền cọc: listing tự tính `depositOf(priceVnd)` = 10% giá thuê (làm tròn tới 1.000 đ) khi tạo tin `RENT` và mỗi lần sửa giá, ghi cùng câu `INSERT`/`UPDATE`; body có `depositAmountVnd` → `400` trường lạ; giá thuê tin `RENT` ≥ 500.000 đ.
 
 Hai luồng thêm ở T2.3. **Tìm kiếm** (`GET /listings`, công khai): `SearchListingsQuery` kiểm tham số, `buildSearchSql` dựng hai câu `count` và `data` dùng chung một `WHERE`, `ST_DWithin` trên `geography` dùng index GiST, ảnh bìa lấy bằng `LEFT JOIN LATERAL` trong cùng câu `data` (2 truy vấn, không tăng theo số tin). **API nội bộ** (`/internal/listings/*`, chỉ rental gọi qua mạng Docker, gateway trả 404 từ ngoài): bản chụp, giữ chỗ, đổi trạng thái theo đơn; quyết định "còn trống hay không" nằm ở một câu `UPDATE ... WHERE` (BR-05, BR-06).
 
@@ -82,7 +82,7 @@ services/listing/
 │  ├─ database/migrations/ 1733000000000-create-listings.ts, 1733100000000-add-listing-search-indexes.ts,
 │  │                       1733200000000-create-locations.ts, 1733300000000-listings-location-ids.ts,  # T2.6
 │  │                       1733400000000-listings-listing-type.ts (T2.7), 1733500000000-listings-rooms.ts (T2.8),
-│  │                       1733600000000-listings-deposit-ten-percent.ts (T1.7)
+│  │                       1733600000000-listings-deposit-ten-percent.ts (T1.7), 1733700000000-listings-held-until-index.ts (T2.9)
 │  └─ listing/
 │     ├─ listing.module.ts
 │     ├─ config/listing.env.ts (+ spec)
@@ -90,11 +90,12 @@ services/listing/
 │     ├─ services/ listing-command, listing-review, listing-image, listing-query, listing-hold,
 │     │            listing.presenter, listing-edit.rules, listing-image.rules, listing-hold.rules,
 │     │            listing-search.sql, listing.sql, location-query (T2.6), listing-deposit.rules (T1.7)
+│     ├─ jobs/ interval-job (chép từ rental), hold-release (T2.9)
 │     ├─ dto/ (search-listings.query, listing-summary.dto, internal-listing.dto, city, district, list-districts.query, ...)
 │     ├─ entities/ (listing, listing-image, city, district) errors/
 │     └─ seed/ seed-listings.data.ts, seed-listings.ts (+ spec)     # T2.4: 30 tin Hà Nội
 │  └─ scripts/ export-openapi.ts, seed-listings.ts              # `pnpm openapi:export`, `pnpm seed:listings`
-├─ test/ (template + listing-crud, listing-search, listing-internal, seed-listings, location, listing-location-migration, listing-type-migration, listing-rooms-migration, listing-deposit-migration (T1.7) .infra-spec.ts + helpers/listing-fixtures.ts)
+├─ test/ (template + listing-crud, listing-search, listing-internal, seed-listings, location, listing-location-migration, listing-type-migration, listing-rooms-migration, listing-deposit-migration (T1.7), listing-hold-release (T2.9) .infra-spec.ts + helpers/listing-fixtures.ts)
 ├─ Dockerfile, package.json, .env.example
 ```
 
@@ -165,6 +166,11 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | T1.7 ở các file đã có | `create-listing.dto.ts`: bỏ `depositAmountVnd`, `NoDepositForSale`, `checksDeposit`; `priceVnd` thêm `@Validate(MinRentPrice)` (chỉ khi `listingType = RENT`). `update-listing.dto.ts` không sửa (thừa hưởng qua `PartialType`). `listing-command.service.ts`: `create` ghi `depositOf`; `update` kiểm mục 2b (`rentPriceTooLow`, sau `404`/`403`, trước 2a) trên dòng đã khóa, đổi giá tin `RENT` thì thêm `deposit_amount_vnd = $n` vào cùng `UPDATE`; `COLUMN_OF`, `toEditable` bỏ cọc. `listing-edit.rules.ts`: `EditableFields` bỏ `depositAmountVnd`. Seed: 30 tin bỏ cọc, `seed-listings.ts` ghi `depositOf(l.priceVnd)` | Route 1, 2, `pnpm seed:listings` | Số truy vấn không đổi (đo: tạo 3, sửa 3–4) |
 | `test/listing-deposit-migration.infra-spec.ts` | T1.7 test 46: chạy tới trước v2.2, chèn tin `RENT` (cọc sai, giá `.5`, xóa mềm) và `SALE`; chạy v2.2 → cọc đúng, `SALE` `NULL`, `updated_at`/`version` giữ, CHECK chặn 499 999; `down`, `up` lại. Ca thứ hai: tin `RENT` 499 999 (xóa mềm) → migration lỗi, dữ liệu và bảng `migrations` không đổi | `pnpm test:infra` | Log "Migration … failed" khi chạy test là ca lỗi cố ý |
 | T1.7 ở test đã có | `listing-crud.infra-spec.ts`: body không còn cọc; test 27–30 sửa theo v2.2; khối mới test 41–44, 47 (cọc tự tính, gửi cọc → `400`, giá tối thiểu, sửa giá, thứ tự `404 → 403 → 2b → 2a`, số truy vấn). `listing-internal.infra-spec.ts` test 45. `helpers/listing-fixtures.ts`: tin `RENT` không ghi cọc → `depositOf(priceVnd)`. `seed-listings.infra-spec.ts`: cọc seed = `depositOf` | `pnpm test:infra` | Fixture tìm kiếm 5.000 tin giữ cọc cố định: DB không ép cọc = 10% (`RE.LISTING §7` mục 27) |
+| `src/listing/jobs/interval-job.ts` (+ spec) | T2.9: khung chạy định kỳ chép nguyên từ `services/rental/src/rental/jobs/interval-job.ts` — đăng ký `setInterval` vào `SchedulerRegistry` lúc khởi động, `0` = tắt, lượt trước chưa xong thì bỏ lượt mới, lỗi chỉ log `warn`, dọn khi tắt. Spec 5 ca (test 49) | `HoldReleaseJob` kế thừa | Trùng với rental: tech-debt #29 (đưa vào `_template-nest`) |
+| `src/listing/jobs/hold-release.job.ts` (+ spec) | T2.9 (`RE.LISTING §2.3`): `runOnce()` một câu `WITH o AS (SELECT ...) UPDATE listings ... RETURNING` đưa tin `HELD` quá `held_until` + `graceSeconds` về `AVAILABLE`, xóa `held_*`, `version + 1`; trả `{ released, ids }`; ≥ 1 tin → log `warn` kèm id và `oldDepositId`. Spec 5 ca (test 48) | `ListingModule` (provider + `HOLD_RELEASE_CONFIG`), lịch `LISTING_HOLD_RELEASE_INTERVAL_MS` | 1 truy vấn mỗi lượt, dùng `ix_listings_held_until` |
+| `src/database/migrations/1733700000000-listings-held-until-index.ts` | T2.9: partial index `ix_listings_held_until (held_until) WHERE status = 'HELD' AND deleted_at IS NULL`; `down` bỏ index | `pnpm migration:run` | Không đổi dữ liệu |
+| T2.9 ở các file đã có | `package.json` thêm `@nestjs/schedule` 6.1.3; `config/env.validation.ts` hai biến (chu kỳ `0..3600000`, mặc định 60000; đệm `60..86400`, mặc định 300) + 8 ca test (test 50); `listing.module.ts` `ScheduleModule.forRoot()`, `HoldReleaseJob`; `test/setup-env.ts`, `setup-infra-env.ts` đặt chu kỳ `0`; `.env.example` gốc và listing, compose khối `listing` | | Lịch tắt trong test để fixture `HELD` quá hạn không bị nhả giữa chừng |
+| `test/listing-hold-release.infra-spec.ts` | T2.9 test 51–54 với Postgres thật: tin mồ côi quá đệm → `AVAILABLE`; quá hạn dưới đệm, còn hạn, `DEPOSITED`, `HIDDEN`, đã xóa mềm → không đổi; sau khi nhả đẩy `AVAILABLE` đơn cũ `200`, `DEPOSITED` `409`, giữ chỗ đơn mới `200`; 1 truy vấn; index và `down` | `pnpm test:infra` | |
 | `.env.example`, `Dockerfile` | Cấu hình dev, ảnh Docker | | |
 | `infra/compose/docker-compose.yml` (khối `listing`) | Service `re-listing`, không publish cổng; `S3_*` lấy từ `.env` (R2, T1.4) | gateway gọi `http://listing:3002` | Chạy kèm `--profile dev` (cần `postgres`; không còn container `s3`) |
 
@@ -215,6 +221,10 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | T1.7: chia `/ 10_000` rồi `Math.round`, không nhân `0,1` | Phần lẻ `.5` (dư 5 000) biểu diễn chính xác; khớp `ROUND(numeric)` của Postgres trong migration | `priceVnd * 0.1` (sai số số thực ở mốc `.5`) | test 40, 46 |
 | T1.7: DB chỉ CHECK giá tối thiểu, không CHECK "cọc = 10%" | Luật tính ở một hàm; fixture test chèn SQL không bị ràng buộc | CHECK cứng (phải sửa fixture 5.000 tin) | A chốt sau review thiết kế (`RE.LISTING §7` mục 27) |
 | T1.7: migration dừng khi gặp tin `RENT` < 500.000 đ, không tự sửa giá | Giá là dữ liệu của chủ trọ; tự nâng giá là đổi nội dung tin | Nâng lên 500.000; xóa tin | C33 |
+| T2.9: tin `HELD` mồ côi do listing tự nhả bằng job (phương án (c) của C28) | Rental không biết tin mồ côi (không có đơn); saga chặn bản chụp `HELD` nên A9 không chạy; giao diện thấy `HELD` ẩn nút đặt cọc, nên phải sửa thật cột `status` | (a) bản chụp thêm `heldUntil` (đổi hợp đồng, tin vẫn hiện "đang giữ"); (b) bản chụp trả trạng thái hiệu lực (đổi nghĩa trường) | C28, `RE.LISTING §2.3` |
+| T2.9: khoảng đệm 5 phút sau `held_until` | Tại `held_until` listing không phân biệt tin mồ côi với tin có đơn rental đang xử lý (hủy link, webhook `PAID` đang tới); `HoldExpiryJob` của rental chạy mỗi 5 giây nên trong đệm tin có đơn đã được nhả; link payOS hết hạn đúng `held_until` | Nhả ngay lúc hết hạn (giành chỗ của người vừa trả tiền) | A chốt 2026-11-30 |
+| T2.9: điều kiện lặp ở CTE và ở dòng đích | Sau khi khóa dòng Postgres đánh giá lại điều kiện trên `l`; lời giữ chỗ của rental chen vào thì dòng bị loại | `SELECT ... FOR UPDATE` rồi `UPDATE` riêng (2 truy vấn) | `RE.LISTING §2.3` |
+| T2.9: chép `IntervalJob` từ rental, không import | Mỗi service build, deploy riêng; không import chéo (CLAUDE.md §8); khung chưa có trong template | Đưa vào `_template-nest` ngay (rộng hơn C28) | Reuse Report T2.9, tech-debt #29 |
 
 ## 5. Câu hỏi vấn đáp
 
@@ -253,6 +263,11 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | Vì sao giá thuê tối thiểu 500.000 đ? | Để cọc ≥ 50.000 đ (C33); tin cần bán không áp | BR-04, test 43 |
 | Nâng cấp DB đang có tin giá thấp thì sao? | Migration báo lỗi kèm số tin và id, hoàn tác toàn bộ; sửa giá rồi chạy lại | `1733600000000`, test 46 |
 | Làm tròn ở code và ở SQL có lệch nhau không? | Không: cùng làm tròn `.5` lên với số dương (`Math.round`, `ROUND(numeric)`); test 40 và 46 cùng mốc 2 345 000 → 235 000 | `listing-deposit.rules.ts`, migration |
+| Tin đang "giữ chỗ" mà người thuê bỏ đi thì sao? | Có đơn: `HoldExpiryJob` của rental hủy link, đơn `EXPIRED`, tin về `AVAILABLE` vài giây sau hạn. Không có đơn (mồ côi): `HoldReleaseJob` của listing nhả sau hạn + 5 phút | `RE.LISTING §2.3`, `Processing_Flow §7` |
+| Khi nào có tin `HELD` mồ côi? | Listing đã giữ chỗ nhưng rental không có đơn: rental timeout ở lời giữ chỗ, ghi đơn lỗi rồi nhả chỗ cũng lỗi, hoặc rental tắt giữa hai bước | C28 |
+| Vì sao không nhả ngay lúc hết hạn? | Người thuê có thể vừa trả tiền trước hạn mà webhook chưa tới; rental cần thời gian xử lý đơn có thật. Đệm 5 phút tách rõ: trong đệm là việc của rental, sau đệm là tin rental không quản | `RE.LISTING §2.3` |
+| Job chạy cùng lúc với lời giữ chỗ thì sao? | Một câu `UPDATE` có điều kiện; Postgres khóa dòng, câu sau đánh giá lại điều kiện nên không ghi chồng | test 53 |
+| Chạy nhiều bản sao listing thì job có chạy trùng không? | Có thể chạy cùng lúc nhưng vẫn đúng: lần thứ hai không khớp dòng nào vì tin đã `AVAILABLE` | `RE.LISTING §2.3` |
 
 ## 6. Hạn chế đã biết
 
@@ -280,3 +295,6 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | DB không ép cọc = 10% giá (T1.7) | Dữ liệu chèn thẳng SQL có thể lệch luật | Mọi đường ghi của ứng dụng đi qua `depositOf`; migration v2.2 tính lại dữ liệu cũ |
 | Migration v2.2 `down` không khôi phục tiền cọc cũ | Chỉ dữ liệu dev | Giữ nguyên |
 | Giao diện cũ còn gửi `depositAmountVnd` nhận `400` | Tạo/sửa tin lỗi cho tới khi repo `real-estate` bỏ ô tiền cọc | Sửa giao diện cùng đợt (`RE.LISTING` CHANGELOG v2.2) |
+| T2.9: webhook `PAID` tới trễ hơn khoảng đệm sau `held_until` (tiền vào trước hạn) | Tin có thể đã bị job nhả và người khác giữ; rental đẩy `DEPOSITED` nhận `409` (C20) | Hiếm; xử lý tay bằng hoàn tiền (`RE.LISTING §2.3`) |
+| T2.9: khung `IntervalJob` có hai bản (rental, listing) | Sửa một bản phải nhớ sửa bản kia | Đưa vào `_template-nest` (tech-debt #29) |
+| T2.9: tin mồ côi vẫn hiện "đang giữ" tới khi job nhả (tối đa đệm + một chu kỳ, ~6 phút) | Người dùng chờ vài phút | Chấp nhận (ca hiếm) |
