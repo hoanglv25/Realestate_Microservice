@@ -1,6 +1,6 @@
 ---
-task: T4.2 notification — consumer, API thông báo
-updated: 2026-11-30 23:30
+task: T4.3 Thử lại, DLQ, kiểm chứng (notification)
+updated: 2026-12-01 00:10
 percent: 95
 ---
 
@@ -8,14 +8,14 @@ percent: 95
 - A commit, push, PR vào `develop`.
 
 ## Đã xong (phiên này)
-- Thiết kế v1.2, C35, C36, tách T4.4a/T4.4b; scaffold; migration; module thông báo; test unit 29, infra 15 (+ messaging, storage = 28 trên máy A); e2e 116.
-- Compose, CI, `.env.example`, README; kiểm chứng compose đầu-cuối 8 loại thông báo khớp kỳ vọng.
-- Walkthrough `RE_Notification_Code_Walkthrough.md`; code-review 0 CRITICAL, 0 MAJOR; sửa đếm `createMany`.
-- Trang test local `scripts/notification-test-ui/` (exclude khỏi git).
+- Tick T4.2 (PR #49). Thiết kế `RE.NOTIFICATION` v1.3, `RE.MESSAGING` v1.2; C37 (kiểm payload cách a), C38 (vhost test).
+- `payload-rules.ts` + 50 test (đối chiếu schema); test 3 infra; `notification-broker.infra-spec.ts` (test 7, E9).
+- vhost `realestate_test`: compose `rabbitmq-init`, `.env.example`, `check-infra`, `setup-infra-env.ts` ×7; tech-debt #30 resolved.
+- Máy A: `infra:check` 27/27; `test:infra` 7 gói xanh (notification 35/35); dev 11 = 11; 3 ảnh RabbitMQ UI + log.
+- Walkthrough notification cập nhật; code-review 0 CRITICAL, 0 MAJOR.
 
 ## Còn lại
-- Commit, PR, merge; tick T4.2 ở `implementation/progress.md` sau merge.
-- Tiếp T4.3 (retry, DLQ, kiểm chứng) hoặc T4.4a (WebSocket).
+- Commit, PR, merge; tick T4.3 sau merge. Giao T4.4b (chat); làm T4.4a.
 
 ## Blockers
 _không có_

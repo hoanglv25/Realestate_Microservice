@@ -18,9 +18,11 @@ const databaseUrl =
   `postgres://${need('LISTING_DB_USER')}:${need('LISTING_DB_PASSWORD')}` +
   `@localhost:${need('POSTGRES_PORT')}/${need('LISTING_DB_NAME')}` +
   `?options=${encodeURIComponent(`-c search_path=${INFRA_TEST_SCHEMA},public`)}`;
+// RabbitMQ: vhost RIÊNG cho test (C38, RABBITMQ_TEST_VHOST, mặc định realestate_test — rabbitmq-init tạo cùng topology),
+// để relay trong test không đổ sự kiện giả vào queue của dev (tech-debt #30).
 const rabbitUrl =
   `amqp://${need('RABBITMQ_USER')}:${need('RABBITMQ_PASSWORD')}` +
-  `@localhost:${need('RABBITMQ_PORT')}/${encodeURIComponent(root.RABBITMQ_VHOST ?? '/')}`;
+  `@localhost:${need('RABBITMQ_PORT')}/${encodeURIComponent(root.RABBITMQ_TEST_VHOST ?? 'realestate_test')}`;
 
 Object.assign(process.env, {
   // API nội bộ (ADR-0017): test gọi /internal/* với vai rental (TEST_INTERNAL_TOKEN); OTHER_CALLER để thử 403.

@@ -185,6 +185,31 @@ describe('notification với hạ tầng thật', () => {
       expect(await rows('source_event_id = $1', [e.eventId])).toHaveLength(0);
     });
 
+    it.each<[string, Payload]>([
+      ['payment.deposited', { amountVnd: 'abc' }],
+      ['payment.deposited', { amountVnd: 0 }],
+      ['rental.viewing-cancelled', { reason: 'XYZ' }],
+      ['payment.withdrawal-requested', { withdrawalId: 'khong-phai-uuid' }],
+    ])(
+      'test 3: %s với %j -> DLQ ngay, không ghi dòng, không ghi processed_events',
+      async (type, over) => {
+        const e = event(type, { tenantId: randomUUID(), ownerId: randomUUID(), ...over });
+        expect(await deliver(e)).toBe('dead-lettered');
+        expect(await rows('source_event_id = $1', [e.eventId])).toHaveLength(0);
+        const processed = await pg.query(`SELECT 1 FROM processed_events WHERE event_id = $1`, [
+          e.eventId,
+        ]);
+        expect(processed.rowCount).toBe(0);
+      },
+    );
+
+    it('trường lạ trong payload được bỏ qua: vẫn tạo thông báo', async () => {
+      const tenantId = randomUUID();
+      const e = event('payment.deposited', { tenantId, newOptionalField: 'x' });
+      expect(await deliver(e)).toBe('processed');
+      expect(await rows('user_id = $1', [tenantId])).toHaveLength(1);
+    });
+
     it('số truy vấn mỗi sự kiện: processed_events + một INSERT nhiều dòng = 2', async () => {
       const e = event('rental.deposit-released', { tenantId: randomUUID(), ownerId: randomUUID() });
       expect(await countQueries(() => deliver(e))).toBe(2);

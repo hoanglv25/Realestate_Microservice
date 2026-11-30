@@ -131,6 +131,13 @@ foreach ($q in $expectedBindings.Keys) {
   Write-Result ($actual -eq $expectedBindings[$q]) "rabbitmq: binding cua $q dung" "thuc te: $actual"
 }
 
+# vhost cho test:infra (C38): ton tai, co cung queue voi vhost dev
+$tv = if ($cfg['RABBITMQ_TEST_VHOST']) { $cfg['RABBITMQ_TEST_VHOST'] } else { 'realestate_test' }
+$vhosts = (Invoke-Docker @('exec', 're-rabbitmq', 'rabbitmqctl', 'list_vhosts', 'name', '--no-table-headers')).Out -split "`n" | ForEach-Object { $_.Trim() }
+Write-Result ($vhosts -contains $tv) "rabbitmq: vhost test $tv ton tai"
+$tqs = (Invoke-Docker @('exec', 're-rabbitmq', 'rabbitmqctl', 'list_queues', '-p', $tv, 'name', '--no-table-headers')).Out -split "`n" | ForEach-Object { $_.Trim() }
+Write-Result (($tqs -contains 'notification.events') -and ($tqs -contains 'rental.payment-events')) "rabbitmq: vhost test $tv co cung queue voi dev"
+
 # ---------------- Tong ket ----------------
 Write-Host ''
 $total = $script:pass + $script:fail
