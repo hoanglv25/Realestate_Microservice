@@ -410,6 +410,37 @@ services:
         condition: service_healthy
     networks: [realestate-net]
 
+  # notification: thong bao tu su kien (T4.2, RE.NOTIFICATION). Nghe queue notification.events; khong Redis, khong S3.
+  # WebSocket /ws (T4.4a) va chat (T4.4b) se them vao cung service nay.
+  notification:
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: services/notification/Dockerfile
+    container_name: re-notification
+    profiles: [apps]
+    environment:
+      SERVICE_NAME: notification
+      PORT: '3005'
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://${NOTIFICATION_DB_USER:?thieu NOTIFICATION_DB_USER}:${NOTIFICATION_DB_PASSWORD:?thieu NOTIFICATION_DB_PASSWORD}@postgres:5432/${NOTIFICATION_DB_NAME:?thieu NOTIFICATION_DB_NAME}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?thieu RABBITMQ_USER}:${RABBITMQ_PASSWORD:?thieu RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-domain.events}
+      RABBITMQ_QUEUE: notification.events
+      # notification chi KIEM token (khoa cong khai), khong ky
+      JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
+      JWT_ISSUER: ${JWT_ISSUER:?thieu JWT_ISSUER}
+    secrets: [jwt_public_key]
+    # Khong co `ports:`: goi qua api-gateway (/api/v1/notifications)
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      rabbitmq-init:
+        condition: service_completed_successfully
+    networks: [realestate-net]
+
   # api-gateway: diem vao duy nhat cho client. Khong dung DB, Redis, RabbitMQ, S3.
   api-gateway:
     <<: *restart

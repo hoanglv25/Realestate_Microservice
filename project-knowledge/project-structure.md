@@ -87,10 +87,10 @@ Realestate_Microservice/
 │  │     ├─ http/receipt-too-large.interceptor.ts
 │  │     └─ entities/ dto/ errors/ config/
 │  │
-│  └─ notification/                   + cổng 3005, notification_db (RE.NOTIFICATION, RE.CHAT)
+│  └─ notification/                   ✓ cổng 3005, notification_db (RE.NOTIFICATION T4.2; realtime T4.4a, chat T4.4b chưa có)
 │     └─ src/
 │        ├─ notification/ controllers/ services/ events/ (domain-events.handler, message-templates)
-│        │               realtime/realtime.gateway.ts entities/ errors/
+│        │               entities/ errors/ dto/; + realtime/realtime.gateway.ts (T4.4a)
 │        └─ chat/ controllers/ services/ (conversation, message) entities/ dto/
 │
 ├─ docs/                              ✓ tài liệu cũ: architecture/, adr/, pm/, runbook/, Bao_cao_Real-estate.docx
