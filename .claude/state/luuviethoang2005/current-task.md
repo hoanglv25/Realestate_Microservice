@@ -79,7 +79,7 @@ Playbook bật: `tdd` (`warn`). Nơi chạy: `test`, `test:e2e`, lint, build tro
 
 - Máy A: `pnpm --filter @realestate/listing test:infra` → 12 suite, **172/172 PASS** (gồm `listing-hold-release` test 51–54; số truy vấn các route không đổi).
 - Bản sao Linux: `test` 489 PASS / 6 fail môi trường (`env.bootstrap`, mốc 471/6); `test:e2e` 114/114; `tsc` 0; eslint 0; prettier sạch; `build` OK; `contracts:check` 4 spec OK.
-- Compose (máy A): migration `1733700000000` chạy; tin `…001` `HELD` quá hạn 10 phút (UUID đơn ngẫu nhiên) → `AVAILABLE`, `held_until` trống sau ≤ 70 giây; tin `…002` quá hạn 2 phút vẫn `HELD`. Dòng log `warn` chưa lọc được bằng `Select-String "mồ côi"` (nghi mã hóa PowerShell) — A kiểm lại bằng `Select-String "HoldReleaseJob"`.
+- Compose (máy A): migration `1733700000000` chạy; tin `…001` `HELD` quá hạn 10 phút (UUID đơn ngẫu nhiên) → `AVAILABLE`, `held_until` trống sau ≤ 70 giây; tin `…002` quá hạn 2 phút vẫn `HELD`. Log `warn` (07:17:07Z, context `HoldReleaseJob`): "Nhả 1 tin HELD mồ côi quá held_until + 300 giây: c0000000-…-000000000001 (đơn cũ 0a92e9e2-…)". Lọc theo chữ có dấu thất bại do console PowerShell không ở UTF-8 (`[Console]::OutputEncoding = [Text.Encoding]::UTF8`), log vẫn đúng.
 
 ## Code review 5 chiều (2026-11-30)
 
