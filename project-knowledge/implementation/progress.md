@@ -50,6 +50,7 @@
 - [x] T2.6 listing: danh mục tỉnh/thành, quận/huyện; tin dùng `cityId`, `districtId` — A (2026-11-26, PR #33, `6eebad3`; ngoài kế hoạch, C25, ADR-0015)
 - [x] T2.7 listing: loại tin `listingType` (`RENT`, `SALE`) — A (2026-11-29, PR #37, `e646296`; ngoài kế hoạch, C31)
 - [x] T2.8 listing: số phòng ngủ, phòng tắm — A (2026-11-29, PR #38, `0c854ad`; ngoài kế hoạch, C32)
+- [ ] T2.9 listing: job nhả tin `HELD` mồ côi quá hạn — A (ngoài kế hoạch, C28 2026-11-30)
 
 ## Phase 3 — rental, payment
 
