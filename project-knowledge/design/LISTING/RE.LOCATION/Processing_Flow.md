@@ -4,7 +4,7 @@
 |---|---|
 | **Chức năng** | Đọc danh mục tỉnh/thành, quận/huyện để chọn trong form tạo/sửa tin và bộ lọc tìm kiếm |
 | **Tham chiếu** | `API_Spec.md`, `Component_Class_Design.md`, `RE.LISTING/Processing_Flow.md §5` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-26 — v1.0 (đề xuất, chờ A duyệt) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-26 — v1.0 (A duyệt 2026-11-30, C25) |
 
 ## 1. Form tạo tin chọn địa chỉ
 

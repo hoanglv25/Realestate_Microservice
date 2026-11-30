@@ -7,7 +7,7 @@
 | **Quy tắc** | FR03 (lọc theo quận); không có `BR-xx` |
 | **Quyết định** | ADR-0015 (Proposed): địa giới trước 1/7/2025, tin tham chiếu bằng id; ADR-0005 (khóa ngoại chỉ trong một service) |
 | **CSDL** | `listing_db` / `listing_user`: `cities`, `districts` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-26 — v1.0 (đề xuất, chờ A duyệt: `implementation/van-de-can-quyet-dinh.md` C25) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-26 — v1.0 (A duyệt 2026-11-30: `implementation/van-de-can-quyet-dinh.md` C25) |
 
 > Danh mục là **dữ liệu tham chiếu chỉ đọc**: nạp trong migration, không có API ghi, không sửa lúc chạy.
 > Địa giới theo mô hình 3 cấp **trước 1/7/2025** (tỉnh/thành → quận/huyện/thị xã/thành phố thuộc tỉnh), 5 tỉnh/thành (§6).
@@ -110,7 +110,7 @@ CREATE INDEX ix_districts_city ON districts (city_id, sort_order, id);     -- ro
 
 "Tân Phú" có ở Hồ Chí Minh và Đồng Nai: hợp lệ vì ràng buộc duy nhất là `(city_id, name)`.
 
-## 7. Đã chốt (người dùng trả lời 2026-11-26, chờ A xác nhận ở C25)
+## 7. Đã chốt (người dùng trả lời 2026-11-26, A xác nhận 2026-11-30 ở C25)
 
 1. Mô hình tỉnh → quận/huyện cũ (khớp cột, seed, FR03 "lọc theo quận"), không theo 34 tỉnh + phường/xã.
 2. Năm tỉnh/thành: Hà Nội, Hồ Chí Minh, Đà Nẵng, Bình Dương, Đồng Nai.

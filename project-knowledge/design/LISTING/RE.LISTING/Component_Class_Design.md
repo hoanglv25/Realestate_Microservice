@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/listing/src/listing/` |
 | **Quy ước** | `standards/coding-convention.md`, `standards/non-functional-standards.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.3 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33; v2.3 job nhả giữ chỗ mồ côi: C28 — `implementation/van-de-can-quyet-dinh.md`) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.3 (v1.5: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33; v2.3 job nhả giữ chỗ mồ côi: C28 — `implementation/van-de-can-quyet-dinh.md`) |
 
 ## 1. Cấu trúc
 

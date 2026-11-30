@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/payment/src/payment/` |
 | **Quy ước** | `standards/coding-convention.md §4`, `standards/reliability-standard.md §3` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.4 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v1.5 |
 
 ## 1. Cấu trúc
 

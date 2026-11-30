@@ -7,7 +7,7 @@
 | **Quy tắc** | BR-03, BR-04 (v2.2), BR-05, BR-06, BR-09 (v2.3), BR-14 |
 | **Quyết định** | ADR-0010 (gộp sản phẩm vào listing), ADR-0016 (S3 trên Cloudflare R2, thay ADR-0007) |
 | **CSDL** | `listing_db` / `listing_user` (PostGIS, pgcrypto); S3 bucket `listing-images` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.3 (phần v1.5 chờ A duyệt: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33; v2.3 job nhả giữ chỗ mồ côi: C28 — `implementation/van-de-can-quyet-dinh.md`) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.3 (v1.5: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33; v2.3 job nhả giữ chỗ mồ côi: C28 — `implementation/van-de-can-quyet-dinh.md`) |
 
 > Báo cáo v2 Bảng 3.8 chỉ liệt kê **thao tác**. Đường dẫn chốt 2026-11-12 (A6); tên trường, giá trị chốt 2026-11-16.
 
@@ -453,9 +453,9 @@ Seed `seed:listings` (T2.4) giữ tên trong `seed-listings.data.ts` và ghi `ci
 
 ## 8. Điểm [cần xác nhận]
 
-v1.5 (người dùng trả lời 2026-11-26, chờ A duyệt ở `implementation/van-de-can-quyet-dinh.md` C25):
+v1.5 (người dùng trả lời 2026-11-26, A duyệt 2026-11-30 ở `implementation/van-de-can-quyet-dinh.md` C25):
 
-1. Đổi hợp đồng công khai (MAJOR): body route 1, 2 và query route 11 dùng `cityId`, `districtId` thay chuỗi `city`, `district`; `listings` bỏ hai cột chuỗi. Đổi hành vi đã merge ở T2.2, T2.3 nên cần A chốt (CLAUDE.md §8 NEVER). Giao diện (repo `real-estate`) phải sửa form tạo/sửa tin và bộ lọc tìm kiếm cùng đợt.
+1. ~~Đổi hợp đồng công khai (MAJOR): body route 1, 2 và query route 11 dùng `cityId`, `districtId` thay chuỗi `city`, `district`; `listings` bỏ hai cột chuỗi. Đổi hành vi đã merge ở T2.2, T2.3 nên cần A chốt (CLAUDE.md §8 NEVER).~~ A duyệt 2026-11-30 (C25). Giao diện (repo `real-estate`) sửa form tạo/sửa tin và bộ lọc tìm kiếm cùng đợt.
 2. ~~Tin có tên không khớp danh mục khi migration~~ — người dùng chốt 2026-11-26: xóa cứng (§6.1 bước 3); `city_id`, `district_id` `NOT NULL`. Thay quyết định 9 cho hai cột này.
 
 v2.0 (`listingType`, C31):

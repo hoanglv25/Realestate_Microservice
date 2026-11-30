@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Trạng thái** | Proposed |
+| **Trạng thái** | Accepted |
 | **Ngày** | 2026-11-26 |
-| **Người quyết định** | A (chờ duyệt; người dùng đã chọn phương án 2026-11-26) |
+| **Người quyết định** | A (duyệt 2026-11-30, C25; người dùng chọn phương án 2026-11-26) |
 | **Liên quan** | `design/LISTING/RE.LOCATION/` v1.0, `RE.LISTING` v1.5, FR03, ADR-0005, `implementation/van-de-can-quyet-dinh.md` C25 |
 
 ## Bối cảnh

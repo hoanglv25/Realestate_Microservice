@@ -39,6 +39,8 @@
 | **Đọc trước** | `guides/RE_Failure_Experiment_Guide.md §4–6` |
 | **Phụ thuộc** | T6.1 |
 
+**C24 (A chốt 2026-11-30):** khi đo E1, E2 (service đích dừng), đặt cọc hiện trả `504` sau 9,35 giây (DNS của Docker Compose 3,9 giây > `PAYMENT_CALL_TIMEOUT_MS` 3.000, ba lần). Dựa trên số đo, chỉnh `PAYMENT_CALL_TIMEOUT_MS`, `LISTING_CALL_TIMEOUT_MS`, số lần retry để tổng ≤ 8 giây (NFR07); ghi giá trị chốt vào `.env.example` và `reliability-standard.md`.
+
 **DoD:** Mỗi thí nghiệm chạy 3 lần, ghi trung vị và cả 3 giá trị; điền Bảng 5.3.
 
 ---

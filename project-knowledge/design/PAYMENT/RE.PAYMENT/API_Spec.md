@@ -7,7 +7,7 @@
 | **Quy tắc** | BR-04, BR-07, BR-08, BR-09, BR-10 |
 | **Quyết định** | ADR-0009 |
 | **CSDL** | `payment_db` / `payment_user`: `payment_orders`, `payos_webhook_events`, `late_payments` (ví: `RE.PAYOUT`) |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.4 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v1.5 |
 
 ## 1. API công khai
 
@@ -49,7 +49,7 @@ Tạo `contracts/openapi/payment-internal.v1.yaml` ở T0.3 (A6, A7).
 |---|---|---|---|
 | a | `POST /internal/payment-orders` | rental (S2) | Tạo order + link. Idempotent theo `depositId` |
 | b | `POST /internal/payment-orders/:depositId/cancel` | rental | Hủy link payOS rồi `CANCELLED` |
-| c | `GET /internal/payment-orders/:depositId` | rental (đối soát) | Trạng thái order; hỏi payOS nếu `PENDING` mà chưa có link |
+| c | `GET /internal/payment-orders/:depositId` | rental (đối soát) | Trạng thái order, **chỉ đọc DB** (v1.5, C22: không hỏi payOS) |
 
 ### a. Tạo order
 
@@ -163,5 +163,7 @@ CREATE TABLE late_payments (
 
 ## 8. Điểm `[cần xác nhận]`
 
-1. **[cần xác nhận] `GET` khi `PENDING` chưa có link (§2c).** Thiết kế ghi "hỏi payOS" nhưng không nói dùng kết quả làm gì; tra cứu của SDK payOS không trả `checkoutUrl`. T3.1 chỉ đọc DB. Sổ: `implementation/van-de-can-quyet-dinh.md` C22.
-2. **[cần xác nhận] Gọi lại tạo order khi `PENDING` chưa có link (§2a).** T3.1 trả `503 PAYMENT_PROVIDER_UNAVAILABLE`, không gọi lại payOS. Đề xuất tra payOS theo `orderCode` rồi mới tạo lại. Sổ: C23.
+1. ~~**[cần xác nhận] `GET` khi `PENDING` chưa có link (§2c).** Thiết kế ghi "hỏi payOS" nhưng không nói dùng kết quả làm gì; tra cứu của SDK payOS không trả `checkoutUrl`. T3.1 chỉ đọc DB.~~ **A chốt 2026-11-30 (C22): chỉ đọc DB**, thiết kế sửa theo code (§2c).
+2. ~~**[cần xác nhận] Gọi lại tạo order khi `PENDING` chưa có link (§2a).** T3.1 trả `503 PAYMENT_PROVIDER_UNAVAILABLE`, không gọi lại payOS. Đề xuất tra payOS theo `orderCode` rồi mới tạo lại.~~ **A chốt 2026-11-30 (C23): giữ `503`, không gọi lại payOS**; rental bù trừ, người thuê đặt cọc lại tạo đơn mới. Hạn chế đã biết (báo cáo T7.1); tra payOS theo `orderCode` để sau.
+
+Không còn điểm mở (v1.5).
