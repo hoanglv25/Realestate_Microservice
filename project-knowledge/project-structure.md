@@ -42,7 +42,7 @@ Realestate_Microservice/
 │  ├─ rabbitmq/definitions.json, rabbitmq.conf  ✓ (binding mới T0.4)
 │  ├─ scripts/check-infra.ps1, check-infra.sh   ✓
 │  ├─ elk/                            ✓ (mở rộng X2)
-│  ├─ k6/                             + kịch bản E1–E3, snapshot (T6.1)
+│  ├─ k6/                             run.mjs, snapshot.mjs, e1-concurrent-deposit.js, lib/, results/ (T6.1; E2, E3 ở T6.2)
 │  └─ postman/                        + collection, environment (T5.2)
 │
 ├─ services/

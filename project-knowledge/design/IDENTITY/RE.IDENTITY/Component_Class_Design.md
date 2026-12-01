@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/identity/src/identity/` |
 | **Quy ước** | `standards/coding-convention.md`, `standards/security-policy.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.7 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-01 — v2.8 |
 
 ## 1. Cấu trúc
 
@@ -129,6 +129,8 @@ OTP băm bằng SHA-256 kèm `userId` trước khi lưu; so sánh hằng thời 
 
 **Người dùng dev (T2.4):** `pnpm seed:users` với `SEED_USER_PASSWORD` (≥ 12 ký tự, không ghi `.env`) nạp 3 chủ trọ và 5 người thuê, id cố định (`seed/seed-users.data.ts`; bảng id ở `guides/RE_Docker_Local_Guide.md §5`), mọi tài khoản dùng chung mật khẩu đó, ghi `identity.registered` cho người mới. Một transaction; chạy lại không đổi gì (không đổi mật khẩu, không thêm event). Email hoặc id đã dùng cho dòng khác (khác id, email, vai trò) → báo lỗi nêu dòng xung đột, hoàn tác cả lần nạp, không sửa dữ liệu của người khác. Ghi `status = 'ACTIVE'`, `email_verified_at = now()` (T2.5, v2.3; tech-debt #16); chạy lại không đổi dòng đã có. `seed:admin` cũng ghi hai cột này.
 
+**Người thuê cho đo tải (T6.1, v2.8, C41):** `SEED_LOAD_TENANTS=<n>` (mặc định `0`, tối đa `200`; ngoài khoảng hoặc không phải số nguyên → báo lỗi, không ghi gì) cho `seed:users` tạo thêm `n` người thuê `k6-tenant-001…@seed.realestate.local`, tên `Người thuê tải 001…`, id cố định theo số thứ tự `b1000000-0000-4000-8000-<12 chữ số>`, cùng mật khẩu `SEED_USER_PASSWORD`, cùng transaction và cùng quy tắc với 8 tài khoản cố định (chạy lại không đổi gì; tăng `n` chỉ tạo phần thiếu; giảm `n` không xóa). Chỉ dùng cho môi trường dev/đo (`guides/RE_Failure_Experiment_Guide.md`), k6 đăng nhập bằng các tài khoản này.
+
 ## 5. Test bắt buộc
 
 | # | Tình huống | Mong đợi | Trạng thái |
@@ -151,6 +153,7 @@ OTP băm bằng SHA-256 kèm `userId` trước khi lưu; so sánh hằng thời 
 | 12 | Seed chạy hai lần | Không đổi gì | Có (`seed-admin.infra-spec.ts`) |
 | 12a | `seed:users`: lần đầu, chạy lại, có sẵn một phần, 5 lần đồng thời, email hoặc id trùng dòng khác | Tạo 8 và 8 event khớp contract; lần hai `created 0`; chỉ tạo phần thiếu; tổng `created` đúng 8; lỗi nêu rõ, hoàn tác, không sửa dòng của người khác | Mới (T2.4, `seed-users.spec.ts`, `seed-users.infra-spec.ts`) |
 | 12b | `seed:admin`, `seed:users` ghi `status`, `email_verified_at` (tech-debt #16) | Tài khoản seed `ACTIVE`, `email_verified_at` có giá trị; chạy lại không đổi | Mới (T2.5, `seed-admin.infra-spec.ts`, `seed-users.infra-spec.ts`) |
+| 12c | `seed:users` với `SEED_LOAD_TENANTS` | `n = 3`: thêm đúng 3 người thuê tải (8 + 3), id/email đúng mẫu, `ACTIVE`, 3 event thêm; chạy lại `created 0`; tăng lên 5 chỉ tạo 2; `-1`, `201`, `abc` → lỗi, không ghi | Mới (T6.1, `seed-users.spec.ts`, `seed-users.infra-spec.ts`) |
 | 13 | Đăng ký mới | `status = PENDING_VERIFICATION`, transport gửi thư nhận đúng một email OTP (test hạ tầng thay `MAIL_TRANSPORT` bằng bản ghi nhận trong bộ nhớ, hỏi lại vài lần vì gửi không chờ; v2.5) | Mới |
 | 14 | Đăng nhập khi chưa xác minh / bị khóa (đúng mật khẩu) | `403 IDENTITY_EMAIL_NOT_VERIFIED` / `403 IDENTITY_ACCOUNT_LOCKED`; sai mật khẩu vẫn `401` | Mới |
 | 15 | OTP đúng | `ACTIVE`, trả cặp token | Mới |

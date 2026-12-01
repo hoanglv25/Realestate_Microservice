@@ -2,10 +2,12 @@ import { DataSource } from 'typeorm';
 import { buildDomainEvent } from '../../messaging/domain-event';
 import { PasswordService } from '../services/password.service';
 import { PASSWORD_MAX_LENGTH } from './seed-admin';
-import { SEED_USERS } from './seed-users.data';
+import { LOAD_TENANTS_MAX, loadTenantUsers, SEED_USERS } from './seed-users.data';
 
 export interface SeedUsersInput {
   password: string;
+  /** Số người thuê tải thêm cho k6 (`SEED_LOAD_TENANTS`, C41); mặc định 0. */
+  loadTenants?: number;
 }
 
 export interface SeedUsersResult {
@@ -21,6 +23,19 @@ export class SeedUsersError extends Error {}
 /** Mật khẩu seed dài như mật khẩu ADMIN (12): các tài khoản này có mặt trong repo công khai. */
 export const SEED_USER_PASSWORD_MIN_LENGTH = 12;
 
+const loadTenantsError = () =>
+  new SeedUsersError(`SEED_LOAD_TENANTS phải là số nguyên từ 0 đến ${LOAD_TENANTS_MAX}`);
+
+/** Đọc `SEED_LOAD_TENANTS` (chuỗi từ môi trường): trống → 0; chỉ nhận chữ số, 0…LOAD_TENANTS_MAX. */
+export function parseLoadTenants(raw: string | undefined): number {
+  const value = raw?.trim() ?? '';
+  if (value === '') return 0;
+  if (!/^\d+$/.test(value)) throw loadTenantsError();
+  const n = Number(value);
+  if (n > LOAD_TENANTS_MAX) throw loadTenantsError();
+  return n;
+}
+
 interface ExistingRow {
   id: string;
   email: string;
@@ -28,7 +43,8 @@ interface ExistingRow {
 }
 
 /**
- * Nạp 3 chủ trọ và 5 người thuê cố định (`SEED_USERS`) vào `users`. Mọi tài khoản dùng chung một mật khẩu.
+ * Nạp 3 chủ trọ và 5 người thuê cố định (`SEED_USERS`) vào `users`, thêm `loadTenants` người thuê tải cho k6
+ * (`loadTenantUsers`, C41) nếu có. Mọi tài khoản dùng chung một mật khẩu.
  *
  * Mỗi tài khoản ghi `status = 'ACTIVE'` và `email_verified_at = now()` (bỏ qua OTP; tech-debt #16): để mở
  * khóa sau này về đúng `ACTIVE`, không về `PENDING_VERIFICATION`.
@@ -52,15 +68,20 @@ export async function seedUsers(
   if (input.password.length > PASSWORD_MAX_LENGTH) {
     throw new SeedUsersError(`SEED_USER_PASSWORD tối đa ${PASSWORD_MAX_LENGTH} ký tự`);
   }
+  const loadTenants = input.loadTenants ?? 0;
+  if (!Number.isInteger(loadTenants) || loadTenants < 0 || loadTenants > LOAD_TENANTS_MAX) {
+    throw loadTenantsError();
+  }
+  const users = [...SEED_USERS, ...loadTenantUsers(loadTenants)];
 
-  // Một hash cho cả 8 tài khoản: argon2id đã có salt ngẫu nhiên trong chuỗi hash, không cần hash 8 lần.
+  // Một hash cho mọi tài khoản: argon2id đã có salt ngẫu nhiên trong chuỗi hash, không cần hash 8 lần.
   const passwordHash = await passwords.hash(input.password);
 
   return dataSource.transaction(async (manager) => {
     let created = 0;
     let existing = 0;
 
-    for (const user of SEED_USERS) {
+    for (const user of users) {
       const inserted: Array<{ id: string }> = await manager.query(
         `INSERT INTO users (id, email, password_hash, full_name, role, status, email_verified_at)
          VALUES ($1, $2, $3, $4, $5, 'ACTIVE', now())
