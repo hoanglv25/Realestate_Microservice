@@ -4,7 +4,7 @@
 |---|---|
 | **Chức năng** | Mở hội thoại, gửi và nhận tin, kênh hỗ trợ |
 | **Tham chiếu** | `API_Spec.md`, `Component_Class_Design.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v1.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v1.4 |
 
 ## 1. Gửi tin
 
@@ -45,7 +45,7 @@ sequenceDiagram
 ```
 
 - `typing` không ghi DB; mất tín hiệu `false` (rớt mạng) thì client tự tắt sau 5 giây.
-- `read` gọi khi người dùng đang xem hội thoại: lúc mở và khi có tin mới tới trong lúc đang mở.
+- `read` gọi khi người dùng đang xem hội thoại: lúc mở và khi có tin mới tới trong lúc đang mở. Admin mở hội thoại hỗ trợ chưa tham gia thì thành người tham gia luôn (v1.4), nên không cần trả lời mới hết "chưa đọc".
 - Online đếm socket trong bộ nhớ: nhiều tab chỉ đẩy khi chuyển 0 ↔ 1. Chạy nhiều instance cần adapter Redis (giống phòng của T4.4a).
 
 ## 2. Chốt giờ xem nhà

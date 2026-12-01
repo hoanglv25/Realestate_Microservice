@@ -6,7 +6,7 @@
 | **Service** | `notification` (cổng 3005) |
 | **Quy tắc** | BR-19; FR07 |
 | **CSDL** | `notification_db`: `conversations`, `conversation_participants`, `messages` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v1.3 (Đỗ Trung Thông, A cho phép: đang nhập, đã xem, online) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v1.4 (Đỗ Trung Thông: v1.3 đang nhập, đã xem, online; v1.4 admin mở hội thoại hỗ trợ là tham gia) |
 
 > Báo cáo v2 Bảng 3.11 nêu bốn thao tác: xem hội thoại và tin nhắn, gửi tin nhắn (đẩy qua WebSocket), `403` nếu không tham gia. Đường dẫn chốt 2026-11-12 (A6); loại hội thoại chốt 2026-11-16.
 
@@ -18,7 +18,7 @@
 | 2 | `GET /api/v1/conversations` | user | Hội thoại của tôi, sắp theo tin nhắn mới nhất; admin thấy thêm mọi `SUPPORT`; kèm `participants[{ userId, fullName, lastReadAt, online }]` (tên từ `user_snapshots`, thiếu → `"Người dùng"`; `online` từ kết nối socket hiện có) và `unreadCount` (tin của người khác sau `lastReadAt` của tôi; admin chưa tham gia `SUPPORT` → đếm mọi tin của người khác) (v1.3) |
 | 3 | `GET /api/v1/conversations/:id/messages` | người tham gia | Phân trang, mới nhất trước; không tham gia → `403 NOTIFICATION_CONVERSATION_FORBIDDEN` |
 | 4 | `POST /api/v1/conversations/:id/messages` | người tham gia | `201`; body `{ text }` 1–2000 ký tự; đẩy WebSocket tới người còn lại. Hội thoại `SUPPORT`: admin gửi tin đầu tiên được thêm vào `conversation_participants`. Người gửi coi như đã đọc tới tin của mình (`last_read_at` = giờ tin) |
-| 5 | `POST /api/v1/conversations/:id/read` | người tham gia | Đánh dấu đã đọc tới hiện tại (v1.3): `last_read_at = GREATEST(cũ, now())`; `200 { conversationId, userId, lastReadAt }`; đẩy `read` tới người còn lại. Admin chưa tham gia `SUPPORT` → `200`, không ghi, không đẩy |
+| 5 | `POST /api/v1/conversations/:id/read` | người tham gia | Đánh dấu đã đọc tới hiện tại (v1.3): `last_read_at = GREATEST(cũ, now())`; `200 { conversationId, userId, lastReadAt }`; đẩy `read` tới người còn lại. Admin chưa tham gia `SUPPORT` (v1.4) → được thêm vào `conversation_participants` cùng `last_read_at = now()`, rồi đẩy `read` như thường |
 
 ## 2. Catalog mã lỗi
 
@@ -81,7 +81,7 @@ CREATE TABLE user_snapshots (               -- ghi từ identity.registered, ch�
 ## 5. Đã chốt 2026-11-16
 
 1. Loại hội thoại `TENANT_LANDLORD`, `SUPPORT`; tin 1–2000 ký tự.
-2. `SUPPORT`: mọi `ADMIN` thấy; admin trả lời đầu tiên thành người tham gia.
+2. `SUPPORT`: mọi `ADMIN` thấy; admin trả lời đầu tiên thành người tham gia. **Sửa 2026-12-02 (v1.4):** admin mở hội thoại (route 5, đánh dấu đã đọc) cũng thành người tham gia, để xem xong là hết "chưa đọc" mà không phải trả lời.
 3. Tên hiển thị từ `user_snapshots` (bản chụp `identity.registered`); tài khoản tạo bằng seed không có bản chụp → `"Người dùng"`.
 4. WebSocket qua gateway: `RE.GATEWAY §6`.
 5. (2026-12-02, v1.3) Có đang nhập, đã xem, online/offline (A cho phép làm chat như ứng dụng thường). Chưa làm: gửi ảnh, link bấm được.

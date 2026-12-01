@@ -2,6 +2,29 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v1.4] — 2026-12-02
+
+- **type:** PATCH
+- **author:** Đỗ Trung Thông (C, T4.4b), người dùng chọn phương án A ngày 2026-12-02
+- **summary:** Admin mở hội thoại hỗ trợ (route 5) là thành người tham gia.
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §1 route 5; §5 mục 2 | Sửa |
+| 2 | `Component_Class_Design.md` §2 `markRead`; §3 test 7b | Sửa, Thêm |
+| 3 | `Processing_Flow.md` §1b | Sửa |
+
+- **Cũ:** admin chỉ thành người tham gia `SUPPORT` khi trả lời lần đầu; route 5 của admin chưa tham gia không ghi gì → mở xem vẫn còn "chưa đọc", nhiều admin thì admin khác thấy "chờ trả lời" mãi dù yêu cầu đã xong.
+- **Mới:** route 5 thêm admin vào người tham gia cùng mốc đã đọc; người dùng thấy "Đã xem" khi admin mở.
+- **Lý do:** admin không phải nhắn thêm chỉ để hết số chưa đọc.
+
+### Ảnh hưởng
+
+- notification: `MessageService.markRead` dùng `INSERT … ON CONFLICT DO UPDATE` (vẫn 2 truy vấn).
+- Web: bỏ phân biệt "chờ trả lời"; "Đánh dấu đã đọc tất cả" áp cho mọi hội thoại.
+
 ## [v1.3] — 2026-12-02
 
 - **type:** MINOR
