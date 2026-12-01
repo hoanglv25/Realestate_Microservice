@@ -133,6 +133,59 @@ describe('seedUsers với Postgres thật', () => {
     expect((await pg.query(`SELECT 1 FROM outbox_events`)).rowCount).toBe(8);
   });
 
+  it('test 12c: SEED_LOAD_TENANTS = 3 -> thêm 3 người thuê tải ACTIVE, đăng nhập được, 3 event; chạy lại không đổi; tăng lên 5 chỉ tạo 2', async () => {
+    await expect(seedUsers(ds, { password: PASSWORD, loadTenants: 3 })).resolves.toEqual({
+      created: 11,
+      existing: 0,
+    });
+    const load = (
+      await pg.query(
+        `SELECT id, email, role, status, email_verified_at, password_hash FROM users
+         WHERE email LIKE 'k6-tenant-%' ORDER BY email`,
+      )
+    ).rows;
+    expect(load.map((r) => [r.id, r.email, r.role, r.status])).toEqual([
+      [
+        'b1000000-0000-4000-8000-000000000001',
+        'k6-tenant-001@seed.realestate.local',
+        'TENANT',
+        'ACTIVE',
+      ],
+      [
+        'b1000000-0000-4000-8000-000000000002',
+        'k6-tenant-002@seed.realestate.local',
+        'TENANT',
+        'ACTIVE',
+      ],
+      [
+        'b1000000-0000-4000-8000-000000000003',
+        'k6-tenant-003@seed.realestate.local',
+        'TENANT',
+        'ACTIVE',
+      ],
+    ]);
+    expect(load.every((r) => r.email_verified_at !== null)).toBe(true);
+    await expect(passwords.verify(load[0].password_hash, PASSWORD)).resolves.toBe(true);
+    const events = (
+      await pg.query(
+        `SELECT envelope FROM outbox_events WHERE envelope->'payload'->>'email' LIKE 'k6-tenant-%'`,
+      )
+    ).rows;
+    expect(events).toHaveLength(3);
+    for (const { envelope } of events) expectEventMatchesContract(envelope);
+
+    await expect(seedUsers(ds, { password: PASSWORD, loadTenants: 3 })).resolves.toEqual({
+      created: 0,
+      existing: 11,
+    });
+    await expect(seedUsers(ds, { password: PASSWORD, loadTenants: 5 })).resolves.toEqual({
+      created: 2,
+      existing: 11,
+    });
+    expect((await pg.query(`SELECT 1 FROM users WHERE email LIKE 'k6-tenant-%'`)).rowCount).toBe(5);
+    expect((await pg.query(`SELECT 1 FROM outbox_events`)).rowCount).toBe(13);
+  });
+
   describe('xung đột: báo lỗi rõ ràng, hoàn tác cả transaction, không sửa dữ liệu của người khác', () => {
     it('email seed đã thuộc id khác', async () => {
       const target = SEED_USERS[3];

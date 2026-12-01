@@ -154,6 +154,13 @@ pnpm seed:users                                      # production sau build: nod
 Chạy lại an toàn (không đổi mật khẩu, không ghi event thêm). Email hoặc id đã dùng cho dòng khác thì báo
 lỗi nêu dòng xung đột và hoàn tác cả lần nạp. Chưa ghi `status`, `email_verified_at` (T2.5).
 
+Người thuê cho đo tải k6 (T6.1, C41): thêm `SEED_LOAD_TENANTS` (0–200, mặc định 0) → tạo
+`k6-tenant-001…@seed.realestate.local`, cùng mật khẩu, id `b1000000-0000-4000-8000-<12 chữ số>`:
+
+```powershell
+$env:SEED_USER_PASSWORD='mat-khau-dai-it-nhat-12'; $env:SEED_LOAD_TENANTS='50'; pnpm seed:users
+```
+
 ### Biến môi trường riêng của identity
 
 | Biến                                                                 | Mặc định                                    | Ý nghĩa                                                                                            |
