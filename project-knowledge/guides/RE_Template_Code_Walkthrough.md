@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-30 (T1.8: vân tay idempotency gồm đường dẫn thật, C29) |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-01 (T4.4a: móc `AfterCommit` cho `EventConsumer`); 2026-11-30 (T1.8: vân tay idempotency gồm đường dẫn thật, C29) |
 | **Thành phần** | `services/_template-nest/` (mọi service chép `src/common`, `src/messaging`, `src/storage`, `src/health`, `src/redis`, `src/database` từ đây, ADR-0014) |
-| **Task** | T1.6, T1.8 (`implementation/PHASE-1.md`); các task trước: T1.1, T1.2, T1.4 |
-| **Thiết kế** | `design/SHARED/RE.SERVICE_TEMPLATE/` (v2.4), `design/SHARED/RE.MESSAGING/`, ADR-0011, ADR-0013, ADR-0014, ADR-0016, ADR-0017 |
-| **Commit / PR** | T1.6: PR #36. T1.8: chưa có (nhánh `feature/T1.8-idempotency-fingerprint`) |
+| **Task** | T1.6, T1.8 (`implementation/PHASE-1.md`), T4.4a (`PHASE-4.md`, phần messaging); các task trước: T1.1, T1.2, T1.4 |
+| **Thiết kế** | `design/SHARED/RE.SERVICE_TEMPLATE/` (v2.4), `design/SHARED/RE.MESSAGING/` (v1.3), ADR-0011, ADR-0013, ADR-0014, ADR-0016, ADR-0017 |
+| **Commit / PR** | T1.6: PR #36. T1.8: nhánh `feature/T1.8-idempotency-fingerprint`. T4.4a: nhánh `feature/T4.4a-realtime-gateway` |
 
 ## 1. Luồng chung
 
@@ -151,7 +151,7 @@ services/_template-nest/
 | `database/database.module.ts`, `data-source.ts`, `database.health.ts`, `transformers.ts` | TypeORM (không `synchronize`), data source cho CLI migration, health `db`, transformer `bigint` | `AppModule`, CLI | |
 | `database/entities/example-item.entity.ts`, `migrations/1730000000000-create-example-item.ts` | Mẫu, xóa khi tạo service | `example/` | |
 | `database/migrations/1730000000001-create-messaging-tables.ts` | `outbox_events`, `processed_events` | Messaging | Giữ khi service phát/nghe sự kiện |
-| `messaging/*.ts` (+ spec) | Kết nối RabbitMQ (confirm channel), `OutboxService.add` trong transaction, `OutboxRelay` (`SKIP LOCKED`), `EventConsumer` (inbox, retry, DLQ), envelope | `RE.MESSAGING` | |
+| `messaging/*.ts` (+ spec) | Kết nối RabbitMQ (confirm channel), `OutboxService.add` trong transaction, `OutboxRelay` (`SKIP LOCKED`), `EventConsumer` (inbox, retry, DLQ), envelope. T4.4a: `EventHandler` trả `Promise<void \| AfterCommit>`; transaction trả `{ duplicate, after }`, consumer gọi `after` qua `runAfterCommit` **sau** commit, chỉ khi không trùng; lỗi trong `after` → `warn` "Việc sau commit lỗi", kết quả vẫn `processed` (ack) | `RE.MESSAGING` (v1.3 §3) | Handler cũ trả `void` chạy như trước. `event.consumer.spec.ts` +6 ca: chạy sau commit đúng một lần, trùng không chạy, lỗi tạm thời rồi thành công chỉ chạy hàm của lần thành công, lỗi đến cùng không chạy, hàm lỗi vẫn `processed`, handler trả `void` |
 | `redis/redis.module.ts`, `redis.service.ts` | ioredis + health `redis` | Idempotency, service | |
 | `storage/storage.module.ts`, `storage.service.ts` (+ spec) | S3: presign PUT/GET, put/head/delete, health `s3`; không tạo bucket | listing, payment | ADR-0016 |
 | `health/health.controller.ts`, `health.module.ts`, `health.registry.ts` | `GET /health`, `/api/v1/health`; 200/503 theo phụ thuộc đã đăng ký | Docker HEALTHCHECK | |
@@ -202,6 +202,7 @@ services/_template-nest/
 | `outcome` vẫn `UNKNOWN` nếu lần thử trước có thể đã chạy | Giữ đúng C14: một lần timeout trước đó vẫn có thể đã thực hiện | Luôn `NOT_EXECUTED` | spec "lần 1 timeout, lần 2 bị từ chối" |
 | Template chỉ có cơ chế; tên bên gọi và việc bắt buộc biến ở service | Template không chứa client hay luật của service cụ thể | Đặt danh sách bên gọi trong template | `RE.SERVICE_TEMPLATE §4` |
 | Test "chưa cấu hình" nằm ở file riêng, bỏ env trước khi import | `ConfigModule` chốt env lúc import; `createTestApp` của listing, payment, gateway không có `overrides` | Override provider (chỉ template, identity có) | `http-client-defaults.e2e-spec.ts` (cùng cách) |
+| T4.4a: việc sau commit là **giá trị trả về** của handler, consumer gọi sau `dataSource.transaction` | Handler biết cần làm gì (đẩy WebSocket), consumer biết khi nào đã commit; trả hàm giữ cả hai tách biệt, không cần sự kiện TypeORM. Lần thử lỗi bị rollback nên hàm của nó bị bỏ, không có đẩy "ma". Lỗi trong hàm không retry: dữ liệu đã commit, retry sẽ bị coi là trùng | `afterTransactionCommit` subscriber của TypeORM (gắn `QueryRunner`, khó test); handler tự `emit` (trước commit) | `RE.MESSAGING` v1.3 §3 |
 | T1.8: đường dẫn thật vào vân tay, không vào khóa Redis | Khóa giữ theo mẫu route để mọi request cùng thao tác chung một không gian khóa; vân tay khác thì trả `422` rõ ràng thay vì chạy lại hai lần với một key (key là "một thao tác") | Đưa `req.path` vào khóa Redis (dùng lại key cho tài nguyên khác sẽ chạy cả hai, khó phát hiện client sai) | C29, `RE.SERVICE_TEMPLATE` v2.4 |
 
 ## 5. Câu hỏi vấn đáp
@@ -214,6 +215,7 @@ services/_template-nest/
 | Quên gắn `@InternalApi` thì sao? | Guard thấy đường dẫn dưới `/internal` mà không có metadata → 403 và log `error`, không bao giờ mở | `internal-auth.e2e-spec.ts` |
 | Token hai đầu lệch nhau, người dùng thấy gì? | `503 UPSTREAM_UNAVAILABLE`; log bên gọi có `code` (`INTERNAL_AUTH_INVALID`, `INTERNAL_CALLER_FORBIDDEN`, `INTERNAL_AUTH_NOT_CONFIGURED`) để biết sửa đầu nào | `RE_Docker_Local_Guide.md §9` |
 | Token có lọt vào log không? | Không: logger redact `x-internal-token`; serializer lỗi axios bỏ `config` (chứa header); message lỗi parser không chứa token. Có test | `logging.e2e-spec.ts` |
+| Handler muốn làm gì đó chỉ khi dữ liệu đã lưu chắc chắn (đẩy WebSocket, gọi cache) thì viết thế nào? | Trả về một hàm: `return () => this.realtime.emitNotifications(rows)`. Consumer gọi sau commit, bỏ qua nếu sự kiện trùng hoặc transaction lỗi; không ghi DB trong hàm đó (lỗi chỉ được log) | `RE.MESSAGING` v1.3 §3, `event.consumer.spec.ts` |
 | Dùng lại một Idempotency-Key cho hai đơn khác nhau thì sao? | Khóa Redis theo mẫu route nên trùng nhau, nhưng vân tay có đường dẫn thật (`/deposits/A/...` khác `/deposits/B/...`) nên khác → `422 IDEMPOTENCY_KEY_REUSED`; đơn thứ hai không bị trả nhầm kết quả của đơn đầu | T1.8, C29, `test/idempotency.e2e-spec.ts` |
 
 ## 6. Hạn chế đã biết
