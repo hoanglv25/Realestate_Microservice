@@ -125,7 +125,7 @@ services/notification/
 | `errors/chat.errors.ts` | `NOTIFICATION_CONVERSATION_NOT_FOUND` 404, `NOTIFICATION_CONVERSATION_FORBIDDEN` 403, `NOTIFICATION_SELF_CONVERSATION` 400 | Service | Đúng catalog `RE.CHAT §2` |
 | `realtime/chat.gateway.ts` (v1.3) | `emit(rooms[], event, data)`: mọi sự kiện chat (`message`, `read`, `presence`) gửi MỘT lần tới nhiều phòng qua server chung (`@WebSocketServer`), Socket.IO tự bỏ trùng — admin đã tham gia `SUPPORT` (ở cả `user:` và `role:ADMIN`) nhận một lần. `@SubscribeMessage('typing')` → `parseTyping`, `allowTyping`, `assertCanRead`, `socket.to(rooms).emit('typing')`; `handleConnection`/`handleDisconnect` → `PresenceService` → `announce` (`presence` tới `user:` của `partnersOf`) | Socket.IO (server chung với `RealtimeGateway`) | Lỗi quyền/dữ liệu sai → bỏ qua, không trả lỗi cho client; `announce` lỗi chỉ `warn` |
 | `services/presence.service.ts` (v1.3) | `connect`/`disconnect` trả `true` khi chuyển 0 ↔ 1; `isOnline`, `lastSeenAt` | `ChatGateway`, `ConversationService.participantsOf` | Trong bộ nhớ, một instance |
-| `MessageService.markRead` (v1.3) | Route 5: `assertCanRead` → `UPDATE … RETURNING last_read_at` → đẩy `read` | Controller | TypeORM trả `[dòng[], số dòng]` cho `UPDATE … RETURNING` (khác `SELECT`); admin chưa tham gia `SUPPORT` → không ghi, không đẩy |
+| `MessageService.markRead` (v1.3, v1.4) | Route 5: `assertCanRead` → `INSERT … ON CONFLICT DO UPDATE SET last_read_at = GREATEST(…) RETURNING` → đẩy `read` | Controller | v1.4: admin chưa tham gia `SUPPORT` được thêm vào người tham gia khi mở (không phải trả lời mới hết chưa đọc). TypeORM trả mảng dòng cho `INSERT … RETURNING` nhưng `[dòng[], số dòng]` cho `UPDATE … RETURNING` |
 | `events/payload-rules.ts` (sửa, T4.4b) | `identity.registered` kiểm thêm `role` ∈ `TENANT`/`LANDLORD`/`ADMIN` | `renderNotifications` | Chat dùng `role`; test đối chiếu schema tự kiểm `enum` ⊆ hợp đồng |
 
 ### 3.2 Cấu hình, database, triển khai
@@ -247,6 +247,6 @@ services/notification/
 | `toBoolean` của query `unread` chép từ listing (2 nơi) | Trùng nhỏ | Đưa vào template nếu có nơi thứ ba |
 | ~~Phòng nhận `message` chưa chốt (C40)~~ | Chốt phương án (a) ở `RE.CHAT` v1.3 | — |
 | Tài khoản tạo bằng seed không có bản chụp tên | Chat hiện "Người dùng" cho các tài khoản seed (không phát `identity.registered`) | Đã chốt chấp nhận (`RE.CHAT §5` mục 3) |
-| Quản trị viên phải trả lời `SUPPORT` thì mới thành người tham gia | Admin khác chưa trả lời vẫn nhận tin qua `role:ADMIN` nhưng không có trong `participants` | Thiết kế chủ ý (`RE.CHAT §5` mục 2) |
+| Admin chưa mở hội thoại `SUPPORT` thì chưa phải người tham gia | Chưa có trong `participants`, vẫn nhận tin qua `role:ADMIN`; mở (route 5) là tham gia (v1.4) | Thiết kế chủ ý; chưa có trạng thái "đã xử lý" cho yêu cầu hỗ trợ |
 | Online và `lastSeenAt` trong bộ nhớ | Khởi động lại notification thì mất "lần cuối hoạt động"; chạy nhiều instance thì sai | Adapter Redis (giống phòng T4.4a) |
 | Chưa gửi ảnh, link chưa bấm được | Chỉ có chữ | Ngoài phạm vi v1.3 (A chốt 2026-12-02) |

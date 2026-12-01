@@ -20,3 +20,4 @@ updated: 2026-12-01
 | 2026-12-02 | v1.3: đã xem = mốc `last_read_at` mỗi người | Một dòng mỗi người mỗi hội thoại; đếm chưa đọc một subquery | Bảng đã đọc theo từng tin |
 | 2026-12-02 | v1.3: online đếm socket trong bộ nhớ, chỉ báo khi 0 ↔ 1 | Đủ cho một instance; nhiều tab không báo lại | Lưu DB / Redis (chưa cần) |
 | 2026-12-02 | Sự kiện chat gửi qua `ChatGateway.emit(rooms[])` thay vì `RealtimeGateway.emitToRoom` từng phòng | `server.to([...])` tự bỏ trùng: admin vừa ở `user:` vừa ở `role:ADMIN` chỉ nhận một lần; không sửa code A | Sửa `emitToRoom` nhận `string[]` (code A) |
+| 2026-12-02 | RE.CHAT v1.4: admin mở `SUPPORT` (route 5) là thành người tham gia (`INSERT … ON CONFLICT DO UPDATE`) | Admin không phải nhắn thêm chỉ để hết chưa đọc; người dùng thấy "Đã xem" | Nút "Đã xử lý" (trạng thái phiếu, công sức lớn hơn) — người dùng chọn A |
