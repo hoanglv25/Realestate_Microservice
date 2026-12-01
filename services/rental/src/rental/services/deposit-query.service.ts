@@ -16,15 +16,15 @@ export class DepositQueryService {
   constructor(@InjectRepository(Deposit) private readonly deposits: Repository<Deposit>) {}
 
   /**
-   * Route 1. Người thuê: đơn của mình. Chủ trọ: đơn đã xác nhận (BR-11) hoặc đơn `REFUNDED` của tin mình (phần còn
-   * lại, BR-15 sửa) — đơn mới bàn giao chưa xác nhận KHÔNG có trong danh sách (test 12). `ix_deposits_tenant`,
-   * `ix_deposits_owner`.
+   * Route 1. Người thuê: đơn của mình. Chủ trọ: đơn quản trị viên đã bàn giao (xác nhận đã nhận tiền) hoặc đơn
+   * `REFUNDED` của tin mình (phần còn lại, BR-15 sửa). [cần xác nhận] bỏ bước chủ trọ xác nhận đơn (BR-11) — FE không còn
+   * nút xác nhận; khớp `canView`. `ix_deposits_tenant`, `ix_deposits_owner`.
    */
   async findMine(caller: Caller, query: ListDepositsQuery): Promise<Paginated<DepositDto>> {
     const status = query.status ? { status: query.status } : {};
     let where: FindOptionsWhere<Deposit> | FindOptionsWhere<Deposit>[];
     if (caller.roles.includes('LANDLORD')) {
-      where = [{ ownerId: caller.sub, sellerAcknowledgedAt: Not(IsNull()), ...status }];
+      where = [{ ownerId: caller.sub, adminConfirmedAt: Not(IsNull()), ...status }];
       if (!query.status || query.status === 'REFUNDED') {
         where.push({ ownerId: caller.sub, status: 'REFUNDED' });
       }

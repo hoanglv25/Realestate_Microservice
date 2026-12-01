@@ -78,11 +78,11 @@ describe('DepositQueryService (RE.DEPOSIT_LIFECYCLE route 1, 2, 5)', () => {
       });
     });
 
-    it('test 12, 14b (BR-11, BR-15): chủ trọ chỉ thấy đơn ĐÃ XÁC NHẬN hoặc đơn REFUNDED của tin mình', async () => {
+    it('test 12, 14b (BR-11, BR-15): chủ trọ thấy đơn ĐÃ BÀN GIAO hoặc đơn REFUNDED của tin mình', async () => {
       const { service, repo } = setup();
       await service.findMine(OWNER, page());
       expect(repo.findAndCount.mock.calls[0][0].where).toEqual([
-        { ownerId: OWNER.sub, sellerAcknowledgedAt: Not(IsNull()) },
+        { ownerId: OWNER.sub, adminConfirmedAt: Not(IsNull()) },
         { ownerId: OWNER.sub, status: 'REFUNDED' },
       ]);
     });
@@ -91,12 +91,12 @@ describe('DepositQueryService (RE.DEPOSIT_LIFECYCLE route 1, 2, 5)', () => {
       const { service, repo } = setup();
       await service.findMine(OWNER, page('RELEASED'));
       expect(repo.findAndCount.mock.calls[0][0].where).toEqual([
-        { ownerId: OWNER.sub, sellerAcknowledgedAt: Not(IsNull()), status: 'RELEASED' },
+        { ownerId: OWNER.sub, adminConfirmedAt: Not(IsNull()), status: 'RELEASED' },
       ]);
       repo.findAndCount.mockClear();
       await service.findMine(OWNER, page('REFUNDED'));
       expect(repo.findAndCount.mock.calls[0][0].where).toEqual([
-        { ownerId: OWNER.sub, sellerAcknowledgedAt: Not(IsNull()), status: 'REFUNDED' },
+        { ownerId: OWNER.sub, adminConfirmedAt: Not(IsNull()), status: 'REFUNDED' },
         { ownerId: OWNER.sub, status: 'REFUNDED' },
       ]);
     });
