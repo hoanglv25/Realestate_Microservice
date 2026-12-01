@@ -4,7 +4,7 @@
 |---|---|
 | **Chức năng** | Phát qua outbox, nhận chống trùng, thử lại, DLQ, RabbitMQ dừng |
 | **Tham chiếu** | `API_Spec.md`, `Component_Class_Design.md`, ADR-0006 |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v1.2 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-01 — v1.3 |
 
 ## 1. Phát và nhận
 

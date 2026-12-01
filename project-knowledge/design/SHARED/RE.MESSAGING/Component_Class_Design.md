@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `src/messaging/` (từ `_template-nest`), `contracts/events/`, `infra/rabbitmq/definitions.json` |
 | **Quy ước** | `standards/coding-convention.md §4`, `standards/reliability-standard.md §2` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v1.2 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-01 — v1.3 |
 
 ## 1. Cấu trúc
 
@@ -15,7 +15,7 @@ src/messaging/
 ├─ domain-event.ts             # dựng envelope, kiểm eventType
 ├─ outbox.service.ts           # add(manager, eventType, payload)
 ├─ outbox.relay.ts             # quét outbox_events, publish, đánh dấu published_at
-├─ event-handler.registry.ts   # on(eventType, handler(event, manager))
+├─ event-handler.registry.ts   # on(eventType, handler(event, manager) → void | AfterCommit)
 ├─ event.consumer.ts           # nhận, chống trùng, retry, DLQ
 └─ entities/                   # outbox-event.entity.ts, processed-event.entity.ts
 ```
@@ -68,6 +68,15 @@ this.events.on<DepositPaidPayload>('payment.deposited', async (event, m) => {
 Handler **không** gọi HTTP (đang trong transaction). Việc cần gọi service khác → đánh dấu trên bản ghi, job làm sau (xem `RE.DEPOSIT_SAGA/Component_Class_Design.md`).
 
 Dữ liệu sai, thử lại vô ích → `throw new NonRetryableEventError(...)` → DLQ ngay.
+
+**Việc sau commit (v1.3, T4.4a):** handler có thể **trả một hàm** `AfterCommit` (`() => void | Promise<void>`). `EventConsumer` gọi hàm đó **sau khi transaction commit**, chỉ khi sự kiện không trùng; handler lỗi (kể cả các lần thử lại thất bại) thì không gọi; lần thử thành công thì gọi đúng một lần. Hàm ném lỗi → log `warn`, kết quả vẫn `processed` (ack). Dùng cho việc không thuộc transaction và không được làm khi chưa commit, ví dụ đẩy WebSocket. Handler cũ trả `void` không đổi gì.
+
+```ts
+this.events.on('payment.deposited', async (event, m) => {
+  const rows = await this.notifications.createMany(m, drafts, event.eventId);
+  return () => this.realtime.emitNotifications(rows); // chạy sau commit
+});
+```
 
 ## 4. Thay đổi hạ tầng cần làm
 

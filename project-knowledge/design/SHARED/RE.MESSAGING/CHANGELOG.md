@@ -2,6 +2,33 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v1.3] — 2026-12-01
+
+- **type:** MINOR
+- **author:** hoang.lv (A chốt khi lập kế hoạch T4.4a)
+- **summary:** Handler sự kiện được trả hàm AfterCommit, consumer gọi sau khi commit.
+
+### Thay đổi
+
+**1.**
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `Component_Class_Design.md` §1, §3 ("Việc sau commit") | Thêm |
+
+- **Cũ:** Handler chỉ trả `Promise<void>`; không có chỗ chạy việc sau commit.
+- **Mới:** `EventHandler` trả `void | AfterCommit`; `EventConsumer` gọi sau commit, không gọi khi trùng hoặc lỗi; lỗi trong hàm chỉ `warn`.
+- **Lý do:** `RE.NOTIFICATION §3` cần đẩy WebSocket sau commit (T4.4a, C35); đặt ở template để chat và service khác dùng lại (ADR-0014).
+
+### File design đã sửa
+
+- `Component_Class_Design.md` §1, §3
+- Header 3 file: v1.2 → v1.3
+
+### Ảnh hưởng
+
+- `_template-nest/src/messaging/event-handler.registry.ts`, `event.consumer.ts` (+ spec), chép sang api-gateway, identity, listing, payment, rental, notification. Tương thích ngược.
+
 ## [v1.2] — 2026-11-30
 
 - **type:** MINOR

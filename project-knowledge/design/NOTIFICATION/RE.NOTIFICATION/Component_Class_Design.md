@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/notification/src/notification/` |
 | **Quy ước** | `standards/coding-convention.md`, `design/SHARED/RE.MESSAGING/` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v1.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-01 — v1.4 |
 
 ## 1. Cấu trúc
 
@@ -17,7 +17,7 @@ src/notification/
 │  ├─ domain-events.handler.ts            # đăng ký handler cho mọi eventType ở API_Spec §2
 │  ├─ message-templates.ts                # hàm thuần: event → [{ userId, type, title, body, data }]
 │  └─ payload-rules.ts                    # quy tắc payload từng loại, checkPayload → NonRetryableEventError (v1.3, C37)
-├─ realtime/realtime.gateway.ts           # Socket.IO, dùng chung với RE.CHAT — làm ở T4.4a (C35)
+├─ realtime/realtime.gateway.ts           # Socket.IO /ws (chỉ websocket), kiểm token, phòng, emit sau commit — T4.4a (C35, C39)
 ├─ entities/notification.entity.ts
 └─ errors/notification.errors.ts
 ```

@@ -7,7 +7,7 @@
 | **Quy tắc** | NFR01, NFR08; BR-08 (một lần ghi nhận), BR-16 |
 | **Quyết định** | ADR-0006, ADR-0012 |
 | **CSDL** | `outbox_events`, `processed_events` trong DB của từng service |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v1.2 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-01 — v1.3 |
 
 ## 1. Topology
 

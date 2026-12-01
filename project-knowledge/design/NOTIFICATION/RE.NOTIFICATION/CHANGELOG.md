@@ -2,6 +2,36 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v1.4] — 2026-12-01
+
+- **type:** MINOR
+- **author:** hoang.lv (A chốt khi lập kế hoạch T4.4a)
+- **summary:** Chốt cơ chế đẩy sau commit: handler trả hàm AfterCommit, consumer gọi sau khi commit.
+
+### Thay đổi
+
+**1.**
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §3 (đoạn "Cơ chế") | Thêm |
+| 2 | `Component_Class_Design.md` §1 (ghi chú `realtime/`) | Sửa |
+
+- **Cũ:** "đẩy sau commit" chưa nói làm bằng gì; template chưa có móc sau commit.
+- **Mới:** Handler trả `AfterCommit`; consumer gọi khi commit và không trùng; `RealtimeGateway.emitNotifications` theo phòng; lỗi đẩy chỉ `warn`.
+- **Lý do:** Đẩy trong transaction có thể báo thông báo không tồn tại khi rollback; đẩy sau commit giữ đúng "thông báo không quyết định nghiệp vụ".
+
+### File design đã sửa
+
+- `API_Spec.md` §3
+- `Component_Class_Design.md` §1
+- Header 3 file: v1.3 → v1.4
+
+### Ảnh hưởng
+
+- notification (A, T4.4a): `createMany` trả dòng vừa chèn, `DomainEventsHandler` trả hàm đẩy.
+- `RE.MESSAGING` v1.3: kiểu `EventHandler` mới.
+
 ## [v1.3] — 2026-11-30
 
 - **type:** MINOR
