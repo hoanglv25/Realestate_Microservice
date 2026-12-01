@@ -46,6 +46,25 @@ export default tseslint.config(
     },
   },
   {
+    // Công cụ đo chạy bằng Node trên máy (T6.1): infra/k6/run.mjs, snapshot.mjs
+    files: ['infra/k6/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        console: 'readonly',
+        process: 'readonly',
+        fetch: 'readonly',
+        setTimeout: 'readonly',
+      },
+    },
+  },
+  {
+    // Kịch bản k6 chạy trong runtime của k6 (không phải Node): biến toàn cục của k6
+    files: ['infra/k6/**/*.js'],
+    languageOptions: {
+      globals: { __ENV: 'readonly', __VU: 'readonly', __ITER: 'readonly', console: 'readonly' },
+    },
+  },
+  {
     // Hook Claude Code viết CommonJS, chạy bằng `node` (project-knowledge/playbooks/*/…-guard.js)
     files: ['project-knowledge/playbooks/**/*.js'],
     languageOptions: {
