@@ -2,6 +2,30 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v2.8] — 2026-12-01
+
+- **type:** MINOR
+- **author:** Claude, theo quyết định của A (`implementation/van-de-can-quyet-dinh.md` C41, chốt 2026-12-01)
+- **summary:** `seed:users` nhận `SEED_LOAD_TENANTS` để tạo người thuê cho đo tải k6 (E1 cần 50 người cùng đặt cọc).
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `Component_Class_Design.md` (đoạn "Người thuê cho đo tải"), test 12c | Thêm |
+
+- **Cũ:** `seed:users` chỉ nạp 3 chủ trọ + 5 người thuê cố định.
+- **Mới:** thêm tối đa 200 người thuê `k6-tenant-NNN@seed.realestate.local`, id `b1000000-0000-4000-8000-<12 chữ số>`, khi đặt `SEED_LOAD_TENANTS`; mặc định 0 nên không đổi hành vi cũ.
+- **Lý do:** E1 (Báo cáo v2 §5.4.3) cần nhiều người thuê khác nhau; đăng ký qua API cần OTP gửi email thật (T1.5). C41.
+
+### File design đã sửa
+
+- `Component_Class_Design.md`; header 3 file v2.7 → v2.8
+
+### Ảnh hưởng
+
+- Không đổi API, hợp đồng, mã lỗi. Mỗi người thuê tải mới ghi một `identity.registered` (notification tạo thông báo chào mừng, như người dùng seed khác).
+
 ## [v2.7] — 2026-11-30
 
 - **type:** MINOR
