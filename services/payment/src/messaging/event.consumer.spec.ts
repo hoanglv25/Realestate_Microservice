@@ -15,6 +15,8 @@ import type { RabbitMqConnection } from './rabbitmq.connection';
  */
 function setup(maxRetries = 2) {
   const processed = new Set<string>();
+  /** Thứ tự sự kiện quan sát được: 'commit' khi transaction giả xong (để kiểm việc sau commit chạy sau). */
+  const order: string[] = [];
   // DB giả: transaction() gọi callback với manager giả; rollback = bỏ eventId vừa ghi
   const dataSource = {
     transaction: async <T>(work: (m: unknown) => Promise<T>): Promise<T> => {
@@ -28,7 +30,9 @@ function setup(maxRetries = 2) {
         },
       };
       try {
-        return await work(manager);
+        const result = await work(manager);
+        order.push('commit');
+        return result;
       } catch (err) {
         written.forEach((id) => processed.delete(id));
         throw err;
@@ -43,10 +47,11 @@ function setup(maxRetries = 2) {
   >;
   const cls = { run: (fn: () => unknown) => fn(), set: () => undefined } as unknown as ClsService;
   const noop = () => undefined;
+  const warn = jest.fn();
   const logger = {
     setContext: noop,
     info: noop,
-    warn: noop,
+    warn,
     error: noop,
     debug: noop,
   } as unknown as PinoLogger;
@@ -59,7 +64,7 @@ function setup(maxRetries = 2) {
     cls,
     logger,
   );
-  return { consumer, registry, processed };
+  return { consumer, registry, processed, order, warn };
 }
 
 const message = (body: unknown): ConsumeMessage =>
@@ -131,6 +136,70 @@ describe('EventConsumer.handle', () => {
 });
 
 describe('EventHandlerRegistry', () => {
+  describe('việc sau commit (AfterCommit, RE.MESSAGING v1.3)', () => {
+    it('handler trả hàm -> chạy SAU khi transaction commit, đúng một lần', async () => {
+      const { consumer, registry, order } = setup();
+      registry.on('payment.deposited', async () => {
+        order.push('handler');
+        return () => {
+          order.push('after');
+        };
+      });
+      await expect(consumer.handle(message(deposited()))).resolves.toBe('processed');
+      expect(order).toEqual(['handler', 'commit', 'after']);
+    });
+
+    it('sự kiện trùng -> không chạy lại việc sau commit', async () => {
+      const { consumer, registry } = setup();
+      const after = jest.fn();
+      registry.on('payment.deposited', async () => after);
+      const e = deposited();
+      await consumer.handle(message(e));
+      await expect(consumer.handle(message(e))).resolves.toBe('duplicate');
+      expect(after).toHaveBeenCalledTimes(1);
+    });
+
+    it('lỗi tạm thời rồi thành công -> chỉ hàm của lần thành công chạy, một lần', async () => {
+      const { consumer, registry } = setup();
+      const after = jest.fn();
+      let calls = 0;
+      registry.on('payment.deposited', async () => {
+        calls++;
+        if (calls === 1) throw new Error('DB chập chờn');
+        return after;
+      });
+      await expect(consumer.handle(message(deposited()))).resolves.toBe('processed');
+      expect(after).toHaveBeenCalledTimes(1);
+    });
+
+    it('handler lỗi đến cùng -> DLQ, không có việc sau commit nào chạy', async () => {
+      const { consumer, registry, order } = setup(0);
+      registry.on('payment.deposited', async () => {
+        throw new NonRetryableEventError('sai');
+      });
+      await expect(consumer.handle(message(deposited()))).resolves.toBe('dead-lettered');
+      expect(order).not.toContain('commit');
+    });
+
+    it('việc sau commit ném lỗi -> vẫn processed (ack), log warn', async () => {
+      const { consumer, registry, warn } = setup();
+      registry.on('payment.deposited', async () => async () => {
+        throw new Error('socket hỏng');
+      });
+      await expect(consumer.handle(message(deposited()))).resolves.toBe('processed');
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ eventType: 'payment.deposited' }),
+        expect.stringContaining('sau commit'),
+      );
+    });
+
+    it('handler trả void như cũ -> processed, không lỗi', async () => {
+      const { consumer, registry } = setup();
+      registry.on('payment.deposited', async () => undefined);
+      await expect(consumer.handle(message(deposited()))).resolves.toBe('processed');
+    });
+  });
+
   it('không cho đăng ký hai handler cho cùng một event', () => {
     const registry = new EventHandlerRegistry();
     registry.on('rental.expired', async () => undefined);

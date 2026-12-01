@@ -7,7 +7,7 @@
 | **Quy tắc** | BR-19; US07; NFR08 |
 | **Quyết định** | ADR-0006, ADR-0008 (PostgreSQL `jsonb`) |
 | **CSDL** | `notification_db` / `notification_user`: `notifications`, `processed_events` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v1.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-01 — v1.4 |
 
 ## 1. API công khai
 
@@ -62,6 +62,8 @@ Sự kiện của payment chưa có `tenantId` trong payload báo cáo → xem `
 ## 3. Đẩy thời gian thực
 
 Socket.IO (làm ở T4.4a ngay sau T4.2, C35): sau khi transaction của consumer commit, đẩy sự kiện `notification` tới phòng `user:<userId>` (hoặc `role:ADMIN`); đẩy hỏng thì client vẫn tải qua route 1. Kết nối xác thực bằng access token. Chi tiết kết nối ở `RE.CHAT/API_Spec.md §3`.
+
+**Cơ chế (T4.4a, 2026-12-01):** handler của `DomainEventsHandler` ghi thông báo bằng `manager` rồi **trả một hàm "sau commit"** (`AfterCommit`, `RE.MESSAGING/Component_Class_Design.md §3`); `EventConsumer` chỉ gọi hàm này khi transaction đã commit và sự kiện không trùng. Hàm gọi `RealtimeGateway.emitNotifications(các dòng vừa chèn)` → mỗi dòng tới `user:<userId>` hoặc `role:ADMIN`, sự kiện `notification`, dữ liệu `NotificationDto`. Sự kiện rollback (payload sai → DLQ) hoặc trùng thì không đẩy. Lỗi khi đẩy chỉ log `warn`, không đổi ack. Chỉ transport `websocket` (`RE.CHAT §3`, C39).
 
 ## 4. Catalog mã lỗi
 

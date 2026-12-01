@@ -83,7 +83,7 @@ docker compose ... start notification
 | **Đọc trước** | `design/NOTIFICATION/RE.NOTIFICATION/` §3, `design/NOTIFICATION/RE.CHAT/API_Spec.md §3`, `RE.GATEWAY §6` |
 | **Phụ thuộc** | T4.2, T1.2 (chuyển tiếp `/ws`) |
 
-**Các bước:** móc sau commit cho `EventConsumer` (sửa `_template-nest`, chép sang 6 service, ADR-0014); cài `@nestjs/websockets`, `@nestjs/platform-socket.io` (`architecture.md §5`); `RealtimeGateway` (`path /ws`, xác thực `auth.token`, phòng `user:<id>`, `role:ADMIN`, CORS theo biến môi trường); consumer đẩy `notification` sau commit.
+**Các bước:** móc sau commit cho `EventConsumer` (sửa `_template-nest`, chép sang 6 service, ADR-0014); cài `@nestjs/websockets`, `@nestjs/platform-socket.io` (`architecture.md §5`); `RealtimeGateway` (`path /ws`, xác thực `auth.token`, phòng `user:<id>`, `role:ADMIN`, **chỉ transport `websocket`, không CORS** — C39); consumer đẩy `notification` sau commit.
 
 **DoD:** kết nối qua gateway `8080/ws` có token nhận sự kiện `notification` sau khi đặt cọc; token sai bị ngắt; đẩy hỏng chỉ log `warn`.
 

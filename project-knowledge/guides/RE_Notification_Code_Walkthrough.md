@@ -1,20 +1,22 @@
 # Giải thích code — notification
 
-> Đọc khi: cần hiểu code của notification để sửa tiếp (thêm WebSocket T4.4a, gắn chat T4.4b, retry/DLQ T4.3), review, hoặc chuẩn bị vấn đáp.
+> Đọc khi: cần hiểu code của notification để sửa tiếp (gắn chat T4.4b vào `RealtimeGateway`, thêm loại thông báo), review, hoặc chuẩn bị vấn đáp.
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-01 (T4.2: consumer 18 loại sự kiện, 2 route thông báo; T4.3: kiểm payload, dừng/bật lại, DLQ, vhost test) |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-01 (T4.2: consumer 18 loại sự kiện, 2 route thông báo; T4.3: kiểm payload, dừng/bật lại, DLQ, vhost test; T4.4a: đẩy WebSocket sau commit, `RealtimeGateway`) |
 | **Thành phần** | `services/notification/` (cổng 3005); phần chép từ `services/_template-nest/` ghi ở §3.3 |
-| **Task** | `T4.2`, `T4.3` (`implementation/PHASE-4.md`); C35, C36, C37, C38 (`van-de-can-quyet-dinh.md`) |
-| **Thiết kế** | `design/NOTIFICATION/RE.NOTIFICATION/` (v1.3), `design/SHARED/RE.MESSAGING/` (v1.2), ADR-0006, ADR-0008 |
-| **Commit / PR** | T4.2: PR #49 (`19855c2`). T4.3: nhánh `feature/T4.3-retry-dlq` (A cùng Claude, 2026-11-30 → 12-01) |
+| **Task** | `T4.2`, `T4.3`, `T4.4a` (`implementation/PHASE-4.md`); C35, C36, C37, C38, C39 (`van-de-can-quyet-dinh.md`) |
+| **Thiết kế** | `design/NOTIFICATION/RE.NOTIFICATION/` (v1.4), `design/NOTIFICATION/RE.CHAT/` §3 (v1.2, WebSocket), `design/SHARED/RE.MESSAGING/` (v1.3, móc sau commit), ADR-0006, ADR-0008 |
+| **Commit / PR** | T4.2: PR #49 (`19855c2`). T4.3: PR #50 (`d74dbe0`). T4.4a: nhánh `feature/T4.4a-realtime-gateway` (A cùng Claude, 2026-12-01) |
 
 ## 1. Luồng chung
 
 Notification **không quyết định kết quả nghiệp vụ**: nó chỉ nghe sự kiện mà identity, rental, payment đã ghi vào outbox của họ. Queue `notification.events` bind `identity.*`, `rental.*`, `payment.*` (`infra/rabbitmq/definitions.json`). `EventConsumer` của template nhận message, mở **một transaction**: `INSERT processed_events(event_id)` (đã có → bỏ qua, chống trùng lớp 1), rồi gọi handler đã đăng ký cho `eventType`. `DomainEventsHandler` đăng ký **một** handler cho mỗi loại trong 18 loại; handler gọi hàm thuần `renderNotifications(event)` — trước hết `checkPayload` (T4.3, `payload-rules.ts`) kiểm các trường sẽ dùng — (người nhận, `type`, tiêu đề, nội dung, `data.deepLink` theo `API_Spec.md §2`) rồi `NotificationService.createMany` ghi **một `INSERT` nhiều dòng `ON CONFLICT DO NOTHING`** bằng `manager` của consumer (chống trùng lớp 2). Commit cả hai → ack. Payload sai quy tắc (thiếu id, UUID sai, `amountVnd` không phải số nguyên ≥ 1, `reason`/`trigger` lạ) hoặc loại lạ → `NonRetryableEventError` → `notification.events.dlq` ngay, không thử lại; trường lạ được bỏ qua. Lỗi tạm thời (DB) → consumer thử lại 3 lần (200/400/800 ms) rồi mới DLQ. Notification dừng → sự kiện nằm chờ trong queue (durable), bật lại thì xử lý bù.
 
-Người dùng đọc qua gateway: `GET /api/v1/notifications` (của mình; ADMIN thấy thêm thông báo gửi theo vai trò), `PATCH /api/v1/notifications/:id/read` (idempotent; của người khác → `404`). WebSocket đẩy tức thì chưa có (T4.4a, C35): client tải lại danh sách.
+Người dùng đọc qua gateway: `GET /api/v1/notifications` (của mình; ADMIN thấy thêm thông báo gửi theo vai trò), `PATCH /api/v1/notifications/:id/read` (idempotent; của người khác → `404`).
+
+**Đẩy tức thì (T4.4a).** Client mở Socket.IO tới gateway `ws://<gateway>/ws` (chỉ transport `websocket`, `auth.token` = access token). Gateway chỉ chuyển tiếp **upgrade** sang notification (không qua `AccessGuard`), nên notification tự kiểm token ở **bước bắt tay**: middleware của `RealtimeGateway` gọi `JwtTokenVerifier.verify` (cùng bộ kiểm của REST); sai → client nhận `connect_error` với `data.code` = `AUTH_TOKEN_MISSING` / `AUTH_TOKEN_INVALID` / `AUTH_TOKEN_EXPIRED`. Đúng → `handleConnection` cho socket vào phòng `user:<sub>` (admin vào thêm `role:ADMIN`). Khi có sự kiện: `createMany` trả **các dòng vừa chèn** (`INSERT … RETURNING *`), handler **không đẩy ngay** mà trả về một hàm `AfterCommit`; `EventConsumer` (template) chỉ gọi hàm đó **sau khi transaction commit** và sự kiện không trùng → `RealtimeGateway.emitNotifications` gửi sự kiện `notification` (dữ liệu `NotificationDto`, giống phần tử của route 1) tới đúng phòng. Rollback (payload sai → DLQ), trùng, hoặc không chèn dòng mới → không đẩy gì. Đẩy lỗi chỉ log `warn`, không đổi ack: client vẫn tải lại được qua route 1.
 
 ```mermaid
 sequenceDiagram
@@ -29,8 +31,11 @@ sequenceDiagram
     C->>DB: BEGIN; INSERT processed_events (trùng → ROLLBACK, ack)
     C->>H: handler(event, manager)
     H->>H: renderNotifications(event) → [{userId|ADMIN, type, title, body, data}]
-    H->>DB: INSERT notifications … ON CONFLICT DO NOTHING
-    C->>DB: COMMIT, ack
+    H->>DB: INSERT notifications … ON CONFLICT DO NOTHING RETURNING *
+    H-->>C: return () => realtime.emitNotifications(rows)
+    C->>DB: COMMIT
+    C->>U: (sau commit) emit 'notification' tới user:<id> / role:ADMIN qua /ws
+    C->>MQ: ack
     U->>DB: GET /api/v1/notifications (count + data)
     U->>DB: PATCH …/:id/read (UPDATE … WHERE id AND chủ AND read_at IS NULL)
 ```
@@ -47,6 +52,7 @@ services/notification/
 │  │  ├─ events/domain-events.handler.ts (+ .spec.ts)
 │  │  ├─ events/message-templates.ts (+ .spec.ts)
 │  │  ├─ events/payload-rules.ts (+ .spec.ts)   # T4.3
+│  │  ├─ realtime/realtime.gateway.ts (+ .spec.ts)   # T4.4a: Socket.IO /ws
 │  │  ├─ entities/notification.entity.ts
 │  │  ├─ dto/notification.dto.ts
 │  │  └─ errors/notification.errors.ts
@@ -59,6 +65,7 @@ services/notification/
 ├─ test/
 │  ├─ notifications.infra-spec.ts            # T4.2: test 2, 4, 5, 6 + số truy vấn; T4.3: test 3
 │  ├─ notification-broker.infra-spec.ts      # T4.3: test 7, E9 với RabbitMQ thật
+│  ├─ realtime.infra-spec.ts                 # T4.4a: client socket.io-client thật, Postgres thật
 │  ├─ setup-infra-env.ts                     # NOTIFICATION_DB_*; vhost test (C38)
 │  └─ *.e2e-spec.ts, messaging/storage.infra-spec.ts, helpers/   # chép template
 ├─ .env.example  README.md  Dockerfile  Dockerfile.dockerignore  package.json  tsconfig*.json  nest-cli.json
@@ -70,18 +77,20 @@ services/notification/
 
 | File | Làm gì | Gọi tới / được gọi bởi | Ghi chú |
 |---|---|---|---|
-| `notification.module.ts` | Gom entity, controller, service, handler | Nạp ở `app.module.ts` khi `isNotificationEnabled()` | `EventHandlerRegistry` đến từ `MessagingModule` (global) của template; export `NotificationService` cho T4.4a, chat |
+| `notification.module.ts` | Gom entity, controller, service, handler, `RealtimeGateway` | Nạp ở `app.module.ts` khi `isNotificationEnabled()` | `EventHandlerRegistry`, `JwtTokenVerifier` đến từ module global của template; export `NotificationService`, `RealtimeGateway` cho chat (T4.4b) |
 | `events/message-templates.ts` | Hàm thuần `renderNotifications(event)` → `NotificationDraft[]`; bảng `TEMPLATES` 18 loại; `HANDLED_EVENT_TYPES` | Được `DomainEventsHandler` gọi | Người nhận theo `API_Spec.md §2`: `viewing-cancelled` theo `reason`; `deposit-released` 2 người; `late-payment-credited` người thuê + `ADMIN`; `withdrawal-requested` chỉ `ADMIN`. `need()` ném `NonRetryableEventError` khi thiếu id người nhận. Tiền định dạng `Intl.NumberFormat('vi-VN')` + ` đ`. Gọi `checkPayload` đầu `renderNotifications` (T4.3); `need` chỉ còn đọc id đã kiểm. `data` chỉ chép id tài nguyên (`depositId`, `listingId`, `viewingId`, `withdrawalId`, `refundRequestId`) + `deepLink`, không chép id người dùng |
-| `events/domain-events.handler.ts` | `onModuleInit` đăng ký handler cho 18 `eventType`; `onEvent` = render + `createMany(manager, drafts, eventId)` | `EventHandlerRegistry` (template) → `EventConsumer` gọi | Registry chỉ nhận **một** handler mỗi loại: chat (T4.4b) gọi thêm việc ghi `user_snapshots` trong `onEvent`, không đăng ký handler thứ hai (C36) |
-| `services/notification.service.ts` | `createMany` (một `INSERT` nhiều dòng `orIgnore`), `list` (`findAndCount`, `where` là mảng OR), `markRead` (`UPDATE … RETURNING`, 0 dòng → `SELECT` phân biệt "đã đọc" với "không có") | Handler, controller | Quyền: `user_id = sub` hoặc (`roles` có `ADMIN` và `recipient_role = 'ADMIN'`). `fromRow` đổi dòng thô snake_case sang entity |
+| `events/domain-events.handler.ts` | `onModuleInit` đăng ký handler cho 18 `eventType`; `onEvent` = render + `createMany(manager, drafts, eventId)`; có dòng mới → trả `AfterCommit` `() => realtime.emitNotifications(created)`, không có → `undefined` | `EventHandlerRegistry` (template) → `EventConsumer` gọi | Registry chỉ nhận **một** handler mỗi loại: chat (T4.4b) gọi thêm việc ghi `user_snapshots` trong `onEvent`, không đăng ký handler thứ hai (C36). Không gọi `emit` trong transaction: client sẽ thấy thông báo chưa commit |
+| `services/notification.service.ts` | `createMany` (một `INSERT` nhiều dòng `orIgnore` + `RETURNING *`, trả `Notification[]` chỉ gồm dòng **mới**, T4.4a), `list` (`findAndCount`, `where` là mảng OR), `markRead` (`UPDATE … RETURNING`, 0 dòng → `SELECT` phân biệt "đã đọc" với "không có") | Handler, controller | Quyền: `user_id = sub` hoặc (`roles` có `ADMIN` và `recipient_role = 'ADMIN'`). `fromRow` đổi dòng thô snake_case sang entity |
 | `controllers/notifications.controller.ts` | `GET /notifications`, `PATCH /notifications/:id/read` | `NotificationService` | Không `@Roles`: mọi vai đã đăng nhập (`JwtAuthGuard` toàn cục). `createUuidParamPipe('id')` → `400` khi id sai dạng |
 | `entities/notification.entity.ts` | Bảng `notifications` | TypeORM | `data` `jsonb` (ADR-0008); `userId` null khi gửi theo vai trò |
 | `dto/notification.dto.ts` | `ListNotificationsQuery` (kế thừa `PageQueryDto`, `unread` true/false), `NotificationDto.from` | Controller, service | Danh sách trắng: không lộ `user_id`, `recipient_role`, `source_event_id` |
 | `errors/notification.errors.ts` | `NOTIFICATION_NOT_FOUND` (404) | Service | Một mã cho "không có" và "của người khác" (BR-19) |
+| `realtime/realtime.gateway.ts` (T4.4a) | `@WebSocketGateway({ path: '/ws', transports: ['websocket'] })`. `afterInit` → `server.use` middleware bắt tay: đọc `handshake.auth.token` → `JwtTokenVerifier.verify` → `socket.data.user`; lỗi → `next(Error)` có `data.code` (mã AppException; lỗi lạ → `AUTH_TOKEN_INVALID`, không lộ chi tiết). `handleConnection` join `user:<sub>` (+ `role:ADMIN`) đồng bộ; không có user → `disconnect(true)`. `emitNotifications(rows)` → `emitToRoom(user:<id> \| role:<role>, 'notification', NotificationDto.from(row))`; `emitToRoom` bắt lỗi → `warn` | `DomainEventsHandler` (qua `AfterCommit`); chat (T4.4b) dùng `emitToRoom('conversation:<id>', 'message', …)` | `userRoom`, `roleRoom` export để chat dùng chung tên phòng. Không có `@SubscribeMessage`: server không nhận gì từ client (gửi tin qua REST, `RE.CHAT §3`). Phòng nằm trong bộ nhớ → chỉ đúng với một instance |
+| `realtime/realtime.gateway.spec.ts` | 9 ca: thiếu token, token sai (mã của verifier giữ nguyên), lỗi lạ → `AUTH_TOKEN_INVALID` không lộ chi tiết, token đúng gắn user; người thường 1 phòng, admin 2 phòng, không có user → ngắt; emit đúng phòng + đúng `NotificationDto`; emit lỗi → `warn`, dòng sau vẫn gửi | | Server, socket giả |
 | `events/payload-rules.ts` | `PAYLOAD_RULES` 18 loại (`uuid`, `text`, `positiveInt`, `enum`) chỉ cho trường mẫu thông báo dùng; `checkPayload` gom mọi lỗi rồi ném `NonRetryableEventError` | Được `renderNotifications` gọi | T4.3, C37: không dùng `ajv`/schema lúc chạy; trường lạ bỏ qua; `isUUID` của `class-validator` |
 | `events/payload-rules.spec.ts` | Test 3: 50 ca — đủ 18 loại, mọi ví dụ qua, **đối chiếu từng quy tắc với `contracts/events/*.schema.json`** (`required`, cùng kiểu, `enum` ⊆ hợp đồng), dữ liệu sai trượt, gom lỗi, trường lạ qua | | Hợp đồng đổi mà quên sửa quy tắc → đỏ trong CI |
 | `events/message-templates.spec.ts` | Test 1: 24 ca — 18 loại lấy payload từ `contracts/events/examples`, danh sách loại khớp thư mục ví dụ, `reason = TENANT`, `data`, VND, thiếu người nhận, loại lạ | | Thêm sự kiện mới vào `contracts/` mà quên mẫu → test đỏ |
-| `events/domain-events.handler.spec.ts` | Đăng ký đủ 18 loại; ghi bằng `manager` của consumer, `eventId` làm `source_event_id` | | |
+| `events/domain-events.handler.spec.ts` | Đăng ký đủ 18 loại; ghi bằng `manager` của consumer, `eventId` làm `source_event_id`; trả `AfterCommit` đẩy đúng các dòng vừa chèn (chưa đẩy khi còn trong transaction); không có dòng mới → `undefined` | | |
 | `services/notification.service.spec.ts` | Điều kiện `where` (người thường, ADMIN, `unread`), `markRead` 404 | | |
 
 ### 3.2 Cấu hình, database, triển khai
@@ -98,12 +107,13 @@ services/notification/
 | `test/setup-infra-env.ts` (template + 6 service, T4.3) | `RABBITMQ_URL` của test trỏ vhost `RABBITMQ_TEST_VHOST` thay `RABBITMQ_VHOST` | Test không bao giờ phát sự kiện vào vhost dev |
 | `infra/scripts/check-infra.ps1`, `.sh`, `.env.example` (T4.3) | Kiểm vhost test tồn tại và có cùng queue; biến `RABBITMQ_TEST_VHOST` | `infra:check` 27 mục |
 | `.github/workflows/ci.yml` | Thêm `notification` vào ma trận `test` (`test`, `test:e2e`) | `test:infra` không chạy trong CI (như mọi service) |
+| `package.json`, `pnpm-lock.yaml` (T4.4a) | Thêm `@nestjs/websockets`, `@nestjs/platform-socket.io` 11.2.8 (cùng phiên bản `@nestjs/core`), `socket.io` 4.8.3 (để import kiểu `Server`, `Socket`; đúng bản `platform-socket.io` kéo theo — pnpm không cho import gói gián tiếp), `socket.io-client` 4.8.4 (dev, cho test) | Lockfile đổi khóa peer của `@nestjs/core` ở các importer khác (`@nestjs/websockets` là peer tùy chọn), phiên bản không đổi |
 | `Dockerfile`, `package.json`, `README.md` | Đổi tên từ template (`@realestate/notification`, `services/notification`, cổng 3005) | `pnpm-lock.yaml` chỉ thêm importer, không đổi phiên bản |
 | `project-knowledge/project-structure.md` | Đánh dấu `notification/` đã có | |
 
 ### 3.3 Phần chép từ template (không giải thích lại)
 
-`src/common/`, `src/messaging/`, `src/health/`, `src/redis/`, `src/storage/`, `src/database/{data-source,database.module,database.health,transformers}.ts`, `src/config/` (trừ `feature-flags.ts`), `src/main.ts`, `app.setup.ts`, `swagger.setup.ts`, `scripts/ensure-env.mjs`, `test/helpers/`, các `*.e2e-spec.ts`, `messaging.infra-spec.ts`, `storage.infra-spec.ts`: giống hệt `services/_template-nest` lúc chép (`develop` `68ba890`) — xem `guides/RE_Template_Code_Walkthrough.md`. Đã xóa module mẫu (`src/example/`, entity + migration mẫu, `test/example.e2e-spec.ts`). `RedisModule`, `StorageModule` có trong code nhưng không bật (không đặt biến).
+`src/common/`, `src/messaging/`, `src/health/`, `src/redis/`, `src/storage/`, `src/database/{data-source,database.module,database.health,transformers}.ts`, `src/config/` (trừ `feature-flags.ts`), `src/main.ts`, `app.setup.ts`, `swagger.setup.ts`, `scripts/ensure-env.mjs`, `test/helpers/`, các `*.e2e-spec.ts`, `messaging.infra-spec.ts`, `storage.infra-spec.ts`: giống hệt `services/_template-nest` lúc chép (`develop` `68ba890`) — xem `guides/RE_Template_Code_Walkthrough.md`. T4.4a: `src/messaging/{event-handler.registry,event.consumer}.ts` (+ spec) chép lại từ template sau khi thêm móc `AfterCommit` (6 service giống hệt template). Đã xóa module mẫu (`src/example/`, entity + migration mẫu, `test/example.e2e-spec.ts`). `RedisModule`, `StorageModule` có trong code nhưng không bật (không đặt biến).
 
 ### 3.4 Test
 
@@ -111,6 +121,9 @@ services/notification/
 |---|---|---|
 | `test` | 4 spec của `src/notification/` + spec template | T4.3: 79/79 phần notification (payload-rules 50); T4.2: 29/29; cả gói 178/181 trên bản sao Linux (3 = `env.bootstrap.spec.ts`, lỗi môi trường, tech-debt #18) |
 | `test:e2e` | e2e của template | 116/116 |
+| `test` (T4.4a) | + `realtime.gateway.spec.ts` (9), `domain-events.handler.spec.ts` (+2), `event.consumer.spec.ts` (+6, móc sau commit) | Máy A 2026-12-01: notification 248/248; 7 gói 2662/2662 |
+| `test:infra` (T4.4a) | `realtime.infra-spec.ts` (10 ca): app `listen(0)`, client `socket.io-client` chỉ websocket — thiếu/sai/hết hạn token → `connect_error` đúng mã; long-polling bị từ chối; A nhận đúng phần tử như `GET /notifications`, B không nhận; thông báo theo vai trò tới mọi admin đang mở, LANDLORD khác không nhận; giao trùng không đẩy lần hai; payload sai → DLQ, không ghi, không đẩy; hai tab cùng người đều nhận. `notifications.infra-spec.ts`: `createMany` trả `[]` khi trùng, 2 dòng mới có `id`, `createdAt`. Thử phá handler (không trả `AfterCommit`) → 4 ca đỏ | Máy A: notification 45/45 (5 suite); 7 gói xanh. Lần đầu `storage.infra-spec` đỏ `/health` (R2 chậm > 2 s), chạy lại xanh — tech-debt #31 |
+| Kiểm chứng compose (T4.4a) | `--profile dev --profile apps up -d --build notification`; trang `scripts/notification-test-ui/` (local) mở Socket.IO thẳng tới gateway `localhost:8080/ws`; tắt tự làm mới | 3 vai nhãn "⚡ realtime"; đặt lịch xem → chủ trọ nhận sau 0,7 s; thanh toán giả → người thuê nhận `DEPOSIT_PAID` sau 0,8 s, chip "⚡ realtime"; hộp không liên quan không nhận |
 | `test:infra` (T4.3) | + `notifications.infra-spec.ts` test 3 (4 ca payload sai → DLQ, không ghi dòng, không ghi `processed_events`; trường lạ vẫn qua); + `notification-broker.infra-spec.ts` (queue tạm, không bind `domain.events`): test 7 — 5 sự kiện chờ khi chưa có consumer → bật → đủ, queue 0 → dừng → 3 sự kiện chờ → bật → đủ, không xử lý lại; E9 — message không phải JSON + payload sai vào `.dlq` có `x-death`, message tốt phía sau vẫn thành thông báo | Máy A, vhost `realestate_test`: 4/4 suite, 35/35; `test:infra` 7 gói xanh, thông báo dev 11 trước = 11 sau |
 | Kiểm chứng compose (T4.3) | `docker stop re-notification` → đặt lịch xem + đặt cọc → `notification.events` (vhost `/`) Ready 2 → `docker start` → Ready 0 → publish `hello` → `.dlq` có `x-death` (`reason: rejected`, exchange `domain.events.dlx`) | 3 ảnh RabbitMQ UI (Báo cáo Chương 6) |
 | `test:infra` (T4.2) | `notifications.infra-spec.ts` (15 ca: test 2 giao trùng, 2 người nhận, ADMIN; lớp chống trùng 2; payload hỏng → DLQ; test 4, 5, 6; 401, 400; số truy vấn) + messaging, storage | Máy A, hạ tầng thật: 28/28 |
@@ -133,6 +146,13 @@ services/notification/
 | Đánh dấu đã đọc: `UPDATE … AND read_at IS NULL RETURNING`, 0 dòng → `SELECT` | Gọi lại không đổi `read_at` (idempotent); 1 truy vấn cho đường thường | `SELECT` rồi `UPDATE` (luôn 2 truy vấn, có khe đua) | `Processing_Flow.md §3`, test 5 |
 | Thông báo của người khác trả `404`, không `403` | Không cho dò id thông báo của người khác | `403 FORBIDDEN` | BR-19, chốt 2026-11-16 |
 | T4.2 không đẩy WebSocket | Template chưa có móc sau commit; `RealtimeGateway` dùng chung với chat | Đẩy trong transaction (client thấy thông báo chưa commit) | C35 → T4.4a |
+| T4.4a: handler trả `AfterCommit`, consumer gọi sau commit | Đẩy trước commit thì client có thể thấy thông báo rồi transaction rollback (payload sai, DB lỗi) hoặc bị thử lại → thông báo "ma" / đẩy hai lần. Hàm chỉ chạy khi commit xong và không trùng; lần thử lỗi trước đó không để lại hàm nào | Gọi `emit` trong handler; sự kiện nội bộ sau commit của TypeORM (`afterTransactionCommit` subscriber, gắn với `QueryRunner`, khó test) | `RE.MESSAGING` v1.3 §3, `RE.NOTIFICATION` v1.4 §3 |
+| Đẩy lỗi chỉ `warn`, không đổi ack | Dữ liệu đã commit; thử lại sẽ bị `processed_events` coi là trùng nên cũng không đẩy lại được. Client offline vẫn thấy qua route 1 | Ném lỗi để retry (vô ích, có thể đẩy DLQ oan) | `RE.NOTIFICATION §3` |
+| Kiểm token ở middleware bắt tay (`server.use`), không trong `handleConnection` | Socket.IO gửi gói "đã kết nối" cho client **trước** khi `handleConnection` chạy; kiểm token bất đồng bộ ở đó thì có khe client đã "connected" mà chưa vào phòng → lỡ thông báo; token sai cũng chỉ thấy bị ngắt, không biết vì sao. Middleware chạy trước khi kết nối, join trong `handleConnection` là đồng bộ | Kiểm trong `handleConnection` rồi `disconnect` (kế hoạch ban đầu, đổi khi code) | `RE.CHAT` v1.2 §3 |
+| Dùng mã lỗi AUTH_* có sẵn trong `connect_error` | Client xử lý giống REST (hết hạn → refresh rồi nối lại); không thêm mã mới ngoài thiết kế | Mã riêng cho WebSocket | `api-convention.md`, `RE.CHAT §3` |
+| Chỉ transport `websocket`, không CORS | Gateway chỉ chuyển tiếp upgrade `/ws`; long-polling là HTTP thường → qua `AccessGuard` → `401`. Trình duyệt không áp CORS cho WebSocket; xác thực bằng token, không cookie nên không có CSRF | Mở polling + CORS (phải sửa gateway, thêm cấu hình) | C39 |
+| Một thông báo theo vai trò → phòng `role:ADMIN` | Giữ đúng mô hình "một dòng cho cả nhóm admin" của T4.2; admin nào đang mở cũng nhận | Phát tới từng admin (notification không có danh sách admin) | `RE.NOTIFICATION §1` |
+| `createMany` dùng `result.raw` (`RETURNING *`) rồi `fromRow` | `identifiers` của TypeORM ghép theo vị trí, lệch khi `ON CONFLICT` bỏ dòng; `raw` chỉ chứa dòng thật sự chèn. Vẫn 1 truy vấn | `INSERT` rồi `SELECT` lại (thêm truy vấn) | `non-functional-standards.md §1` |
 | `deepLink` là đường dẫn giao diện, không phải API | Client mở thẳng trang; không lộ đường dẫn nội bộ | Trả `/api/v1/...` | C36, `API_Spec.md §2` |
 | Không gọi identity lấy tên người dùng cho nội dung | Payload không có tên tin, tên người; gọi đồng bộ trong consumer làm chậm và kéo phụ thuộc | Bản chụp tên trong notification (chat làm `user_snapshots`) | ADR-0005 |
 
@@ -151,13 +171,22 @@ services/notification/
 | Message hỏng có làm consumer kẹt không? | Không. Không phải JSON, phong bì sai, payload sai quy tắc → `nack` không requeue → `.dlq` (`x-death` ghi queue gốc, lý do `rejected`); message sau vẫn xử lý (E9, ảnh 3) | `RE.MESSAGING §2` |
 | Sao không kiểm payload bằng chính JSON Schema? | Schema chặt (`additionalProperties: false`) dùng phía nhận sẽ chặn cả trường mới hợp lệ; hợp đồng yêu cầu consumer bỏ qua trường lạ. Kiểm đúng trường mình dùng, đối chiếu schema bằng test | C37 |
 | Chạy test có làm bẩn dữ liệu dev không? | Không. Test dùng vhost `realestate_test`; đếm thông báo dev trước/sau toàn bộ `test:infra` không đổi (11 = 11) | C38 |
+| Thông báo hiện ngay trên trình duyệt bằng cách nào? | Client giữ một kết nối WebSocket tới gateway `/ws`; notification ghi xong thông báo (commit) thì gửi sự kiện `notification` vào phòng `user:<id>` của người nhận; trình duyệt nhận và chèn vào danh sách, không cần tải lại | §1, `realtime.gateway.ts` |
+| Vì sao không đẩy ngay trong lúc ghi DB? | Transaction còn có thể rollback (payload sai) hoặc bị thử lại; đẩy trước commit thì client thấy thông báo không tồn tại hoặc thấy hai lần. Handler trả hàm, consumer gọi sau commit | `RE.MESSAGING` v1.3 §3 |
+| Gateway không kiểm token cho `/ws`, vậy ai kiểm? | Notification, ở bước bắt tay, bằng đúng `JwtTokenVerifier` của REST. Token sai không vào được phòng nào | `RE.CHAT §3`, `realtime.infra-spec.ts` |
+| Người A có nhận được thông báo của B không? | Không: mỗi socket chỉ vào phòng theo `sub` trong token đã kiểm; server không nhận lệnh "join" nào từ client | Test "B không nhận" |
+| Mất mạng lúc có thông báo thì sao? | Không đẩy lại (không có hàng đợi theo client); thông báo đã ở DB, mở lại trang thì route 1 trả đủ | §6 |
+| Chạy 2 instance notification thì realtime còn đúng không? | Không: phòng nằm trong bộ nhớ mỗi instance; client nối instance A, sự kiện xử lý ở B → không nhận. Cần adapter Redis của Socket.IO | §6 |
 | Vì sao không gửi email thông báo? | Ngoài phạm vi (X3); chỉ OTP, quên mật khẩu đi email | `API_Spec.md §7` |
 
 ## 6. Hạn chế đã biết
 
 | Hạn chế | Ảnh hưởng | Hướng xử lý |
 |---|---|---|
-| Chưa đẩy WebSocket | Client phải tải lại danh sách mới thấy thông báo mới | T4.4a (C35) |
+| ~~Chưa đẩy WebSocket~~ | Hết từ T4.4a | — |
+| Phòng Socket.IO trong bộ nhớ (một instance) | Chạy nhiều instance notification thì client chỉ nhận sự kiện do đúng instance mình nối xử lý | `@socket.io/redis-adapter` khi cần scale (demo chạy 1 instance) |
+| Token chỉ kiểm lúc bắt tay | Kết nối đã mở vẫn nhận thông báo **của chính mình** sau khi access token hết hạn hoặc tài khoản bị khóa, tới khi ngắt (đóng tab, mất mạng) | Ngắt socket khi token hết hạn (hẹn giờ theo `exp`), hoặc thêm sự kiện khóa tài khoản vào `contracts/` (hiện chưa có) để ngắt; ngoài phạm vi v1 |
+| Không đẩy lại cho client offline, không có xác nhận đã nhận | Client mất kết nối lúc có thông báo thì không nhận realtime | Thiết kế chủ ý: route 1 là nguồn đầy đủ, client tải lại khi nối lại |
 | Message trong `.dlq` không tự xử lý lại | Người phụ trách phải xem và chuyển tay (RabbitMQ UI "Move messages") | Thiết kế chủ ý (`RE.MESSAGING §2`) |
 | `notification.events` ở vhost dev không giới hạn độ dài | Notification dừng lâu → queue dài (RAM/đĩa RabbitMQ) | Chỉ vhost test có policy `max-length`; production đặt cảnh báo độ dài queue |
 | Không có "đánh dấu tất cả đã đọc", không xóa thông báo | Hộp thư dài dần | Ngoài thiết kế v1.2 |

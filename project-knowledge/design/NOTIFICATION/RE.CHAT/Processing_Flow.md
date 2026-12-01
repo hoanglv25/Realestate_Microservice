@@ -4,7 +4,7 @@
 |---|---|
 | **Chức năng** | Mở hội thoại, gửi và nhận tin, kênh hỗ trợ |
 | **Tham chiếu** | `API_Spec.md`, `Component_Class_Design.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-16 — v1.1 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-01 — v1.2 |
 
 ## 1. Gửi tin
 

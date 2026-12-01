@@ -11,7 +11,7 @@ import type { NotificationDraft } from '../events/message-templates';
 type Caller = Pick<AuthUser, 'sub' | 'roles'>;
 type Row = Record<string, unknown>;
 
-/** Dòng thô của `UPDATE … RETURNING` / `SELECT` (tên cột snake_case) → entity. */
+/** Dòng thô của `INSERT/UPDATE … RETURNING` / `SELECT` (tên cột snake_case) → entity. */
 const fromRow = (r: Row): Notification =>
   Object.assign(new Notification(), {
     id: r.id,
@@ -36,24 +36,25 @@ export class NotificationService {
 
   /**
    * Ghi các thông báo của một sự kiện bằng `manager` của consumer (cùng transaction với `processed_events`).
-   * Một `INSERT` nhiều dòng, `ON CONFLICT DO NOTHING`: giao lại khi `processed_events` mất dòng không tạo trùng.
-   * Trả số dòng mới (T4.4a dùng để đẩy WebSocket sau commit).
+   * Một `INSERT` nhiều dòng, `ON CONFLICT DO NOTHING … RETURNING *`: giao lại khi `processed_events` mất dòng
+   * không tạo trùng. Trả các dòng MỚI chèn (dòng trùng không có) để đẩy WebSocket sau commit (T4.4a).
    */
   async createMany(
     manager: EntityManager,
     drafts: NotificationDraft[],
     sourceEventId: string,
-  ): Promise<number> {
-    if (drafts.length === 0) return 0;
+  ): Promise<Notification[]> {
+    if (drafts.length === 0) return [];
     const result = await manager
       .createQueryBuilder()
       .insert()
       .into(Notification)
       .values(drafts.map((d) => ({ ...d, sourceEventId })))
       .orIgnore()
+      .returning('*')
       .execute();
-    // RETURNING chỉ trả dòng thật sự chèn (dòng trùng bị ON CONFLICT bỏ qua); identifiers ghép theo vị trí nên không dùng
-    return (result.raw as unknown[]).length;
+    // Dùng raw (cột snake_case), không dùng identifiers: identifiers ghép theo vị trí, lệch khi có dòng bị bỏ qua
+    return (result.raw as Row[]).map(fromRow);
   }
 
   /** Route 1: mới nhất trước, phân trang, lọc `unread`. */

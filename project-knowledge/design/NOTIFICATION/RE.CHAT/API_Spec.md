@@ -6,7 +6,7 @@
 | **Service** | `notification` (cổng 3005) |
 | **Quy tắc** | BR-19; FR07 |
 | **CSDL** | `notification_db`: `conversations`, `conversation_participants`, `messages` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-16 — v1.1 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-01 — v1.2 |
 
 > Báo cáo v2 Bảng 3.11 nêu bốn thao tác: xem hội thoại và tin nhắn, gửi tin nhắn (đẩy qua WebSocket), `403` nếu không tham gia. Đường dẫn chốt 2026-11-12 (A6); loại hội thoại chốt 2026-11-16.
 
@@ -32,10 +32,13 @@
 | Mục | Chốt 2026-11-16 |
 |---|---|
 | Đường dẫn | `/ws` qua gateway (gateway chỉ chuyển tiếp upgrade, `RE.GATEWAY §6`) |
-| Xác thực | `auth.token` = access token khi kết nối; sai → ngắt |
-| Phòng | `user:<userId>` (thông báo), `conversation:<id>` (tin nhắn) |
+| Xác thực | `auth.token` = access token khi kết nối; sai → ngắt. Kiểm ở bước bắt tay (middleware `server.use`, T4.4a): thiếu/sai/hết hạn → client nhận `connect_error`, `err.data.code` = `AUTH_TOKEN_MISSING` / `AUTH_TOKEN_INVALID` / `AUTH_TOKEN_EXPIRED` (mã có sẵn, không thêm mã mới) |
+| Phòng | `user:<userId>` (thông báo), `role:ADMIN` (thông báo theo vai trò, chỉ admin vào — `RE.NOTIFICATION §1`), `conversation:<id>` (tin nhắn) |
 | Sự kiện server → client | `notification`, `message` |
 | Gửi tin | Qua REST route 4, không nhận tin qua socket (một đường ghi) |
+| Transport (C39, 2026-12-01) | **Chỉ `websocket`**: server `transports: ['websocket']`, client phải đặt `transports: ['websocket']`. Gateway chỉ chuyển tiếp **upgrade** `/ws` (không qua `AccessGuard`); HTTP long-polling `/ws/?transport=polling` đi đường HTTP thường của gateway và bị `401`. Không cấu hình CORS: trình duyệt không áp CORS cho WebSocket, xác thực bằng token trong `auth.token` (không phải cookie) |
+| Dữ liệu sự kiện `notification` | `NotificationDto` (giống phần tử của `GET /api/v1/notifications`) |
+| Thành phần | `src/notification/realtime/realtime.gateway.ts` (T4.4a): middleware bắt tay kiểm token bằng `JwtTokenVerifier`, `handleConnection` join phòng (đồng bộ, trước khi có emit nào); `emitNotifications`, `emitToRoom` cho chat dùng lại |
 
 ## 4. DDL (đề xuất)
 
