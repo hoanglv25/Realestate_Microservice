@@ -8,6 +8,8 @@ import { Message } from './entities/message.entity';
 import { UserSnapshot } from './entities/user-snapshot.entity';
 import { ConversationService } from './services/conversation.service';
 import { MessageService } from './services/message.service';
+import { PresenceService } from './services/presence.service';
+import { ChatGateway } from './realtime/chat.gateway';
 
 /**
  * Nhắn tin (`RE.CHAT`, T4.4b): hội thoại `TENANT_LANDLORD`, `SUPPORT`; 4 route REST; đẩy `message` sau commit qua
@@ -21,6 +23,6 @@ import { MessageService } from './services/message.service';
     NotificationModule,
   ],
   controllers: [ConversationsController],
-  providers: [ConversationService, MessageService],
+  providers: [ConversationService, MessageService, PresenceService, ChatGateway],
 })
 export class ChatModule {}

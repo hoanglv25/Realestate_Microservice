@@ -48,6 +48,22 @@ export class ListChatQuery extends PageQueryDto {}
 export class ParticipantDto {
   @ApiProperty({ format: 'uuid' }) userId!: string;
   @ApiProperty({ example: 'Nguyễn Văn Hùng' }) fullName!: string;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Đọc tới đâu (đã xem, v1.3)',
+  })
+  lastReadAt!: string | null;
+  @ApiProperty({ description: 'Đang có kết nối socket (v1.3)' }) online!: boolean;
+}
+
+/** Kết quả route 5; cũng là payload sự kiện socket `read` (v1.3). */
+export class ReadReceiptDto {
+  @ApiProperty({ format: 'uuid' }) conversationId!: string;
+  @ApiProperty({ format: 'uuid' }) userId!: string;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  lastReadAt!: string | null;
 }
 
 /** Hội thoại trả ra ngoài. */
@@ -60,6 +76,7 @@ export class ConversationDto {
   @ApiProperty({ type: String, nullable: true }) lastMessagePreview!: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiProperty({ type: [ParticipantDto] }) participants!: ParticipantDto[];
+  @ApiProperty({ description: 'Tin của người khác tôi chưa đọc (v1.3)' }) unreadCount!: number;
 }
 
 /** Tin nhắn trả ra ngoài; cũng là payload sự kiện socket `message`. */

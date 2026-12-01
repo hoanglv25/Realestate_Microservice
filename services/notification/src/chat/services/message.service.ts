@@ -4,7 +4,7 @@ import type { AuthUser } from '../../common/auth/authenticated-user';
 import { Paginated } from '../../common/response/response-meta';
 import { RealtimeGateway } from '../../notification/realtime/realtime.gateway';
 import { messageRooms, toPreview } from '../domain/chat-rules';
-import { ListChatQuery, MessageDto } from '../dto/chat.dto';
+import { ListChatQuery, MessageDto, ReadReceiptDto } from '../dto/chat.dto';
 import { ConversationService } from './conversation.service';
 
 interface MessageRow {
@@ -78,6 +78,12 @@ export class MessageService {
           [conversationId, user.sub],
         );
       }
+      // v1.3: người gửi đã đọc tới tin của chính mình (tin của mình không thành "chưa đọc")
+      await m.query(
+        `UPDATE conversation_participants SET last_read_at = GREATEST(last_read_at, $3)
+          WHERE conversation_id = $1 AND user_id = $2`,
+        [conversationId, user.sub, inserted.created_at],
+      );
       return inserted;
     });
 
@@ -88,6 +94,33 @@ export class MessageService {
       this.realtime.emitToRoom(room, 'message', dto);
     }
     return dto;
+  }
+
+  /**
+   * Route 5 (v1.3): đánh dấu đã đọc tới hiện tại, `GREATEST` để không lùi khi hai tab gọi lệch giờ. 2 truy vấn.
+   * Admin chưa tham gia `SUPPORT` đọc được nhưng chưa có dòng người tham gia → không ghi, không đẩy.
+   * Sau khi ghi: đẩy `read` tới người tham gia (+ `role:ADMIN` với `SUPPORT`) để bên kia hiện "Đã xem".
+   */
+  async markRead(user: AuthUser, conversationId: string): Promise<ReadReceiptDto> {
+    const c = await this.conversations.assertCanRead(user, conversationId);
+    if (!c.isParticipant) return { conversationId, userId: user.sub, lastReadAt: null };
+    // TypeORM (postgres) trả `[dòng[], số dòng bị sửa]` cho UPDATE … RETURNING, khác SELECT
+    const [[row]]: [Array<{ last_read_at: Date }>, number] = await this.ds.query(
+      `UPDATE conversation_participants
+          SET last_read_at = GREATEST(COALESCE(last_read_at, '-infinity'), now())
+        WHERE conversation_id = $1 AND user_id = $2
+        RETURNING last_read_at`,
+      [conversationId, user.sub],
+    );
+    const receipt: ReadReceiptDto = {
+      conversationId,
+      userId: user.sub,
+      lastReadAt: new Date(row.last_read_at).toISOString(),
+    };
+    for (const room of messageRooms(c.type, c.participantIds)) {
+      this.realtime.emitToRoom(room, 'read', receipt);
+    }
+    return receipt;
   }
 }
 

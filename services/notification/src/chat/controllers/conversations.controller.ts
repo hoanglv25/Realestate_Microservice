@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Res } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -20,6 +20,7 @@ import {
   ListChatQuery,
   MessageDto,
   OpenConversationDto,
+  ReadReceiptDto,
   SendMessageDto,
 } from '../dto/chat.dto';
 import { ConversationService } from '../services/conversation.service';
@@ -108,5 +109,26 @@ export class ConversationsController {
     @Body() dto: SendMessageDto,
   ): Promise<MessageDto> {
     return this.messages.send(user, id, dto.text);
+  }
+
+  @Post(':id/read')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Đánh dấu đã đọc tới hiện tại (v1.3); đẩy sự kiện socket `read` tới người còn lại',
+  })
+  @ApiEnvelope(ReadReceiptDto)
+  @ApiForbiddenResponse({
+    type: ErrorResponseDto,
+    description: 'NOTIFICATION_CONVERSATION_FORBIDDEN',
+  })
+  @ApiNotFoundResponse({
+    type: ErrorResponseDto,
+    description: 'NOTIFICATION_CONVERSATION_NOT_FOUND',
+  })
+  markRead(
+    @CurrentUser() user: AuthUser,
+    @Param('id', idPipe) id: string,
+  ): Promise<ReadReceiptDto> {
+    return this.messages.markRead(user, id);
   }
 }

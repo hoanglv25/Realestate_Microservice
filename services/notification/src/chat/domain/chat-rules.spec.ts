@@ -1,4 +1,36 @@
-import { canRead, messageRooms, openLockKey, toPreview } from './chat-rules';
+import {
+  allowTyping,
+  canRead,
+  messageRooms,
+  openLockKey,
+  parseTyping,
+  toPreview,
+  TYPING_MIN_INTERVAL_MS,
+} from './chat-rules';
+
+const CID = '7c1e2d34-5b6a-4f70-9e81-2a3b4c5d6e7f';
+
+describe('typing (v1.3)', () => {
+  it('parseTyping: chỉ nhận { conversationId: uuid, isTyping: boolean }', () => {
+    expect(parseTyping({ conversationId: CID, isTyping: true })).toEqual({
+      conversationId: CID,
+      isTyping: true,
+    });
+    expect(parseTyping({ conversationId: 'khong-phai-uuid', isTyping: true })).toBeNull();
+    expect(parseTyping({ conversationId: CID, isTyping: 'true' })).toBeNull();
+    expect(parseTyping(null)).toBeNull();
+    expect(parseTyping('chuoi')).toBeNull();
+  });
+
+  it('allowTyping: true tối đa 1 lần mỗi giây mỗi hội thoại; false luôn qua', () => {
+    const last = new Map<string, number>();
+    expect(allowTyping(last, CID, true, 1000)).toBe(true);
+    expect(allowTyping(last, CID, true, 1000 + TYPING_MIN_INTERVAL_MS - 1)).toBe(false);
+    expect(allowTyping(last, CID, false, 1001)).toBe(true);
+    expect(allowTyping(last, 'khac', true, 1001)).toBe(true); // hội thoại khác tính riêng
+    expect(allowTyping(last, CID, true, 1000 + TYPING_MIN_INTERVAL_MS)).toBe(true);
+  });
+});
 
 describe('chat-rules', () => {
   describe('openLockKey', () => {

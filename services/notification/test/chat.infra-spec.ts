@@ -246,7 +246,7 @@ describe('T4.4 chat (Postgres + Socket.IO thật)', () => {
         senderId: tenant.id,
         text: 'Phòng còn trống không ạ?',
       });
-      expect(n).toBe(3);
+      expect(n).toBe(4); // v1.3: + cập nhật đã đọc của người gửi
 
       await waitFor(() => ownerGot.length > 0, 'chủ trọ nhận sự kiện message');
       expect(ownerGot[0]).toMatchObject({ id: res.body.data.id, conversationId: c.id });
@@ -292,6 +292,114 @@ describe('T4.4 chat (Postgres + Socket.IO thật)', () => {
         { secret: 'khoa-gia', algorithm: 'HS256', issuer: ISSUER, expiresIn: '1h' },
       );
       await expect(connected(connect(forged))).rejects.toBeDefined();
+    });
+
+    /** Gom một loại sự kiện của một socket. */
+    const collect = (s: Socket, event: string) => {
+      const got: Array<Record<string, unknown>> = [];
+      s.on(event, (e: Record<string, unknown>) => got.push(e));
+      return got;
+    };
+    const quiet = () => new Promise((r) => setTimeout(r, 300));
+
+    it('test 6 (v1.3): typing tới người còn lại; người ngoài gửi bị bỏ qua; dồn dập chỉ 1 lần; false luôn qua', async () => {
+      const tenant = user('TENANT');
+      const owner = user('LANDLORD');
+      const outsider = user('TENANT');
+      const c = (await open(tenant, { type: 'TENANT_LANDLORD', participantId: owner.id })).body
+        .data;
+      const [ts, os, xs] = [connect(tenant.token), connect(owner.token), connect(outsider.token)];
+      await Promise.all([connected(ts), connected(os), connected(xs)]);
+      const got = {
+        tenant: collect(ts, 'typing'),
+        owner: collect(os, 'typing'),
+        outsider: collect(xs, 'typing'),
+      };
+
+      ts.emit('typing', { conversationId: c.id, isTyping: true });
+      ts.emit('typing', { conversationId: c.id, isTyping: true }); // trong 1 giây: bị chặn
+      xs.emit('typing', { conversationId: c.id, isTyping: true }); // không tham gia: bỏ qua
+      xs.emit('typing', { conversationId: 'sai', isTyping: 'x' }); // dữ liệu sai: bỏ qua
+      await waitFor(() => got.owner.length > 0, 'chủ trọ nhận typing');
+      expect(got.owner[0]).toEqual({ conversationId: c.id, userId: tenant.id, isTyping: true });
+
+      ts.emit('typing', { conversationId: c.id, isTyping: false });
+      await waitFor(() => got.owner.length > 1, 'chủ trọ nhận typing=false');
+      await quiet();
+      expect(got.owner.map((e) => e.isTyping)).toEqual([true, false]);
+      expect(got.tenant).toHaveLength(0); // không gửi lại cho người gõ
+      expect(got.outsider).toHaveLength(0);
+    });
+
+    it('test 7 (v1.3): đã xem — route 5 đẩy read; danh sách trả lastReadAt, unreadCount', async () => {
+      const tenant = user('TENANT');
+      const owner = user('LANDLORD');
+      const c = (await open(tenant, { type: 'TENANT_LANDLORD', participantId: owner.id })).body
+        .data;
+      const ts = connect(tenant.token);
+      await connected(ts);
+      const reads = collect(ts, 'read');
+
+      await send(tenant, c.id, 'tin 1');
+      await send(tenant, c.id, 'tin 2');
+      const mine = (u: TestUser) =>
+        as(u)
+          .get('/api/v1/conversations')
+          .then((r) => r.body.data.find((x: { id: string }) => x.id === c.id));
+      expect((await mine(owner)).unreadCount).toBe(2);
+      expect((await mine(tenant)).unreadCount).toBe(0); // tin của mình không tính
+
+      const { n, result: res } = await countQueries(() =>
+        as(owner).post(`/api/v1/conversations/${c.id}/read`),
+      );
+      expect(res.status).toBe(200);
+      expect(n).toBe(2);
+      expect(res.body.data).toMatchObject({ conversationId: c.id, userId: owner.id });
+      await waitFor(() => reads.length > 0, 'người thuê nhận read');
+      expect(reads[0]).toMatchObject({ conversationId: c.id, userId: owner.id });
+
+      const after = await mine(tenant);
+      const ownerPart = after.participants.find((p: { userId: string }) => p.userId === owner.id);
+      expect(ownerPart.lastReadAt).toBe(res.body.data.lastReadAt);
+      expect((await mine(owner)).unreadCount).toBe(0);
+
+      // Người ngoài đánh dấu đã đọc -> 403
+      expect((await as(user('TENANT')).post(`/api/v1/conversations/${c.id}/read`)).status).toBe(
+        403,
+      );
+    });
+
+    it('test 8 (v1.3): online — tab đầu báo online, tab hai không báo lại, tab cuối đóng báo offline', async () => {
+      const tenant = user('TENANT');
+      const owner = user('LANDLORD');
+      const c = (await open(tenant, { type: 'TENANT_LANDLORD', participantId: owner.id })).body
+        .data;
+      const os = connect(owner.token);
+      await connected(os);
+      const presence = collect(os, 'presence');
+
+      const tab1 = connect(tenant.token);
+      await connected(tab1);
+      await waitFor(() => presence.length > 0, 'chủ trọ thấy người thuê online');
+      expect(presence[0]).toMatchObject({ userId: tenant.id, online: true });
+      const tab2 = connect(tenant.token);
+      await connected(tab2);
+      await quiet();
+      expect(presence).toHaveLength(1);
+
+      const list = await as(owner).get('/api/v1/conversations');
+      const part = list.body.data
+        .find((x: { id: string }) => x.id === c.id)
+        .participants.find((p: { userId: string }) => p.userId === tenant.id);
+      expect(part.online).toBe(true);
+
+      tab1.disconnect();
+      await quiet();
+      expect(presence).toHaveLength(1); // còn tab2
+      tab2.disconnect();
+      await waitFor(() => presence.length > 1, 'chủ trọ thấy người thuê offline');
+      expect(presence[1]).toMatchObject({ userId: tenant.id, online: false });
+      expect(typeof presence[1].lastSeenAt).toBe('string');
     });
   });
 
@@ -375,7 +483,7 @@ describe('T4.4 chat (Postgres + Socket.IO thật)', () => {
         send(admin, c.id, 'Chúng tôi đang kiểm tra'),
       );
       expect(reply.status).toBe(201);
-      expect(n).toBe(4); // +1: thêm admin vào người tham gia
+      expect(n).toBe(5); // +1: thêm admin vào người tham gia (v1.3: + đã đọc của người gửi)
       await waitFor(() => landlordGot.length > 0, 'chủ trọ nhận trả lời');
       const participants = (
         await pg.query(
