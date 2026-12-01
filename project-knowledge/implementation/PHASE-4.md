@@ -103,4 +103,21 @@ docker compose ... start notification
 
 **DoD:** Test 1–5 ở `RE.CHAT/Component_Class_Design.md §3` pass. Có thể cắt (`README.md §6`).
 
+### Bàn giao (A, 2026-12-01, sau khi T4.4a merge — PR #51)
+
+Đọc trước khi code: `design/NOTIFICATION/RE.CHAT/` (v1.2), `guides/RE_Notification_Code_Walkthrough.md` (§1 "Đẩy tức thì", §4), `standards/coding-convention.md`. Làm theo quy trình repo: `/cf-task T4.4b` → `task-state-init` → kế hoạch trong `current-task.md` → TDD → walkthrough → `code-review` → PR vào `develop`.
+
+| Việc | Cách làm | Không làm |
+|---|---|---|
+| Chỗ đặt code | `services/notification/src/chat/` (module, controller, service, entity, dto, errors riêng); thêm `ChatModule` vào `app.module.ts` cạnh `NotificationModule` (một dòng) | Sửa `src/notification/` ngoài các điểm nối dưới đây; sửa `src/messaging`, `src/common` (thuộc template, ADR-0014) |
+| Migration | Một file mốc lớn hơn `1737000000000`, ví dụ `1738000000000-create-chat.ts`: `conversations`, `conversation_participants`, `messages`, `user_snapshots` theo DDL `RE.CHAT/API_Spec.md §4` | Sửa migration `1737…` đã merge |
+| Đẩy tin realtime | Inject `RealtimeGateway` (đã export từ `NotificationModule`): `emitToRoom('conversation:<id>', 'message', dto)`. Gọi **sau khi transaction ghi tin đã commit** (route 4 là request HTTP: commit xong rồi mới emit) | Emit trong transaction; thêm `@SubscribeMessage` (gửi tin chỉ qua REST, `RE.CHAT §3`) |
+| Phòng nhận tin nhắn | `RE.CHAT §3` ghi phòng `conversation:<id>`, nhưng `RealtimeGateway` (T4.4a) chỉ join `user:<id>` (+ `role:ADMIN`). **Chờ A chốt C40** (`van-de-can-quyet-dinh.md`; đề xuất (a): emit `message` tới `user:<id>` của từng người tham gia, không sửa gateway). Phần ghi tin, route, `user_snapshots` không phụ thuộc C40 — làm trước | Tự sửa `handleConnection` hoặc thêm `join` từ client khi C40 chưa chốt |
+| `user_snapshots` | Ghi từ `identity.registered`: gọi thêm trong `DomainEventsHandler.onEvent` (cùng `manager`), ví dụ `if (event.eventType === 'identity.registered') await this.chatSnapshots.upsert(manager, event.payload)` (C36). `onEvent` vẫn trả `AfterCommit` của thông báo như cũ | Đăng ký handler thứ hai cho `identity.registered` (`EventHandlerRegistry` ném lỗi khi trùng) |
+| Xác thực | REST: `JwtAuthGuard` toàn cục đã có; WebSocket: token đã kiểm ở bắt tay | Tự kiểm JWT lại |
+| Test | Unit cạnh file (TDD playbook bật); `test/chat.infra-spec.ts` theo mẫu `test/realtime.infra-spec.ts` (Postgres thật, `socket.io-client`); test 1–5 của `RE.CHAT §3` | Dùng DB dev; chạy `test:infra` khi chưa `pnpm infra:up` |
+| Git | Nhánh `feature/T4.4b-chat` từ `develop`; `git fetch` + rebase `origin/develop` mỗi ngày; commit `type(scope): … (T4.4b)`, không dòng ghi công AI (`git-workflow.md`) | Commit thẳng `develop`; sửa file ngoài phạm vi task (`implementation/README.md §2`) |
+
+Vướng hợp đồng (`RealtimeGateway`, `DomainEventsHandler`) hoặc thiết kế lệch → hỏi A trước khi sửa.
+
 > T4.4 cũ "Chat và WebSocket" (A, ~10 giờ) tách thành T4.4a, T4.4b ngày 2026-11-30 (C35).
