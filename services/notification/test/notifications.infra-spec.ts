@@ -172,11 +172,23 @@ describe('notification với hạ tầng thật', () => {
 
       expect(await deliver(late)).toBe('processed');
       expect(await rows('source_event_id = $1', [late.eventId])).toHaveLength(2);
-      // createMany đếm đúng số dòng mới (0) khi cả hai dòng đã có
+      // createMany trả đúng các dòng MỚI (để đẩy WebSocket): không có khi cả hai đã tồn tại
       const service = t.app.get(NotificationService);
       const drafts = renderNotifications(late);
-      expect(await ds.transaction((m) => service.createMany(m, drafts, late.eventId))).toBe(0);
-      expect(await ds.transaction((m) => service.createMany(m, drafts, randomUUID()))).toBe(2);
+      expect(await ds.transaction((m) => service.createMany(m, drafts, late.eventId))).toEqual([]);
+      const fresh = await ds.transaction((m) => service.createMany(m, drafts, randomUUID()));
+      expect(fresh).toHaveLength(2);
+      for (const n of fresh) {
+        expect(n.id).toMatch(/^[0-9a-f-]{36}$/);
+        expect(n.createdAt).toBeInstanceOf(Date);
+        expect(n.readAt).toBeNull();
+      }
+      expect(fresh.map((n) => [n.userId, n.recipientRole])).toEqual(
+        expect.arrayContaining([
+          [tenantId, null],
+          [null, 'ADMIN'],
+        ]),
+      );
     });
 
     it('payload thiếu người nhận -> DLQ ngay (không thử lại), không ghi dòng nào', async () => {
