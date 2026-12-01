@@ -5,10 +5,10 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-30 (T2.10, C21) |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-01 (T6.1: người thuê tải cho k6, C41); 2026-11-30 (T2.10, C21) |
 | **Thành phần** | `services/identity/` (cổng 3001); phần chép từ `services/_template-nest/` ghi rõ ở §3 |
 | **Task** | `T2.1`, phần `seed:users` của `T2.4`, và `T2.5` (xác minh OTP, quên mật khẩu, Google, khóa tài khoản, số điện thoại; `implementation/PHASE-2.md`); phần đã có từ trước (đăng ký, đăng nhập, làm mới, `/me`, seed ADMIN) giải thích ở §1, §3 để đủ bức tranh; `T1.5` gỡ Mailpit (`implementation/PHASE-1.md`); `T2.10` thời gian chờ gửi lại OTP theo email (C21) |
-| **Thiết kế** | `design/IDENTITY/RE.IDENTITY/` (v2.7), `design/SHARED/RE.SERVICE_TEMPLATE/` (v2.0), `design/PAYMENT/RE.PAYOUT/` (v1.2, chỉ một `[cần xác nhận]`) |
+| **Thiết kế** | `design/IDENTITY/RE.IDENTITY/` (v2.8), `design/SHARED/RE.SERVICE_TEMPLATE/` (v2.0), `design/PAYMENT/RE.PAYOUT/` (v1.2, chỉ một `[cần xác nhận]`) |
 | **Commit / PR** | T2.1: PR #16, merge `b88817a` (2026-11-19). C19: nhánh `fix/C19-uuid-validation-failed`. T2.5: nhánh `feature/T2.5-identity-otp-account` (chưa commit lúc viết, A xem diff trước). T1.5: nhánh `feature/T1.5-remove-mailpit`. T2.10: nhánh `feature/T2.10-resend-otp-cooldown-by-email` |
 
 ## 1. Luồng chung
@@ -133,9 +133,9 @@ services/identity/
 | `dto/verify-otp.dto.ts`, `email-only.dto.ts`, `reset-password.dto.ts`, `google-login.dto.ts`, `update-profile.dto.ts`, `lock-user.dto.ts` | Body route 10–16 | Controller | Cùng `forbidNonWhitelisted`: trường lạ → 400; `google-login.role` chỉ `TENANT`/`LANDLORD` (BR-01) |
 | `errors/identity.errors.ts` | Mã lỗi `IDENTITY_*` và hàm dựng `AppException` | Service | T2.1 thêm `IDENTITY_BANK_ACCOUNT_NOT_FOUND`; T2.5 thêm 10 mã (catalog `API_Spec §4`) |
 | `seed/seed-admin.ts` | Tạo ADMIN idempotent, không tự nâng quyền | `scripts/seed-admin.ts` | T2.5: ghi `status='ACTIVE'`, `email_verified_at=now()` |
-| `seed/seed-users.data.ts` | T2.4: `SEED_USERS` — 3 chủ trọ (`a0000000-…-00000000000N`) và 5 người thuê (`b0000000-…`), email `…@seed.realestate.local` | `seed-users.ts`, test | Id chủ trọ lặp ở `listing/seed/seed-listings.data.ts` (không import chéo service); bảng id ở `RE_Docker_Local_Guide.md §5` |
-| `seed/seed-users.ts` | `seedUsers(dataSource, { password })`: băm một lần, một transaction, mỗi người `INSERT … ON CONFLICT DO NOTHING`; người mới ghi `identity.registered` vào outbox; trả `{ created, existing }`. Đã có dòng thì đối chiếu id, email, vai trò: lệch → `SeedUsersError` nêu dòng xung đột và hoàn tác | `scripts/seed-users.ts` | Mật khẩu ≥ 12 ký tự; T2.5 ghi `status='ACTIVE'`, `email_verified_at=now()` (tech-debt #16 đã xử lý) |
-| `seed/seed-users.spec.ts` | 10 ca không cần DB: 3+5 người, id, email, id đúng quy ước, mật khẩu ngắn/dài không chạm DB | `pnpm test` | |
+| `seed/seed-users.data.ts` | T2.4: `SEED_USERS` — 3 chủ trọ (`a0000000-…-00000000000N`) và 5 người thuê (`b0000000-…`), email `…@seed.realestate.local` | `seed-users.ts`, test | Id chủ trọ lặp ở `listing/seed/seed-listings.data.ts` (không import chéo service); bảng id ở `RE_Docker_Local_Guide.md §5`; T6.1 (C41): `loadTenantUsers(n)`, `LOAD_TENANTS_MAX = 200` — người thuê tải `k6-tenant-NNN@seed.realestate.local`, id `b1000000-0000-4000-8000-<12 số>` (dãy khác 5 người thuê cố định) |
+| `seed/seed-users.ts` | `seedUsers(dataSource, { password })`: băm một lần, một transaction, mỗi người `INSERT … ON CONFLICT DO NOTHING`; người mới ghi `identity.registered` vào outbox; trả `{ created, existing }`. Đã có dòng thì đối chiếu id, email, vai trò: lệch → `SeedUsersError` nêu dòng xung đột và hoàn tác | `scripts/seed-users.ts` | Mật khẩu ≥ 12 ký tự; T2.5 ghi `status='ACTIVE'`, `email_verified_at=now()` (tech-debt #16 đã xử lý); T6.1: `input.loadTenants` (0–200, sai → lỗi trước khi chạm DB) nối thêm `loadTenantUsers` vào cùng vòng, cùng transaction; `parseLoadTenants` đọc `SEED_LOAD_TENANTS` (chỉ chữ số) |
+| `seed/seed-users.spec.ts` | 10 ca không cần DB: 3+5 người, id, email, id đúng quy ước, mật khẩu ngắn/dài không chạm DB; T6.1 +19 ca (identity 413 → 432): `loadTenantUsers` (0, 3, 200 không trùng), `parseLoadTenants` (hợp lệ/không), `loadTenants` sai không chạm DB | `pnpm test` | |
 
 ### 3.2 Cấu hình, database, script
 
@@ -189,7 +189,7 @@ services/identity/
 | `test/google.infra-spec.ts`, `google-disabled.infra-spec.ts` | infra | Test 20, 21, 21a, 24 (verifier giả qua `overrides`); `GOOGLE_CLIENT_ID` trống ở **file riêng** vì ConfigModule chốt env lúc import |
 | `test/account.infra-spec.ts` | infra | Test 22, 22a, 23: khóa (refresh 401, login 403, idempotent, thu hồi mọi họ), mở khóa theo `email_verified_at`, phân quyền, `PATCH /users/me` (test 23a: `fullName: null` → 400) |
 | `test/helpers/identity-infra.ts`, `test/helpers/mail-capture.ts` | helper | Dựng identity thật một lần (schema, Redis, đếm SQL), mặc định thay `MAIL_TRANSPORT` bằng `captureTransport` (`overrides` của test đặt sau nên ghi đè được), dọn thư khi `close()`; `mail-capture` ghi thư vào bộ nhớ (mới nhất trước), `waitForMails` hỏi lại vì gửi nền, `otpOf`, `resetTokenOf`, `expectNoMail` (T1.5, thay `mailpit.ts` đọc API Mailpit) |
-| `test/seed-users.infra-spec.ts` | infra | T2.4: 8 người đúng id/vai trò, mật khẩu argon2id đăng nhập được, 8 event khớp contract, chạy lại không đổi gì, có sẵn một phần, 5 lần đồng thời, 3 kiểu xung đột (email khác id, khác vai trò, id khác email) |
+| `test/seed-users.infra-spec.ts` | infra | T2.4: 8 người đúng id/vai trò, mật khẩu argon2id đăng nhập được, 8 event khớp contract, chạy lại không đổi gì, có sẵn một phần, 5 lần đồng thời, 3 kiểu xung đột (email khác id, khác vai trò, id khác email); T6.1 test 12c: `loadTenants = 3` thêm đúng 3 người thuê tải `ACTIVE`, đăng nhập được, 3 event khớp contract; chạy lại không đổi; tăng lên 5 chỉ tạo 2 |
 | `test/contracts-helper.e2e-spec.ts`, `test/helpers/contracts.ts` | e2e | Chép từ template: `expectEventMatchesContract`, `expectResponseMatchesOpenApi` |
 | `test/setup-infra-env.ts` | cấu hình | Khóa cố định chỉ cho test; `SMTP_HOST` `localhost:1025` không có máy chủ (spec tự dựng app mà gửi thư chỉ ghi log `warn`) |
 
@@ -253,6 +253,7 @@ services/identity/
 | Vì sao test dùng `EXPLAIN` với `enable_seqscan=off`? | Bảng test chỉ vài dòng nên planner chọn quét tuần tự; tắt `seqscan` để chứng minh index **dùng được** và khớp thứ tự (không Sort) | `admin-users.infra-spec.ts` |
 | `id` sai trong đường dẫn trả gì, vì sao không dùng `ParseUUIDPipe` trần? | `400 VALIDATION_FAILED`, message "id phải là UUID", `details` theo trường, ở mọi route. `ParseUUIDPipe` trần trả `BAD_REQUEST`, lệch hợp đồng nội bộ; A chốt một mã cho một lỗi (C19), ESLint `no-restricted-imports` chặn pipe trần | C19, `api-convention.md §3` |
 | Chạy `seed:users` hai lần có sao không? | Không: id cố định, lần hai `created 0, existing 8`, không đổi mật khẩu, không thêm event | `seed-users.infra-spec.ts` |
+| Lấy đâu ra 50 người thuê để đo E1? | `SEED_LOAD_TENANTS=50 pnpm seed:users` tạo `k6-tenant-001…050`, `ACTIVE` sẵn (bỏ qua OTP như seed khác), cùng mật khẩu; id cố định nên chạy lại không tạo trùng; chỉ dùng cho dev/đo | C41, `RE_Experiment_Tools_Code_Walkthrough.md` |
 | Vì sao đăng ký trả 201 dù email chưa chắc đã gửi được? | Gửi nền để phản hồi không phụ thuộc SMTP và không lộ email qua độ trễ; lỗi chỉ log `warn`, người dùng bấm gửi lại. Đánh đổi: `201` không bảo đảm đã có thư | `mail.service.spec.ts`, §4 |
 | Kẻ đoán OTP làm được gì? | Mỗi tài khoản tối đa 5 lần thử trong 5 phút; bộ đếm tăng nguyên tử trong Lua trước khi so nên gửi song song cũng không thêm lần; sau 5 lần sai mã bị hủy phải xin mã mới (cách nhau 60 giây) | `otp.store.infra-spec.ts`, `otp.infra-spec.ts` |
 | Vì sao đăng nhập sai mật khẩu vẫn `401` dù tài khoản chưa xác minh? | Kiểm trạng thái sau mật khẩu: kẻ không biết mật khẩu không biết tài khoản đó chưa xác minh hay bị khóa | `auth.service.spec.ts` (test 14) |

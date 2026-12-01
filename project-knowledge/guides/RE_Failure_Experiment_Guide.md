@@ -6,7 +6,7 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-12 |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-01 (T6.1: công cụ đo thật ở `infra/k6/`, §1–2) |
 
 ## 1. Chuẩn bị
 
@@ -14,57 +14,47 @@
 |---|---|
 | Thống nhất `HTTP_TIMEOUT_MS` | `van-de-can-quyet-dinh.md` A2. Đổi giữa các lần đo thì số liệu không so được |
 | Rút ngắn hạn | `HOLD_TTL_SECONDS=60`, `AUTO_RELEASE` vài chục giây (đơn vị: A3) |
-| Seed | 30 tin, tài khoản người thuê cho k6 |
-| Ghi môi trường | Commit, cấu hình máy, số VU, thời gian chạy |
+| Seed | 30 tin (`seed:listings`); người thuê cho k6: `seed:users` với `SEED_LOAD_TENANTS=50` (C41) — `infra/k6/README.md §1` |
+| Ghi môi trường | `pnpm exp:run` tự ghi `meta.json`: commit, máy, số VU, giờ chạy, phiên bản k6, biến timeout/retry/TTL/rate limit **đang chạy** trong từng container |
 | Reset giữa các lần | `down -v` rồi dựng lại để dữ liệu sạch |
 
 Báo cáo v2 không định nghĩa chế độ "trước/sau xử lý" như các đề tài có cờ tắt cơ chế chịu lỗi. Nếu muốn có cột "trước" thì cần cờ tắt timeout/retry/bù trừ `[cần xác nhận]`; nếu không, mỗi thí nghiệm so **trước, trong, sau** sự cố.
 
-## 2. Công cụ
+## 2. Công cụ (T6.1)
 
-**k6** chạy trong Docker:
+Mọi thứ ở `infra/k6/` — cách chạy chi tiết: `infra/k6/README.md`. Tóm tắt:
 
 ```powershell
-docker run --rm -i --network realestate-net -e BASE_URL=http://api-gateway:8080 `
-  -v "${PWD}/infra/k6:/k6" grafana/k6 run --summary-export=/k6/results/e1-1.json /k6/e1-concurrent-deposit.js
+$env:SEED_USER_PASSWORD='<mật khẩu seed>'
+pnpm exp:run e1 --trial                 # chạy thử, lưu ở infra/k6/results/_trial/
+pnpm exp:run e1 --label lan1            # lần đo thật, lưu ở infra/k6/results/e1/<giờ>-gateway-lan1/
+pnpm exp:run e1 --target rental         # cùng E1 nhưng gọi thẳng rental (so độ trễ gateway)
+pnpm exp:snapshot                       # chỉ chụp dữ liệu, in ra màn hình
 ```
 
-`[cần xác nhận]` tên network Docker (`realestate-net` theo README template).
+| Thành phần | Vai trò |
+|---|---|
+| `run.mjs` | Ảnh chụp trước → k6 (image `grafana/k6:1.8.2`, network `realestate-net` — tên cố định trong compose) → chờ `--settle` giây → ảnh chụp sau → `result.json` đếm lại từ file thô → `meta.json` |
+| `e1-concurrent-deposit.js` | E1: `VUS` người thuê tải, mỗi người 1 `POST /deposits` cùng lúc vào một tin; đếm theo status + `error.code` |
+| `lib/common.js` | Đăng nhập nhiều người (trong `setup`, không tính vào số đo), chọn tin `RENT` `AVAILABLE`, `Idempotency-Key` |
+| `snapshot.mjs` | 6 chỉ số dưới đây, đọc qua `docker exec re-postgres psql` (superuser trong container, không cần mật khẩu) |
 
-`infra/k6/e1-concurrent-deposit.js` (khung):
+Mỗi lần chạy một thư mục: `raw.json` (mọi điểm đo của k6, file thô), `summary.json`, `k6.log`, `snapshot-before.json`, `snapshot-after.json`, `result.json`, `meta.json`. Commit cả thư mục (C41).
 
-```javascript
-import http from 'k6/http';
-import { check } from 'k6';
-import { Counter } from 'k6/metrics';
-import { uuidv4 } from 'https://jslib.k6.io/k6-utils/1.4.0/index.js';
-
-const status = new Counter('deposit_status');
-export const options = { scenarios: { burst: { executor: 'per-vu-iterations', vus: 50, iterations: 1 } } };
-const BASE = __ENV.BASE_URL;
-const LISTING = __ENV.LISTING_ID;
-
-export function setup() { /* đăng nhập 50 người thuê seed, trả mảng token */ }
-
-export default function (tokens) {
-  const res = http.post(`${BASE}/api/v1/deposits`, JSON.stringify({ listingId: LISTING }), {
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens[__VU - 1]}`, 'Idempotency-Key': uuidv4() },
-  });
-  status.add(1, { status: String(res.status) });
-  check(res, { 'có phản hồi': (r) => r.status !== 0 });
-}
-```
-
-**Ảnh chụp dữ liệu** (`infra/k6/snapshot.ps1` hoặc `.sh`):
+**Ảnh chụp dữ liệu** (`snapshot.mjs`):
 
 | Chỉ số | Truy vấn |
 |---|---|
-| Đơn hoạt động mỗi BĐS | `rental_db`: `select listing_id, count(*) from deposits where status in ('PENDING_PAYMENT','PAID','REFUND_REQUESTED') group by 1 having count(*) > 1` |
-| Trạng thái đơn | `rental_db`: `select status, count(*) from deposits group by 1` |
-| Trạng thái BĐS | `listing_db`: `select status, count(*) from listings group by 1` |
-| Outbox tồn | Mỗi DB phát: `select count(*) from outbox_events where published_at is null` |
-| Số dư ví vs giao dịch | `payment_db`: `select balance_vnd from admin_wallet` và tổng theo `type` của `wallet_transactions` |
-| Sự kiện đã xử lý | `rental_db`, `notification_db`: `select count(*) from processed_events` |
+| Đơn hoạt động mỗi BĐS | `rental_db`: tin có `count(*) > 1` đơn `PENDING_PAYMENT`/`PAID`/`REFUND_REQUESTED` (đúng: rỗng) |
+| Trạng thái đơn | `rental_db`: `status, count(*)` của `deposits` |
+| Trạng thái BĐS | `listing_db`: `status, count(*)` của `listings` chưa xóa |
+| Outbox tồn | identity, listing, rental, payment: `outbox_events` có `published_at IS NULL` |
+| Số dư ví vs giao dịch | `payment_db`: `admin_wallet.balance_vnd` so với Σ(`DEPOSIT_IN`, `LATE_PAYMENT_IN`) − Σ(`WITHDRAW_OUT`, `REFUND_OUT`) → `consistent` |
+| Sự kiện đã xử lý | listing, rental, payment, notification: `count(*)` của `processed_events` |
+
+Có `--listing <id>` (run.mjs luôn truyền): thêm trạng thái tin đang đo và số đơn hoạt động trên tin đó.
+
+**Lưu ý khi đo:** chạy một lần làm nóng (`--trial`) trước 3 lần đo — lần đầu sau lúc nghỉ chậm hơn rõ (thử T6.1: p50 442 ms so với 72 ms). Route đăng nhập công khai bị rate limit theo IP (`RATE_LIMIT_IP` 100/60 s) — chờ ≥ 60 s giữa hai lần E1 50 người. Mỗi lần E1 tự chọn một tin còn `AVAILABLE` khác (tin của lần trước đã `HELD`). Đơn thành công gọi payOS thật (môi trường thử) nên độ trễ có phần internet tới payOS.
 
 ## 3. E1 — 50 yêu cầu đặt cọc đồng thời một BĐS (bắt buộc)
 

@@ -84,7 +84,7 @@ Hạ tầng chỉ publish ra `127.0.0.1`.
 |---|---|
 | Migration một service | `pnpm --filter @realestate/<service> migration:run` |
 | Tạo ADMIN | `$env:SEED_ADMIN_EMAIL='admin@example.com'; $env:SEED_ADMIN_PASSWORD='<≥12 ký tự>'; pnpm --filter @realestate/identity seed:admin` |
-| Seed người dùng dev (chạy **trước** seed tin) | `$env:SEED_USER_PASSWORD='<≥12 ký tự>'; pnpm --filter @realestate/identity seed:users` |
+| Seed người dùng dev (chạy **trước** seed tin) | `$env:SEED_USER_PASSWORD='<≥12 ký tự>'; pnpm --filter @realestate/identity seed:users` (thêm `$env:SEED_LOAD_TENANTS='50'` để có người thuê cho k6, C41, `infra/k6/README.md`) |
 | Seed tin đăng (cần `migration:run` của listing) | `pnpm --filter @realestate/listing seed:listings` |
 
 Cả hai chạy lại an toàn (lần hai không đổi gì, không ghi đè tin đã sửa). Mật khẩu chỉ đặt qua biến tạm, không ghi vào `.env`. Muốn về dữ liệu gốc thì reset DB (§7).
