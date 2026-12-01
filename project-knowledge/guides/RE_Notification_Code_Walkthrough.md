@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-01 (T4.2: consumer 18 loại sự kiện, 2 route thông báo; T4.3: kiểm payload, dừng/bật lại, DLQ, vhost test; T4.4a: đẩy WebSocket sau commit, `RealtimeGateway`); Đỗ Trung Thông — 2026-12-01 (T4.4b: chat 4 route, `user_snapshots`, đẩy `message` qua `RealtimeGateway`) |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-01 (T4.2: consumer 18 loại sự kiện, 2 route thông báo; T4.3: kiểm payload, dừng/bật lại, DLQ, vhost test; T4.4a: đẩy WebSocket sau commit, `RealtimeGateway`); Đỗ Trung Thông — 2026-12-01 (T4.4b: chat 4 route, `user_snapshots`, đẩy `message` qua `RealtimeGateway`); 2026-12-02 (RE.CHAT v1.3: đang nhập, đã xem, online — `ChatGateway` dùng chung `/ws`) |
 | **Thành phần** | `services/notification/` (cổng 3005); phần chép từ `services/_template-nest/` ghi ở §3.3 |
 | **Task** | `T4.2`, `T4.3`, `T4.4a`, `T4.4b` (`implementation/PHASE-4.md`); C35, C36, C37, C38, C39, C40 (`van-de-can-quyet-dinh.md`) |
 | **Thiết kế** | `design/NOTIFICATION/RE.NOTIFICATION/` (v1.4), `design/NOTIFICATION/RE.CHAT/` §3 (v1.2, WebSocket), `design/SHARED/RE.MESSAGING/` (v1.3, móc sau commit), ADR-0006, ADR-0008 |
@@ -19,6 +19,8 @@ Người dùng đọc qua gateway: `GET /api/v1/notifications` (của mình; ADM
 **Đẩy tức thì (T4.4a).** Client mở Socket.IO tới gateway `ws://<gateway>/ws` (chỉ transport `websocket`, `auth.token` = access token). Gateway chỉ chuyển tiếp **upgrade** sang notification (không qua `AccessGuard`), nên notification tự kiểm token ở **bước bắt tay**: middleware của `RealtimeGateway` gọi `JwtTokenVerifier.verify` (cùng bộ kiểm của REST); sai → client nhận `connect_error` với `data.code` = `AUTH_TOKEN_MISSING` / `AUTH_TOKEN_INVALID` / `AUTH_TOKEN_EXPIRED`. Đúng → `handleConnection` cho socket vào phòng `user:<sub>` (admin vào thêm `role:ADMIN`). Khi có sự kiện: `createMany` trả **các dòng vừa chèn** (`INSERT … RETURNING *`), handler **không đẩy ngay** mà trả về một hàm `AfterCommit`; `EventConsumer` (template) chỉ gọi hàm đó **sau khi transaction commit** và sự kiện không trùng → `RealtimeGateway.emitNotifications` gửi sự kiện `notification` (dữ liệu `NotificationDto`, giống phần tử của route 1) tới đúng phòng. Rollback (payload sai → DLQ), trùng, hoặc không chèn dòng mới → không đẩy gì. Đẩy lỗi chỉ log `warn`, không đổi ack: client vẫn tải lại được qua route 1.
 
 **Nhắn tin (T4.4b).** Code ở `src/chat/`, dùng chung `RealtimeGateway` (không có gateway riêng, không `@SubscribeMessage`). Gửi tin chỉ qua REST: `POST /api/v1/conversations/:id/messages` → `assertCanRead` (1 truy vấn, trả luôn danh sách người tham gia) → transaction `INSERT messages` + `UPDATE conversations` tin cuối (quản trị viên trả lời `SUPPORT` lần đầu: thêm vào `conversation_participants`) → commit → `emitToRoom` sự kiện `message` tới phòng `user:<id>` của từng người tham gia, tin `SUPPORT` thêm `role:ADMIN` (`messageRooms`, C40 đề xuất (a), chờ chốt). Socket rớt thì tin vẫn trong DB, client tải lại bằng route 3. Mở hội thoại (route 1) khóa `pg_advisory_xact_lock` theo cặp + tin để hai lời mở đồng thời chỉ ra một hội thoại. Tên hiển thị lấy từ `user_snapshots`, do `DomainEventsHandler` ghi khi nhận `identity.registered` (cùng transaction với thông báo chào mừng, C36).
+
+**Đang nhập, đã xem, online (RE.CHAT v1.3).** `ChatGateway` (`src/chat/realtime/`) khai báo `@WebSocketGateway` cùng `path: '/ws'` và cùng cổng với `RealtimeGateway`, nên NestJS dùng chung MỘT server Socket.IO: vẫn một kết nối mỗi tab, middleware kiểm token của T4.4a đã gắn `socket.data.user`, phòng `user:`/`role:ADMIN` vẫn do T4.4a join; `RealtimeGateway` không bị sửa. Client gửi được duy nhất `typing` `{ conversationId, isTyping }`: kiểm dạng → chặn spam (`true` tối đa 1 lần/giây/hội thoại, lưu ở `socket.data`; `false` luôn qua) → `assertCanRead` (người ngoài bị bỏ qua lặng lẽ) → `socket.to(phòng người còn lại)`; không ghi DB. Đã xem: cột `conversation_participants.last_read_at` (migration `1739000000000`); gửi tin thì người gửi đọc tới tin của mình; route 5 `POST …/:id/read` đặt `GREATEST(cũ, now())` rồi đẩy `read`; route 2 trả `lastReadAt` từng người và `unreadCount` (tính bằng subquery trong truy vấn trang, vẫn 3 truy vấn). Online: `PresenceService` đếm socket mỗi người trong bộ nhớ; chuyển 0 ↔ 1 socket thì `ChatGateway` đẩy `presence` tới `user:` của người cùng hội thoại (1 truy vấn `partnersOf`).
 
 ```mermaid
 sequenceDiagram
@@ -61,7 +63,8 @@ services/notification/
 │  ├─ chat/                                 # T4.4b: nhắn tin
 │  │  ├─ chat.module.ts
 │  │  ├─ controllers/conversations.controller.ts
-│  │  ├─ services/conversation.service.ts, message.service.ts
+│  │  ├─ services/conversation.service.ts, message.service.ts, presence.service.ts (+ .spec.ts)
+│  │  ├─ realtime/chat.gateway.ts               # v1.3: typing, online/offline (dùng chung /ws)
 │  │  ├─ domain/chat-rules.ts (+ .spec.ts)
 │  │  ├─ events/user-snapshots.ts (+ .spec.ts)
 │  │  ├─ entities/ (conversation, conversation-participant, message, user-snapshot)
@@ -70,7 +73,8 @@ services/notification/
 │  ├─ database/migrations/
 │  │  ├─ 1730000000001-create-messaging-tables.ts   # chép template
 │  │  ├─ 1737000000000-create-notifications.ts      # T4.2
-│  │  └─ 1738000000000-create-chat.ts               # T4.4b
+│  │  ├─ 1738000000000-create-chat.ts               # T4.4b
+│  │  └─ 1739000000000-chat-last-read.ts            # v1.3: đã xem
 │  ├─ config/feature-flags.ts                # + isNotificationEnabled
 │  ├─ app.module.ts                          # + NotificationModule, ChatModule
 │  └─ common/ messaging/ health/ redis/ storage/ scripts/ …   # chép template (§3.3)
@@ -119,6 +123,9 @@ services/notification/
 | `entities/*.entity.ts` | 4 bảng của migration `1738000000000` | TypeORM `autoLoadEntities` | Service không dùng repository, entity chỉ để khai báo bảng |
 | `dto/chat.dto.ts` | `OpenConversationDto` (`participantId` bắt buộc khi `TENANT_LANDLORD`), `SendMessageDto` (trim, 1–2000 ký tự), `ListChatQuery`, DTO trả về | Controller, service | Thiếu bản chụp tên → `"Người dùng"` |
 | `errors/chat.errors.ts` | `NOTIFICATION_CONVERSATION_NOT_FOUND` 404, `NOTIFICATION_CONVERSATION_FORBIDDEN` 403, `NOTIFICATION_SELF_CONVERSATION` 400 | Service | Đúng catalog `RE.CHAT §2` |
+| `realtime/chat.gateway.ts` (v1.3) | `@SubscribeMessage('typing')` → `parseTyping`, `allowTyping`, `assertCanRead`, `socket.to(rooms).emit('typing')`; `handleConnection`/`handleDisconnect` → `PresenceService` → `announce` (`presence` tới `user:` của `partnersOf`) | Socket.IO (server chung với `RealtimeGateway`) | Lỗi quyền/dữ liệu sai → bỏ qua, không trả lỗi cho client; `announce` lỗi chỉ `warn` |
+| `services/presence.service.ts` (v1.3) | `connect`/`disconnect` trả `true` khi chuyển 0 ↔ 1; `isOnline`, `lastSeenAt` | `ChatGateway`, `ConversationService.participantsOf` | Trong bộ nhớ, một instance |
+| `MessageService.markRead` (v1.3) | Route 5: `assertCanRead` → `UPDATE … RETURNING last_read_at` → đẩy `read` | Controller | TypeORM trả `[dòng[], số dòng]` cho `UPDATE … RETURNING` (khác `SELECT`); admin chưa tham gia `SUPPORT` → không ghi, không đẩy |
 | `events/payload-rules.ts` (sửa, T4.4b) | `identity.registered` kiểm thêm `role` ∈ `TENANT`/`LANDLORD`/`ADMIN` | `renderNotifications` | Chat dùng `role`; test đối chiếu schema tự kiểm `enum` ⊆ hợp đồng |
 
 ### 3.2 Cấu hình, database, triển khai
@@ -152,6 +159,7 @@ services/notification/
 | `test:e2e` | e2e của template | 116/116 |
 | `test` (T4.4a) | + `realtime.gateway.spec.ts` (9), `domain-events.handler.spec.ts` (+2), `event.consumer.spec.ts` (+6, móc sau commit) | Máy A 2026-12-01: notification 248/248; 7 gói 2662/2662 |
 | `test` (T4.4b) | + `chat-rules.spec.ts` (7), `user-snapshots.spec.ts` (1), `domain-events.handler.spec.ts` (+2: ghi bản chụp cùng `manager`; sự kiện khác không đụng `user_snapshots`) | Máy C 2026-12-01: notification 258/258; `test:e2e` 116/116 |
+| `test`, `test:infra` (v1.3) | + `chat-rules.spec.ts` (`parseTyping`, `allowTyping`), `presence.service.spec.ts` (3). `chat.infra-spec.ts` +3: test 6 typing (người còn lại nhận, người ngoài/dữ liệu sai bị bỏ qua, dồn dập 1 lần, `false` luôn qua, người gõ không nhận lại), test 7 đã xem (route 5 `200`, 2 truy vấn, `read` tới bên kia, `unreadCount`, `lastReadAt`, người ngoài `403`), test 8 online (tab đầu báo, tab hai không báo lại, tab cuối đóng báo offline, route 2 `online`). Gửi tin 4 truy vấn (+ đã đọc của người gửi) | Máy C 2026-12-02: unit 263/263, e2e 116/116, infra 53/53 (chat 13/13); qua gateway 8080 với 3 tài khoản seed: 11/11 |
 | `test:infra` (T4.4b) | `chat.infra-spec.ts` (10 ca): test 1 (người ngoài 403, admin không đọc `TENANT_LANDLORD`, 404), test 2 (mở lại → `200` cùng hội thoại, mở ngược chiều, 5 lời mở đồng thời → 1), test 3 (`201`, chủ trọ nhận `message`, người ngoài không; gửi 3 truy vấn, danh sách tin 2), test 4 (token sai/rỗng/giả chữ ký bị từ chối), test 5 (sắp theo tin mới nhất, tên từ bản chụp, thiếu → "Người dùng", 3 truy vấn); tự nhắn mình 400; tin rỗng/quá 2000 → 400; hội thoại mở sau khi nối socket vẫn nhận; `SUPPORT`: admin chưa tham gia nhận tin, trả lời đầu tiên thành người tham gia (4 truy vấn) | Máy C, hạ tầng thật: chat 10/10; notification 50/50 (5 suite, 1 bỏ qua) |
 | `test:infra` (T4.4a) | `realtime.infra-spec.ts` (10 ca): app `listen(0)`, client `socket.io-client` chỉ websocket — thiếu/sai/hết hạn token → `connect_error` đúng mã; long-polling bị từ chối; A nhận đúng phần tử như `GET /notifications`, B không nhận; thông báo theo vai trò tới mọi admin đang mở, LANDLORD khác không nhận; giao trùng không đẩy lần hai; payload sai → DLQ, không ghi, không đẩy; hai tab cùng người đều nhận. `notifications.infra-spec.ts`: `createMany` trả `[]` khi trùng, 2 dòng mới có `id`, `createdAt`. Thử phá handler (không trả `AfterCommit`) → 4 ca đỏ | Máy A: notification 45/45 (5 suite); 7 gói xanh. Lần đầu `storage.infra-spec` đỏ `/health` (R2 chậm > 2 s), chạy lại xanh — tech-debt #31 |
 | Kiểm chứng compose (T4.4a) | `--profile dev --profile apps up -d --build notification`; trang `scripts/notification-test-ui/` (local) mở Socket.IO thẳng tới gateway `localhost:8080/ws`; tắt tự làm mới | 3 vai nhãn "⚡ realtime"; đặt lịch xem → chủ trọ nhận sau 0,7 s; thanh toán giả → người thuê nhận `DEPOSIT_PAID` sau 0,8 s, chip "⚡ realtime"; hộp không liên quan không nhận |
@@ -190,7 +198,9 @@ services/notification/
 | `assertCanRead` trả luôn `participantIds` | Route 4 biết gửi tới ai mà vẫn 3 truy vấn | Truy vấn người tham gia riêng (4 truy vấn) | `RE.CHAT/Processing_Flow.md §5` |
 | `user_snapshots` ghi bằng hàm thuần gọi từ `DomainEventsHandler` | Registry chỉ một handler mỗi loại (C36); provider của chat inject vào `NotificationModule` sẽ tạo vòng module | Handler thứ hai cho `identity.registered` (registry ném lỗi); `forwardRef` hai module | C36 |
 | Khóa `pg_advisory_xact_lock(hashtext(khóa cặp + tin))` khi mở hội thoại | DDL không có ràng buộc duy nhất cho "cặp + tin"; vẫn giữ "đã có → 200" khi hai người mở cùng lúc | Thêm `UNIQUE` (lệch DDL thiết kế) | Test 2 |
-| Không có "đang nhập" | Cần client gửi sự kiện lên socket (`@SubscribeMessage`), bàn giao T4.4b ghi không thêm | Sửa `RE.CHAT` thêm sự kiện `typing` | Người dùng chọn bỏ 2026-12-01; muốn có cần A đồng ý |
+| `ChatGateway` riêng cùng `path: '/ws'` thay vì thêm `@SubscribeMessage` vào `RealtimeGateway` (v1.3) | NestJS gộp các gateway cùng cổng và đường dẫn vào một server: một kết nối, kiểm token một chỗ, không sửa code T4.4a | Sửa `RealtimeGateway` (đụng phần của A); gateway thứ hai đường dẫn khác (hai kết nối) | `RE.CHAT` v1.3 §3, test 6, 8 |
+| `typing` chỉ chuyển tiếp, chặn spam ở server | Tín hiệu tạm, mất cũng không sao; chặn 1 lần/giây để một client lỗi không làm ngập socket người khác | Ghi DB; tin cậy client tự giới hạn | `RE.CHAT` v1.3 §3 |
+| Đã xem lưu mốc thời gian `last_read_at` mỗi người, không lưu trạng thái từng tin | Một dòng cho mỗi người mỗi hội thoại; "Đã xem" = mốc ≥ giờ tin; đếm chưa đọc bằng một subquery có index | Bảng đã đọc theo từng tin (nhiều dòng, nhiều ghi) | `RE.CHAT` v1.3 §4 |
 | Không gọi identity lấy tên người dùng cho nội dung | Payload không có tên tin, tên người; gọi đồng bộ trong consumer làm chậm và kéo phụ thuộc | Bản chụp tên trong notification (chat làm `user_snapshots`) | ADR-0005 |
 
 ## 5. Câu hỏi vấn đáp
@@ -234,7 +244,8 @@ services/notification/
 | Không có "đánh dấu tất cả đã đọc", không xóa thông báo | Hộp thư dài dần | Ngoài thiết kế v1.2 |
 | Nội dung chung chung, không có tên tin | Người dùng phải mở `deepLink` để biết tin nào | Thêm `listingTitle` vào payload sự kiện (đổi hợp đồng, ADR-0012) nếu cần |
 | `toBoolean` của query `unread` chép từ listing (2 nơi) | Trùng nhỏ | Đưa vào template nếu có nơi thứ ba |
-| Phòng nhận `message` chưa chốt (C40) | Đang theo đề xuất (a); `RE.CHAT §3` vẫn ghi `conversation:<id>` | A chốt C40 rồi sửa `RE.CHAT §3`; code chỉ đổi `messageRooms` |
+| ~~Phòng nhận `message` chưa chốt (C40)~~ | Chốt phương án (a) ở `RE.CHAT` v1.3 | — |
 | Tài khoản tạo bằng seed không có bản chụp tên | Chat hiện "Người dùng" cho các tài khoản seed (không phát `identity.registered`) | Đã chốt chấp nhận (`RE.CHAT §5` mục 3) |
 | Quản trị viên phải trả lời `SUPPORT` thì mới thành người tham gia | Admin khác chưa trả lời vẫn nhận tin qua `role:ADMIN` nhưng không có trong `participants` | Thiết kế chủ ý (`RE.CHAT §5` mục 2) |
-| Không có "đang nhập", không có trạng thái đã đọc tin nhắn | Trải nghiệm kém hơn ứng dụng chat thông thường | Cần sửa `RE.CHAT` (thêm sự kiện từ client), A quyết |
+| Online và `lastSeenAt` trong bộ nhớ | Khởi động lại notification thì mất "lần cuối hoạt động"; chạy nhiều instance thì sai | Adapter Redis (giống phòng T4.4a) |
+| Chưa gửi ảnh, link chưa bấm được | Chỉ có chữ | Ngoài phạm vi v1.3 (A chốt 2026-12-02) |
