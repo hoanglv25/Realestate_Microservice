@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpStatus, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiConflictResponse,
@@ -11,6 +11,7 @@ import {
 import { CurrentUser } from '../../common/auth/current-user.decorator';
 import { Roles } from '../../common/auth/roles.decorator';
 import { ErrorResponseDto } from '../../common/errors/error-response.dto';
+import { createUuidParamPipe } from '../../common/errors/uuid-param.pipe';
 import { Idempotent } from '../../common/idempotency/idempotent.decorator';
 import { ApiEnvelope } from '../../common/response/api-envelope.decorator';
 import { PageQueryDto } from '../../common/response/page-query.dto';
@@ -61,5 +62,28 @@ export class WithdrawalsController {
     @Query() query: PageQueryDto,
   ): Promise<Paginated<WithdrawalDto>> {
     return this.queries.myWithdrawals(ownerId, query);
+  }
+
+  @Post(':id/confirm-received')
+  @HttpCode(200)
+  @Roles('LANDLORD')
+  @ApiOperation({
+    summary:
+      'Chủ trọ xác nhận đã nhận tiền của lệnh rút đã hoàn tất (gọi lại vẫn 200) [cần xác nhận]',
+  })
+  @ApiEnvelope(WithdrawalDto)
+  @ApiNotFoundResponse({
+    type: ErrorResponseDto,
+    description: 'PAYMENT_PAYOUT_NOT_FOUND (không có hoặc không thuộc người gọi)',
+  })
+  @ApiConflictResponse({
+    type: ErrorResponseDto,
+    description: 'PAYMENT_PAYOUT_INVALID_STATUS: lệnh chưa hoàn tất',
+  })
+  confirmReceived(
+    @CurrentUser('sub') ownerId: string,
+    @Param('id', createUuidParamPipe('id')) id: string,
+  ): Promise<WithdrawalDto> {
+    return this.withdrawals.confirmReceived(ownerId, id);
   }
 }

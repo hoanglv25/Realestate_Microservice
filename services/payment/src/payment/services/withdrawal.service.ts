@@ -199,4 +199,28 @@ export class WithdrawalService {
       return toWithdrawalDto(row);
     });
   }
+
+  /**
+   * Chủ trọ xác nhận đã nhận tiền của lệnh rút đã hoàn tất (quản trị viên đã chuyển khoản kèm chứng từ).
+   * Một câu UPDATE có điều kiện; gọi lại vẫn trả lệnh, mốc không đổi. Lệnh không có / không thuộc người gọi → 404;
+   * chưa COMPLETED → 409. [cần xác nhận] chưa có trong RE.PAYOUT, thêm theo yêu cầu FE (B).
+   */
+  async confirmReceived(ownerId: string, id: string): Promise<WithdrawalDto> {
+    const rows = updatedRows<WithdrawalRow>(
+      await this.dataSource.query(
+        `UPDATE withdrawal_requests SET owner_confirmed_at = now()
+         WHERE id = $1 AND owner_id = $2 AND status = 'COMPLETED' AND owner_confirmed_at IS NULL
+         RETURNING *`,
+        [id, ownerId],
+      ),
+    );
+    if (rows[0]) return toWithdrawalDto(rows[0]);
+    const [cur] = (await this.dataSource.query(
+      'SELECT * FROM withdrawal_requests WHERE id = $1 AND owner_id = $2',
+      [id, ownerId],
+    )) as WithdrawalRow[];
+    if (!cur) throw payoutNotFound();
+    if (cur.status !== 'COMPLETED') throw payoutInvalidStatus();
+    return toWithdrawalDto(cur);
+  }
 }
