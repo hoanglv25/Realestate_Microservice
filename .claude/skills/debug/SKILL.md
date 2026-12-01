@@ -31,7 +31,7 @@ Khoanh tầng theo `architecture.md`:
 | RabbitMQ | Outbox đã gửi chưa, binding trong `definitions.json`, consumer ack/nack, `processed_events`, DLQ (`RE.MESSAGING`) |
 | Redis | Refresh token, `Idempotency-Key`, khóa giữ chỗ |
 | payOS | Chữ ký webhook, đường hầm ngrok/cloudflared, `payos_webhook_events` (`RE.PAYMENT`) |
-| S3 (Silo) | `S3_PUBLIC_ENDPOINT`, presigned URL |
+| S3 (Cloudflare R2) | `S3_ENDPOINT`, `S3_REGION=auto`, token R2 còn hạn và đúng bucket, bucket đã tạo sẵn, CORS `listing-images`, presigned URL (ADR-0016) |
 | Docker | Biến môi trường, healthcheck, profile, thứ tự khởi động (`guides/RE_Docker_Local_Guide.md §9`) |
 
 Dấu vết sang service khác → đọc `API_Spec.md` và log của service đó theo cùng `correlationId`.
