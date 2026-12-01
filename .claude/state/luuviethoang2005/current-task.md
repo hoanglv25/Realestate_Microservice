@@ -1,107 +1,97 @@
 ---
-task: T4.4a Đẩy thông báo thời gian thực (WebSocket)
+task: T6.1 Hạ tầng đo (k6, ảnh chụp dữ liệu, thư mục kết quả)
 created: 2026-12-01
 status: in_progress
-phase: implementation/PHASE-4.md#T4.4a (tách từ T4.4, C35)
-branch: feature/T4.4a-realtime-gateway (từ `develop` tại `d74dbe0`, sau PR #50)
+phase: implementation/PHASE-6.md#T6.1
 ---
 
 ## Mô tả
-
-Thông báo hiện ra ngay trên trình duyệt: client mở Socket.IO tới gateway `8080/ws` với access token; notification ghi thông báo (như T4.2) rồi **sau khi commit** đẩy sự kiện `notification` tới phòng `user:<id>` (hoặc `role:ADMIN`). `RealtimeGateway` là đường ống dùng chung, chat (T4.4b) dùng lại cho phòng `conversation:<id>`, sự kiện `message`.
+Dựng "đồ nghề đo" cho thí nghiệm lỗi: kịch bản k6 chạy trong Docker trên network `realestate-net`, script chụp dữ liệu từ các DB trước/sau mỗi lần chạy, thư mục kết quả thô có kèm thông tin môi trường. T6.2 (E1–E3) và T6.3 (E4–E10) dùng lại. DoD của task: chạy thử một lần, có file thô.
 
 ## Thiết kế liên quan
-
-`design/NOTIFICATION/RE.NOTIFICATION/` v1.3 §3 (đẩy sau commit, đẩy hỏng chỉ log `warn`), `Component_Class_Design.md §2` (`DomainEventsHandler ..> RealtimeGateway : sau commit`); `design/NOTIFICATION/RE.CHAT/API_Spec.md §3` (đường dẫn `/ws`, `auth.token`, phòng, sự kiện); `design/SHARED/RE.GATEWAY/API_Spec.md` route 16 + §6 (gateway chỉ chuyển tiếp upgrade); `design/SHARED/RE.MESSAGING/`; `architecture.md §5` (Socket.IO: `@nestjs/websockets`, `@nestjs/platform-socket.io`).
-
-## Định giá sơ bộ
-
-- Phụ thuộc: T4.2 (PR #49), T1.2 (gateway chuyển tiếp `/ws`, test 12 gateway e2e) — đã có.
-- Chạm phần chung: `_template-nest/src/messaging/` (móc sau commit) → chép sang api-gateway, identity, listing, payment, rental, notification (ADR-0014). Đã kiểm: `src/messaging` của 6 service **giống hệt** template (`diff -rq` = 0).
-- Thư viện mới (đã duyệt ở `architecture.md §5`): `@nestjs/websockets@11.2.8`, `@nestjs/platform-socket.io@11.2.8` (kéo `socket.io@4.8.3`) — chỉ notification.
-- Không migration, không đổi `contracts/`, không route REST mới. Không đổi gateway.
+Không có `design/` cho hạ tầng đo. Căn cứ: `guides/RE_Failure_Experiment_Guide.md` §1–3, §8; Báo cáo v2 §5.4.3 (E1–E3 bắt buộc); C24 (timeout khi đo E1, E2 — thuộc T6.2); C34 (đo trên compose, không trên Render). Seed người thuê cho k6: `design/IDENTITY/RE.IDENTITY` (mục seed) — sửa tài liệu trước nếu chọn phương án (a) ở Kế hoạch.
 
 ## Definition of Done
-
-- [x] Kết nối qua gateway `8080/ws` có token → nhận `notification` sau khi sự kiện được xử lý; token sai/thiếu → bị ngắt; A không nhận thông báo của B; ADMIN nhận thông báo vai trò
-- [x] Đẩy **sau commit**: sự kiện rollback (payload sai → DLQ) không đẩy gì; đẩy hỏng chỉ log `warn`, không ảnh hưởng ack
-- [x] Móc sau commit ở template + 6 service; `test` (consumer spec) của 7 gói xanh
-- [x] `test`, `test:e2e`, `test:infra` notification xanh; lint, format, build, contracts *(máy A 2026-12-01; build/contracts chạy lại trước commit)*
-- [x] Kiểm chứng compose (A): trang test thông báo hiện "Đang kết nối realtime"; đặt cọc → thông báo hiện ngay không chờ làm mới
-- [x] Walkthrough notification + template cập nhật
+- [x] Chạy thử một lần trên compose (E1 qua gateway), có file thô: tóm tắt k6, ảnh chụp trước/sau, `meta.json` *(máy A 2026-12-01 07:45Z: 1×201, 49×409 `RENTAL_DEPOSIT_IN_PROGRESS`, p50 442 ms, p95 481 ms; tin `AVAILABLE`→`HELD`, 1 đơn hoạt động, ví khớp — `results/_trial/e1-20261201-074527-gateway/`)*
+- [x] Ảnh chụp dữ liệu đủ 6 chỉ số ở `RE_Failure_Experiment_Guide.md §2`
+- [x] Test của phần code sửa (seed người thuê) pass (dán output)
+- [ ] `pnpm lint`, `pnpm format:check`, `pnpm build`, `pnpm contracts:check` không lỗi *(eslint services+infra sạch; format:check chỉ báo `scripts/*-test-ui` cục bộ, không trong repo)*
+- [x] Hướng dẫn chạy cập nhật (`RE_Failure_Experiment_Guide.md` §1–2, bỏ `[cần xác nhận]` tên network)
 
 ## Các bước thực hiện (tổng quan)
-
-- [x] 1. Đọc context, đối chiếu thiết kế
+- [x] 1. Đọc context, đối chiếu hướng dẫn thí nghiệm
 - [x] 2. Quét tái sử dụng + kế hoạch chi tiết (chờ duyệt)
-- [x] 3. Thiết kế: `RE.CHAT` v1.2 §3, `RE.NOTIFICATION` v1.4 §3, `RE.MESSAGING` v1.3 (móc sau commit) + `CHANGELOG`
-- [x] 4. TDD móc sau commit ở template → chép 6 service
-- [x] 5. TDD `RealtimeGateway` + nối consumer
-- [x] 6. Test với client Socket.IO thật (`test:infra`)
-- [x] 7. Trang test: chỉ báo realtime; A kiểm chứng compose
-- [ ] 8. Walkthrough, code-review, PR
+- [x] 3. Tài khoản người thuê cho k6 (theo phương án A chốt; TDD nếu sửa code identity)
+- [x] 4. Script chụp dữ liệu + script chạy (snapshot trước → k6 → snapshot sau → meta)
+- [x] 5. Kịch bản k6 E1 + thư viện dùng chung (đăng nhập nhiều người, chọn tin, UUID)
+- [x] 6. Chạy thử trên compose (máy A), xem file thô
+- [ ] 7. Cập nhật hướng dẫn, walkthrough, code-review, PR
 
 ## Tái sử dụng
 
-> Quét 2026-12-01 · Nguồn: `services/_template-nest/src` (`common/auth`, `messaging`), `services/notification/src`, `services/api-gateway/src/gateway`, `package.json` các service · Cách tra: grep `JwtTokenVerifier`, `EventHandler`, `WebSocketGateway`, `socket.io`, `upgrade`, `afterCommit` · Vùng mù: không
-
-| Thành phần cần | Nhóm | Vị trí đã có |
+| Thành phần cần | Đã có | Quyết định |
 |---|---|---|
-| Kiểm access token (RS256/HS256, issuer, hết hạn) | DÙNG LẠI | `common/auth/jwt-token.verifier.ts` (`JwtTokenVerifier.verify` → `AuthUser { sub, roles }`) — dùng trong handshake thay vì tự gọi `JwtService` |
-| Chuyển tiếp upgrade `/ws` | DÙNG LẠI (không sửa) | `api-gateway/src/gateway/proxy.middleware.ts` `upgrade()`, test 12 `gateway.e2e-spec.ts` |
-| Hình dạng thông báo gửi client | DÙNG LẠI | `NotificationDto.from` (giống route 1) |
-| Móc chạy sau commit cho handler sự kiện | MỞ RỘNG phần chung | `messaging/event-handler.registry.ts` (`EventHandler` được trả hàm "sau commit"), `messaging/event.consumer.ts` gọi sau khi transaction xong — sửa template trước, chép 6 service (ADR-0014) |
-| `createMany` trả số dòng | MỞ RỘNG | `notification.service.ts` → trả các dòng vừa chèn (`RETURNING *`), vẫn 1 truy vấn |
-| `RealtimeGateway` | VIẾT MỚI | `src/notification/realtime/realtime.gateway.ts` (vị trí theo `RE.CHAT/Component_Class_Design.md §1`) |
-| Client Socket.IO cho test | CẦN DUYỆT | `socket.io-client@4.8.4` (devDependency notification) — cùng họ Socket.IO đã duyệt, chỉ dùng trong test và trang test local |
+| Tài khoản người thuê cho k6 | `seed:users` (identity, 3 chủ trọ + 5 người thuê cố định, `ON CONFLICT DO NOTHING`, ghi `identity.registered`) | **MỞ RỘNG** (phương án a) — chỉ 5 người thuê, E1 cần 50 |
+| Tin để đặt cọc | `seed:listings` (listing, 30 tin Hà Nội) + `GET /api/v1/listings` công khai | **DÙNG LẠI**: k6 tự chọn tin `AVAILABLE` loại `RENT` qua API, hoặc nhận `LISTING_ID` |
+| Truy vấn DB từ script | `infra/scripts/check-infra.ps1/.sh` (`docker exec re-postgres psql`) | **DÙNG LẠI cách làm** (superuser qua socket trong container, không cần mật khẩu trong script) |
+| Script Node ở repo | `scripts/generate-jwt-keys.mjs`, `contracts/scripts/*.mjs` (luật eslint cho `.mjs`) | **DÙNG LẠI** kiểu viết; thêm `infra/k6/**/*.mjs` vào cùng khối eslint |
+| k6, kịch bản, thư mục kết quả | Không có (`infra/k6/` chỉ `.gitkeep`) | **VIẾT MỚI** |
 
 ## Kế hoạch chi tiết
 
-**Cần A chốt:**
+**Quyết định cần A chốt trước khi code** (ghi C41 vào `van-de-can-quyet-dinh.md` khi chốt):
+1. Tài khoản người thuê cho E1 (50 người cùng đặt cọc): (a) mở rộng `seed:users` — biến `SEED_LOAD_TENANTS=<n>` (mặc định 0) tạo thêm `k6-tenant-001…n@seed.realestate.local`, id cố định theo số thứ tự, cùng `SEED_USER_PASSWORD`; (b) dùng 5 người thuê seed, mỗi người 10 request (khác bản chất "50 người", 1 người nhiều đơn). Đề xuất (a).
+2. Kết quả thô: (a) commit vào `infra/k6/results/` (JSON nhỏ, là bằng chứng cho báo cáo, §8 "kèm commit"); (b) không commit (`.gitignore`), chỉ đính kèm báo cáo. Đề xuất (a); lần chạy thử T6.1 lưu ở `results/_trial/`.
 
-- **Q1 — Chỉ dùng transport `websocket` (bỏ HTTP long-polling của Socket.IO), không cấu hình CORS.** Lý do: gateway chỉ chuyển tiếp **upgrade** `/ws` không qua `AccessGuard`; yêu cầu HTTP polling `/ws/?transport=polling` sẽ đi đường HTTP thường của gateway và bị `401` (route 16 mức `user`, polling không gửi header `Authorization`). Chỉ `websocket` thì CORS của trình duyệt không áp dụng; chống kết nối giả mạo nhờ token trong `auth.token` (không phải cookie). Client phải đặt `transports: ['websocket']`. Ghi vào `RE.CHAT §3` (v1.2). `PHASE-4.md` T4.4a ghi "CORS theo biến môi trường" → sửa thành điều này. Đề xuất: duyệt.
-- **Q2 — Thêm `socket.io-client@4.8.4` làm devDependency** của notification cho test thật (và trang test local nạp bản trình duyệt). Đề xuất: duyệt.
+**File tạo / sửa** (theo phương án đề xuất):
 
-**Bước con (sau khi duyệt):**
+| File | Việc |
+|---|---|
+| `project-knowledge/design/IDENTITY/RE.IDENTITY/*` + `CHANGELOG.md` | (1a) Thêm `SEED_LOAD_TENANTS` vào mục seed (MINOR) — sửa **trước** code |
+| `services/identity/src/identity/seed/seed-users.data.ts`, `seed-users.ts` (+ `.spec.ts`) | (1a) Hàm sinh `n` người thuê tải (id `b1000000-0000-4000-8000-<12 số>`, email `k6-tenant-NNN@…`); `seedUsers` nhận `loadTenants`; giới hạn 0–200. TDD |
+| `services/identity/src/scripts/seed-users.ts`, `.env.example` (ghi chú) | Đọc `SEED_LOAD_TENANTS` |
+| `services/identity/test/seed-users.infra-spec.ts` | Thêm ca: `n = 3` tạo đúng 3, chạy lại không tạo thêm |
+| `infra/k6/lib/common.js` | `BASE_URL`, `loginMany(emails, password)` (tuần tự trong `setup`, kiểm 200), `pickListing()` (tin `AVAILABLE` `RENT` hoặc `LISTING_ID`), `uuid()` (không import từ internet) |
+| `infra/k6/e1-concurrent-deposit.js` | E1: `per-vu-iterations`, `VUS` (mặc định 50) người, mỗi người 1 `POST /api/v1/deposits` có `Idempotency-Key`; đếm theo status (`Counter` có tag), `http_req_duration` p50/p95; `TARGET=gateway\|rental` (gọi thẳng `http://rental:3003`) |
+| `infra/k6/snapshot.mjs` | 6 chỉ số `§2` qua `docker exec re-postgres psql -At` (superuser); ra JSON; `--out <file>` |
+| `infra/k6/run.mjs` | `node infra/k6/run.mjs e1 [--label x]`: tạo `results/<exp>/<thời gian>-<label>/`, snapshot trước → `docker run --rm --network realestate-net grafana/k6:<tag cố định> run --summary-export …` → snapshot sau → `meta.json` (commit, nhánh, giờ, biến đo: `HTTP_TIMEOUT_MS`, `*_CALL_TIMEOUT_MS`, `RATE_LIMIT_*`, `HOLD_TTL_SECONDS`, số VU, phiên bản k6; không ghi mật khẩu) |
+| `infra/k6/README.md` | Cách chạy, cấu trúc kết quả, biến môi trường |
+| `package.json` (gốc) | `"exp:run": "node infra/k6/run.mjs"`, `"exp:snapshot": "node infra/k6/snapshot.mjs"` |
+| `eslint.config.mjs` | Khối cho `infra/k6/**/*.mjs` (Node) và `infra/k6/**/*.js` (k6: `__ENV`, `__VU`, `__ITER`, module `k6/*`) |
+| `project-knowledge/guides/RE_Failure_Experiment_Guide.md` | §1–2: lệnh thật, bỏ `[cần xác nhận]` network (`realestate-net` đã có `name:` cố định trong compose) |
 
-1. Thiết kế: `RE.CHAT` v1.2 §3 (`transports: ['websocket']`, không CORS, sự kiện `notification` mang `NotificationDto`); `RE.NOTIFICATION` v1.4 §3 (cơ chế: handler trả hàm sau commit); `RE.MESSAGING` v1.3 (`EventHandler` được trả `AfterCommit`); `CHANGELOG` 3 nơi; `PHASE-4.md` T4.4a sửa bước CORS; `van-de-can-quyet-dinh.md` C39 (Q1, Q2).
-2. TDD template `messaging`:
-   - `EventHandler` trả `Promise<void | AfterCommit>`, `AfterCommit = () => void | Promise<void>` (tương thích ngược: handler cũ trả `void` không đổi gì).
-   - `EventConsumer`: lấy hàm từ transaction; **chỉ khi commit thành công và không trùng** thì gọi; lỗi trong hàm → `warn` "Việc sau commit lỗi", kết quả vẫn `processed` (ack).
-   - `event.consumer.spec.ts`: gọi sau commit; không gọi khi trùng; không gọi khi handler lỗi (kể cả khi lần thử sau thành công thì chỉ gọi đúng một lần của lần thành công); lỗi trong hàm không đổi outcome.
-   - Chép 3 file sang 6 service; chạy `test` 7 gói.
-3. TDD notification:
-   - `NotificationService.createMany` trả `Notification[]` vừa chèn (`.returning('*')`, `ON CONFLICT DO NOTHING` → chỉ dòng mới) — cập nhật test infra (0 → `[]`, 2 → 2 dòng).
-   - `realtime/realtime.gateway.ts`: `@WebSocketGateway({ path: '/ws', transports: ['websocket'] })`; middleware bắt tay (`afterInit` → `server.use`): đọc `handshake.auth.token` → `JwtTokenVerifier.verify` → `socket.data.user`; thiếu/sai/hết hạn → `connect_error` (`data.code` = mã AUTH_* có sẵn). `handleConnection`: join `user:<sub>` (+ `role:ADMIN` nếu có `ADMIN`) đồng bộ *(đổi 2026-12-01 khi code: tránh lỡ emit trước khi join; RE.CHAT v1.2 đã sửa)*; `emitNotifications(rows)` → `user:<id>` hoặc `role:ADMIN`, sự kiện `notification`, payload `NotificationDto`; lỗi emit → `warn`. Spec unit với socket giả.
-   - `DomainEventsHandler.onEvent` trả `() => realtime.emitNotifications(created)`; spec cập nhật.
-   - `NotificationModule` thêm `RealtimeGateway`; `package.json` thêm 2 thư viện + `socket.io-client` (dev); `pnpm-lock.yaml`.
-4. `test:infra` `realtime.infra-spec.ts` (Postgres thật, `app.listen(0)`, `socket.io-client` `transports: ['websocket']`, path `/ws`): A nhận thông báo của mình sau `EventConsumer.handle`; B không nhận; ADMIN nhận thông báo vai trò; token sai / thiếu → `disconnect`; payload sai (DLQ) → không có gì được đẩy; sự kiện trùng → không đẩy lần hai.
-5. Trang test `scripts/notification-test-ui/` (local): nút "Kết nối realtime" cho mỗi vai (Socket.IO tới gateway `8080/ws`), thông báo đến qua socket hiện ngay với nhãn "⚡ realtime"; có thể tắt tự làm mới 3 giây để thấy khác biệt.
-6. Kiểm chứng compose (A): build lại `notification`; trang test kết nối realtime 3 vai; đặt cọc → thông báo hiện ngay; `docker logs re-notification` thấy kết nối/ngắt.
-7. Walkthrough notification (§1, §3, §4, §5, §6) + template (móc sau commit); code-review; PR.
+**Playbook TDD (bật):** áp cho code identity (seed). Script k6/snapshot là công cụ đo ngoài `services/*/src` (hook không áp); kiểm bằng chạy thật (bước 6).
 
-**Số truy vấn:** không đổi (consumer 2: `processed_events` + `INSERT … RETURNING`).
+**Số truy vấn:** không thêm endpoint. Seed chạy một lần ngoài request.
 
-**Hạn chế sẽ ghi:** một instance notification (nhiều instance cần adapter Redis cho Socket.IO); token hết hạn giữa chừng không tự ngắt (client kết nối lại khi làm mới token); client offline lúc đẩy thì lấy lại qua route 1.
+**Lưu ý đo (ghi vào README, không chặn T6.1):**
+- Rate limit gateway theo IP 100/60 s cho route công khai: `setup` đăng nhập 50 người → chạy 3 lần liền nhau trong 1 phút sẽ `429`. Chờ ≥ 60 s giữa các lần (hoặc A chốt nâng `RATE_LIMIT_IP` khi đo, ghi vào `meta.json`).
+- Mỗi lần E1 dùng một tin `AVAILABLE` khác (tin đã có đơn thì `409` cả 50); 30 tin seed đủ cho nhiều lần. Reset sạch bằng `down -v` khi cần (§1).
+- Đơn thành công gọi payOS thật (môi trường thử nghiệm) → p95 có độ trễ internet tới payOS; T6.2 ghi rõ khi phân tích.
+
+**Test sẽ chạy:** identity `test` (seed spec), `test:infra` (`seed-users.infra-spec.ts`); `pnpm lint`, `format:check`, `build`, `contracts:check`; chạy thử `pnpm exp:run e1 --label trial` trên compose (máy A).
 
 ## Blockers / Ghi chú
-
-- Chờ A duyệt kế hoạch, chốt Q1, Q2.
+- A chốt C41 (a)+(a) và duyệt kế hoạch 2026-12-01.
+- k6 image cố định `grafana/k6:1.8.2` (bản ổn định cuối nhánh 1.x; 2.x bỏ API cũ). Máy ảo không cho tải/chạy k6 → kịch bản k6 chỉ kiểm bằng lint; chạy thật ở bước 6 (máy A).
+- Đã kiểm trên máy ảo: identity seed unit 33/33, `seed-users.infra-spec` 10/10 (Postgres nhúng, gồm 12c); `run.mjs#aggregate` với raw giả (1×201, 49×409, p50/p95 đúng, loại request setup); `snapshot.mjs` với Postgres nhúng (phát hiện tin 2 đơn hoạt động, ví khớp, bảng thiếu → `error`).
+- Chạy thử phát hiện `summary.json` chứa 50 access token (k6 chép `setup_data`) → thêm `sanitizeResults` (giữ `listingId`, che chuỗi dạng JWT ở mọi file); đã làm sạch thư mục chạy thử (0 token). Chạy thử lại 07:51Z (máy A): 0 token (`Select-String eyJ` = 0), 1×201, 49×409, p50 72 ms, p95 111 ms (lần đầu chậm do service nguội → T6.2 làm nóng trước).
+- `format:check` vấp `raw.json` (NDJSON) → `.prettierignore` thêm `infra/k6/results`.
+- Máy A: identity `test` 432/432, `seed-users.infra-spec` 10/10.
 
 ## Code review (5 chiều, 2026-12-01)
 
-Phạm vi: `services/_template-nest/src/messaging/{event-handler.registry,event.consumer}.ts` (+ spec, chép 6 service), `services/notification/src/notification/{realtime/realtime.gateway.ts,events/domain-events.handler.ts,services/notification.service.ts,notification.module.ts}`, test mới, `package.json`, lockfile.
+Phạm vi: `infra/k6/*`, `services/identity/src/identity/seed/*`, `src/scripts/seed-users.ts`, `test/seed-users.infra-spec.ts`, `eslint.config.mjs`, `package.json`, `.prettierignore`.
 
 | Chiều | Kết quả |
 |---|---|
-| Security | Token chỉ đọc từ `handshake.auth` (không query string, không log); kiểm bằng `JwtTokenVerifier` chung với REST (chữ ký, `iss`, hạn). Lỗi lạ → `AUTH_TOKEN_INVALID`, không lộ chi tiết. Client không tự chọn phòng (không có `@SubscribeMessage`). `NotificationDto` không lộ `user_id`, `source_event_id`. Không import chéo service |
-| Performance | `createMany` vẫn 1 truy vấn (`INSERT … RETURNING *`); bắt tay 0 truy vấn DB; emit O(số dòng) trong bộ nhớ |
-| Correctness | Đẩy sau commit, không đẩy khi trùng/rollback/không có dòng mới (unit + infra); `runAfterCommit` không ném nên không lọt vào nhánh retry; join phòng đồng bộ trước mọi emit; khớp `RE.CHAT` v1.2, `RE.NOTIFICATION` v1.4, `RE.MESSAGING` v1.3, C39 |
-| Style | Vị trí `src/notification/realtime/` theo `Component_Class_Design.md`; lint, prettier sạch; spec cạnh file |
-| Reuse | Dùng lại `JwtTokenVerifier`, `AppException`/`ErrorCode`, `NotificationDto.from`, `fromRow`; móc sau commit sửa ở template rồi chép (ADR-0014, `diff` = 0); `userRoom`/`roleRoom`/`emitToRoom` export cho chat |
+| Security | **Đã sửa trong task (CRITICAL nếu commit):** token trong `summary.json` → `sanitizeResults` + quét JWT mọi file. Mật khẩu seed chỉ qua biến môi trường (`docker run -e SEED_USER_PASSWORD` không giá trị trên dòng lệnh), không ghi file. `meta.config` lọc tên giống bí mật. `snapshot.mjs` chỉ SELECT, `listingId` chỉ nhận UUID trước khi ghép SQL; superuser qua socket trong container, không mật khẩu. Người thuê tải chỉ tạo khi đặt biến (mặc định 0), tối đa 200 |
+| Performance | Không thêm endpoint. Seed: một hash argon2 cho mọi tài khoản, một transaction |
+| Correctness | Seed: kiểm `loadTenants` trước khi chạm DB, cùng quy tắc chạy lại/xung đột như 8 tài khoản cố định (test 12c). Đo: đăng nhập ngoài số đo; đếm từ `raw.json`; phân vị như k6 (kiểm bằng dữ liệu giả); ảnh chụp sau chờ `--settle` |
+| Style | `infra/k6/` đúng `project-structure.md` (đã cập nhật dòng); lint (2 khối mới), prettier sạch; spec seed cạnh file |
+| Reuse | Dùng lại `seed:users` (mở rộng), cách `docker exec psql` của `check-infra`, kiểu script `.mjs` của `contracts/scripts` |
 
-- CRITICAL: 0 · MAJOR: 0
-- MINOR 1: Socket.IO mặc định `serveClient: true` → notification phục vụ `/ws/socket.io.js` (cổng không publish; qua gateway là HTTP → `401`). Vô hại; không đổi vì thiết kế không yêu cầu.
-- MINOR 2: consumer `await` việc sau commit trước khi ack → một `AfterCommit` chậm (gọi mạng) sẽ giữ message lâu hơn. Hiện chỉ có `emit` đồng bộ; ghi chú ở doc của `AfterCommit` ("không ghi DB") — chat giữ cùng quy ước.
-- Ghi nhận (có từ trước, không thuộc T4.4a): upgrade `/ws` ở gateway không qua rate limit (`RE_Gateway_Code_Walkthrough.md`).
+- CRITICAL: 0 (lỗ token đã sửa trước commit) · MAJOR: 0
+- MINOR 1: `readRootEnv` (đọc `.env` gốc) giống hàm trong trang test cục bộ và `setup-infra-env.ts` của service — khác runtime (script Node ngoài workspace vs TS trong service), chấp nhận.
+- MINOR 2: `meta.git.dirty` chỉ xét `services/`, `infra/compose` (thay đổi tài liệu/kết quả không ảnh hưởng số đo) — có chú ý ở code.
 
