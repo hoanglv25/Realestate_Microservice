@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { AuthUser } from '../../common/auth/authenticated-user';
 import { Paginated } from '../../common/response/response-meta';
-import { RealtimeGateway } from '../../notification/realtime/realtime.gateway';
+import { ChatGateway } from '../realtime/chat.gateway';
 import { messageRooms, toPreview } from '../domain/chat-rules';
 import { ListChatQuery, MessageDto, ReadReceiptDto } from '../dto/chat.dto';
 import { ConversationService } from './conversation.service';
@@ -25,7 +25,7 @@ export class MessageService {
   constructor(
     private readonly ds: DataSource,
     private readonly conversations: ConversationService,
-    private readonly realtime: RealtimeGateway,
+    private readonly realtime: ChatGateway,
   ) {}
 
   /** Route 3. Mới nhất trước, phân trang. 2 truy vấn: kiểm quyền, trang kèm tổng (`COUNT(*) OVER ()`). */
@@ -87,12 +87,10 @@ export class MessageService {
       return inserted;
     });
 
-    // Sau commit mới đẩy (bàn giao T4.4b). emitToRoom tự bắt lỗi và log: tin đã lưu, người nhận tải lại bằng route 3.
+    // Sau commit mới đẩy (bàn giao T4.4b). Một lần cho mọi phòng (không trùng); lỗi chỉ log: tin đã lưu, tải lại route 3.
     const dto = toDto(row);
     const recipients = joining ? [...c.participantIds, user.sub] : c.participantIds;
-    for (const room of messageRooms(c.type, recipients)) {
-      this.realtime.emitToRoom(room, 'message', dto);
-    }
+    this.realtime.emit(messageRooms(c.type, recipients), 'message', dto);
     return dto;
   }
 
@@ -117,9 +115,7 @@ export class MessageService {
       userId: user.sub,
       lastReadAt: new Date(row.last_read_at).toISOString(),
     };
-    for (const room of messageRooms(c.type, c.participantIds)) {
-      this.realtime.emitToRoom(room, 'read', receipt);
-    }
+    this.realtime.emit(messageRooms(c.type, c.participantIds), 'read', receipt);
     return receipt;
   }
 }

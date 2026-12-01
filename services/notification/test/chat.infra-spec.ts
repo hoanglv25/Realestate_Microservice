@@ -498,5 +498,27 @@ describe('T4.4 chat (Postgres + Socket.IO thật)', () => {
         403,
       );
     });
+
+    it('admin đã tham gia SUPPORT nhận mỗi tin, mỗi "đã xem" đúng MỘT lần (vừa ở user: vừa ở role:ADMIN)', async () => {
+      const landlord = user('LANDLORD');
+      const admin = user('ADMIN');
+      const c = (await open(landlord, { type: 'SUPPORT' })).body.data;
+      await send(landlord, c.id, 'cần hỗ trợ');
+      await send(admin, c.id, 'chào bạn'); // admin thành người tham gia
+
+      const s = connect(admin.token);
+      await connected(s);
+      const got = inbox(s);
+      const reads: Array<Record<string, unknown>> = [];
+      s.on('read', (e: Record<string, unknown>) => reads.push(e));
+
+      const m = (await send(landlord, c.id, 'tin kiểm tra trùng')).body.data;
+      await waitFor(() => got.some((x) => x.id === m.id), 'admin nhận tin');
+      await as(landlord).post(`/api/v1/conversations/${c.id}/read`);
+      await waitFor(() => reads.length > 0, 'admin nhận read');
+      await new Promise((r) => setTimeout(r, 300));
+      expect(got.filter((x) => x.id === m.id)).toHaveLength(1);
+      expect(reads).toHaveLength(1);
+    });
   });
 });

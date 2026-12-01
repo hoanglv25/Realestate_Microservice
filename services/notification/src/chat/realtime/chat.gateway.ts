@@ -5,11 +5,12 @@ import {
   OnGatewayDisconnect,
   SubscribeMessage,
   WebSocketGateway,
+  WebSocketServer,
 } from '@nestjs/websockets';
 import { PinoLogger } from 'nestjs-pino';
-import type { Socket } from 'socket.io';
+import type { Server, Socket } from 'socket.io';
 import type { AuthUser } from '../../common/auth/authenticated-user';
-import { RealtimeGateway, userRoom } from '../../notification/realtime/realtime.gateway';
+import { userRoom } from '../../notification/realtime/realtime.gateway';
 import { allowTyping, messageRooms, parseTyping } from '../domain/chat-rules';
 import { ConversationService } from '../services/conversation.service';
 import { PresenceService } from '../services/presence.service';
@@ -28,13 +29,29 @@ type ChatSocketData = { user?: AuthUser; typingAt?: Map<string, number> };
  */
 @WebSocketGateway({ path: '/ws', transports: ['websocket'] })
 export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
+  /** Cùng server với `RealtimeGateway` (cùng cổng, cùng `/ws`). */
+  @WebSocketServer() server!: Server;
+
   constructor(
     private readonly conversations: ConversationService,
     private readonly presence: PresenceService,
-    private readonly realtime: RealtimeGateway,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(ChatGateway.name);
+  }
+
+  /**
+   * Gửi một sự kiện chat tới NHIỀU phòng trong một lần: Socket.IO tự bỏ trùng, nên socket ở hai phòng (admin đã
+   * tham gia `SUPPORT` vừa ở `user:<id>` vừa ở `role:ADMIN`) chỉ nhận một lần. `RealtimeGateway.emitToRoom`
+   * nhận một phòng mỗi lần nên gọi nhiều lần thì trùng. Lỗi chỉ log `warn` (dữ liệu đã lưu, client tải lại qua REST).
+   */
+  emit(rooms: string[], event: string, data: unknown): void {
+    if (rooms.length === 0) return;
+    try {
+      this.server.to(rooms).emit(event, data);
+    } catch (err) {
+      this.logger.warn({ err, rooms, event }, 'Đẩy WebSocket chat lỗi, bỏ qua');
+    }
   }
 
   handleConnection(socket: Socket): void {
@@ -75,9 +92,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private async announce(userId: string, online: boolean): Promise<void> {
     try {
       const payload = { userId, online, lastSeenAt: this.presence.lastSeenAt(userId) };
-      for (const partner of await this.conversations.partnersOf(userId)) {
-        this.realtime.emitToRoom(userRoom(partner), 'presence', payload);
-      }
+      const partners = await this.conversations.partnersOf(userId);
+      this.emit(partners.map(userRoom), 'presence', payload);
     } catch (err) {
       this.logger.warn({ err, userId }, 'Báo online/offline lỗi, bỏ qua');
     }

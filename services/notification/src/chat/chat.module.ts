@@ -12,8 +12,8 @@ import { PresenceService } from './services/presence.service';
 import { ChatGateway } from './realtime/chat.gateway';
 
 /**
- * Nhắn tin (`RE.CHAT`, T4.4b): hội thoại `TENANT_LANDLORD`, `SUPPORT`; 4 route REST; đẩy `message` sau commit qua
- * `RealtimeGateway` của `NotificationModule` (T4.4a, không có gateway riêng). Bản chụp tên (`user_snapshots`) do
+ * Nhắn tin (`RE.CHAT` v1.3, T4.4b): hội thoại `TENANT_LANDLORD`, `SUPPORT`; 5 route REST; sự kiện chat đẩy sau commit
+ * qua `ChatGateway` (dùng chung server `/ws` với `RealtimeGateway` của T4.4a, gửi nhiều phòng một lần, không trùng). Bản chụp tên (`user_snapshots`) do
  * `DomainEventsHandler` ghi qua `upsertUserSnapshot` (C36). Service dùng SQL viết tay để đếm được số truy vấn mỗi
  * route; entity đăng ký ở đây để `autoLoadEntities` nạp, khớp bảng của migration `1738000000000`.
  */
