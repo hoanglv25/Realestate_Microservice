@@ -499,6 +499,43 @@ describe('T4.4 chat (Postgres + Socket.IO thật)', () => {
       );
     });
 
+    it('test 7b (v1.4): admin chưa tham gia mở SUPPORT (route 5) -> thành người tham gia, hết chưa đọc, người dùng nhận read', async () => {
+      const landlord = user('LANDLORD');
+      const admin = user('ADMIN');
+      const c = (await open(landlord, { type: 'SUPPORT' })).body.data;
+      await send(landlord, c.id, 'hỏi 1');
+      await send(landlord, c.id, 'hỏi 2');
+      const ls = connect(landlord.token);
+      await connected(ls);
+      const reads: Array<Record<string, unknown>> = [];
+      ls.on('read', (e: Record<string, unknown>) => reads.push(e));
+
+      const unreadOf = async () =>
+        (await as(admin).get('/api/v1/conversations?pageSize=50')).body.data.find(
+          (x: { id: string }) => x.id === c.id,
+        ).unreadCount;
+      expect(await unreadOf()).toBe(2);
+
+      const { n, result: res } = await countQueries(() =>
+        as(admin).post(`/api/v1/conversations/${c.id}/read`),
+      );
+      expect(res.status).toBe(200);
+      expect(n).toBe(2);
+      expect(res.body.data.lastReadAt).toEqual(expect.any(String));
+      expect(await unreadOf()).toBe(0);
+      await waitFor(
+        () => reads.some((e) => e.userId === admin.id),
+        'người dùng nhận read của admin',
+      );
+      const participants = (
+        await pg.query(
+          `SELECT user_id FROM ${INFRA_TEST_SCHEMA}.conversation_participants WHERE conversation_id = $1`,
+          [c.id],
+        )
+      ).rows.map((r: { user_id: string }) => r.user_id);
+      expect(participants.sort()).toEqual([landlord.id, admin.id].sort());
+    });
+
     it('admin đã tham gia SUPPORT nhận mỗi tin, mỗi "đã xem" đúng MỘT lần (vừa ở user: vừa ở role:ADMIN)', async () => {
       const landlord = user('LANDLORD');
       const admin = user('ADMIN');

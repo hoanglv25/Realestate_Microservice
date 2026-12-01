@@ -96,26 +96,28 @@ export class MessageService {
 
   /**
    * Route 5 (v1.3): đánh dấu đã đọc tới hiện tại, `GREATEST` để không lùi khi hai tab gọi lệch giờ. 2 truy vấn.
-   * Admin chưa tham gia `SUPPORT` đọc được nhưng chưa có dòng người tham gia → không ghi, không đẩy.
+   * v1.4: admin chưa tham gia `SUPPORT` (đọc được nhờ `canRead`) được thêm vào người tham gia ngay trong câu này,
+   * để mở xem là hết "chưa đọc" mà không phải trả lời. Người khác tới được đây đều đã là người tham gia.
    * Sau khi ghi: đẩy `read` tới người tham gia (+ `role:ADMIN` với `SUPPORT`) để bên kia hiện "Đã xem".
    */
   async markRead(user: AuthUser, conversationId: string): Promise<ReadReceiptDto> {
     const c = await this.conversations.assertCanRead(user, conversationId);
-    if (!c.isParticipant) return { conversationId, userId: user.sub, lastReadAt: null };
-    // TypeORM (postgres) trả `[dòng[], số dòng bị sửa]` cho UPDATE … RETURNING, khác SELECT
-    const [[row]]: [Array<{ last_read_at: Date }>, number] = await this.ds.query(
-      `UPDATE conversation_participants
-          SET last_read_at = GREATEST(COALESCE(last_read_at, '-infinity'), now())
-        WHERE conversation_id = $1 AND user_id = $2
-        RETURNING last_read_at`,
+    // INSERT … RETURNING: TypeORM (postgres) trả mảng dòng (khác UPDATE … RETURNING trả [dòng[], số dòng])
+    const [row]: Array<{ last_read_at: Date }> = await this.ds.query(
+      `INSERT INTO conversation_participants (conversation_id, user_id, last_read_at)
+       VALUES ($1, $2, now())
+       ON CONFLICT (conversation_id, user_id) DO UPDATE
+         SET last_read_at = GREATEST(COALESCE(conversation_participants.last_read_at, '-infinity'), now())
+       RETURNING last_read_at`,
       [conversationId, user.sub],
     );
+    const recipients = c.isParticipant ? c.participantIds : [...c.participantIds, user.sub];
     const receipt: ReadReceiptDto = {
       conversationId,
       userId: user.sub,
       lastReadAt: new Date(row.last_read_at).toISOString(),
     };
-    this.realtime.emit(messageRooms(c.type, c.participantIds), 'read', receipt);
+    this.realtime.emit(messageRooms(c.type, recipients), 'read', receipt);
     return receipt;
   }
 }
