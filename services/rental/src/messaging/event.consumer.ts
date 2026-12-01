@@ -8,7 +8,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { DataSource } from 'typeorm';
 import { EnvVars } from '../config/env.validation';
 import { checkEnvelope, DomainEvent } from './domain-event';
-import { EventHandlerRegistry, NonRetryableEventError } from './event-handler.registry';
+import {
+  AfterCommit,
+  EventHandlerRegistry,
+  NonRetryableEventError,
+} from './event-handler.registry';
 import { RabbitMqConnection } from './rabbitmq.connection';
 
 /** Kết quả xử lý một message (dùng cho log và test). */
@@ -27,6 +31,8 @@ export const retryDelayMs = (attempt: number): number => Math.min(200 * 2 ** att
  *    Commit xong mới ack.
  * 4. Handler lỗi -> thử lại tối đa RABBITMQ_MAX_RETRIES lần (chờ tăng dần), vẫn lỗi -> nack không
  *    requeue -> RabbitMQ chuyển sang <queue>.dlq. NonRetryableEventError -> DLQ ngay.
+ * 5. Handler trả hàm AfterCommit -> chạy hàm đó sau khi commit (không chạy khi trùng hoặc lỗi);
+ *    hàm lỗi chỉ log warn, kết quả vẫn 'processed'.
  */
 @Injectable()
 export class EventConsumer implements OnApplicationBootstrap, OnModuleDestroy {
@@ -131,22 +137,23 @@ export class EventConsumer implements OnApplicationBootstrap, OnModuleDestroy {
       const meta = { eventId: event.eventId, eventType: event.eventType };
       for (let attempt = 0; ; attempt++) {
         try {
-          const duplicate = await this.dataSource.transaction(async (manager) => {
+          const result = await this.dataSource.transaction(async (manager) => {
             const inserted: unknown[] = await manager.query(
               `INSERT INTO processed_events (event_id, event_type) VALUES ($1, $2)
                ON CONFLICT (event_id) DO NOTHING
                RETURNING event_id`,
               [event.eventId, event.eventType],
             );
-            if (inserted.length === 0) return true;
-            await handler(event, manager);
-            return false;
+            if (inserted.length === 0) return { duplicate: true as const };
+            const after = await handler(event, manager);
+            return { duplicate: false as const, after: after ?? undefined };
           });
-          if (duplicate) {
+          if (result.duplicate) {
             this.logger.info(meta, 'Event đã xử lý trước đó, bỏ qua');
             return 'duplicate';
           }
           this.logger.info(meta, 'Đã xử lý event');
+          if (result.after) await this.runAfterCommit(result.after, meta);
           return 'processed';
         } catch (err) {
           const giveUp = err instanceof NonRetryableEventError || attempt >= this.maxRetries;
@@ -167,6 +174,15 @@ export class EventConsumer implements OnApplicationBootstrap, OnModuleDestroy {
         }
       }
     });
+  }
+
+  /** Chạy việc sau commit; lỗi không làm hỏng kết quả (dữ liệu đã commit, retry sẽ bị coi là trùng). */
+  private async runAfterCommit(after: AfterCommit, meta: Record<string, unknown>): Promise<void> {
+    try {
+      await after();
+    } catch (err) {
+      this.logger.warn({ ...meta, err }, 'Việc sau commit lỗi, bỏ qua');
+    }
   }
 
   private track(work: Promise<unknown>): void {
