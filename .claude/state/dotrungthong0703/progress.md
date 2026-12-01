@@ -13,5 +13,7 @@ updated: 2026-12-01
 - [x] Test: unit 258/258, e2e 116/116, infra 50/50 (chat 10/10), lint, format:check, build sạch
 - [x] Walkthrough `RE_Notification_Code_Walkthrough.md` cập nhật T4.4b
 - [x] code-review 5 chiều: không CRITICAL/MAJOR; 2 MINOR ghi `tech-debt.md`
-- [ ] Commit (không push — người dùng tự push)
-- [ ] Sau khi A chốt C40: đổi `messageRooms` nếu cần
+- [x] Commit T4.4b (không push)
+- [x] C40 chốt (a) ở RE.CHAT v1.3
+- [x] v1.3: đang nhập, đã xem, online (BE + web), test đủ
+- [x] Commit v1.3 (không push)

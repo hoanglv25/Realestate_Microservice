@@ -16,3 +16,6 @@ updated: 2026-12-01
 | 2026-12-01 | T4.4b: `upsertUserSnapshot` là hàm thuần, `DomainEventsHandler` gọi khi `identity.registered` | C36 một handler mỗi loại; tránh vòng module notification ⇄ chat | Provider inject vào `NotificationModule` (`forwardRef`) |
 | 2026-12-01 | T4.4b: `payload-rules` kiểm thêm `role` của `identity.registered` | Chat ghi `role` vào `user_snapshots` (cột NOT NULL) | Không kiểm, lỗi DB lúc ghi |
 | 2026-12-01 | T4.4b: bỏ "đang nhập" | Bàn giao ghi không thêm `@SubscribeMessage`; người dùng chọn bỏ | Sửa `RE.CHAT` thêm `typing` (cần A) |
+| 2026-12-02 | v1.3: `ChatGateway` riêng cùng `path: /ws` thay vì sửa `RealtimeGateway` | NestJS dùng chung server khi cùng cổng + đường dẫn; một kết nối; không đụng code A | Thêm `@SubscribeMessage` vào gateway của A |
+| 2026-12-02 | v1.3: đã xem = mốc `last_read_at` mỗi người | Một dòng mỗi người mỗi hội thoại; đếm chưa đọc một subquery | Bảng đã đọc theo từng tin |
+| 2026-12-02 | v1.3: online đếm socket trong bộ nhớ, chỉ báo khi 0 ↔ 1 | Đủ cho một instance; nhiều tab không báo lại | Lưu DB / Redis (chưa cần) |

@@ -52,6 +52,12 @@ nhánh máy `backup/T4.4-chat-old`, chỉ chép phần dùng lại được.
 5. Bỏ "đang nhập" (`@SubscribeMessage('typing')`): bàn giao ghi không thêm `@SubscribeMessage`. Người dùng chọn bỏ (2026-12-01).
 6. Test: unit `chat-rules.spec.ts`, `user-snapshots.spec.ts`, cập nhật `domain-events.handler.spec.ts`; infra `test/chat.infra-spec.ts` viết lại theo mẫu `realtime.infra-spec.ts`.
 
+## v1.3 (2026-12-02, A cho phép)
+- [x] RE.CHAT v1.3: đang nhập, đã xem, online; chốt C40 (a)
+- [x] Migration `1739000000000`, `ChatGateway`, `PresenceService`, route 5
+- [x] unit 263/263, e2e 116/116, infra 53/53 (chat 13/13); gateway 8080 11/11
+- [x] Web: bật typing, Đã xem, chấm online, số chưa đọc
+
 ## Blockers / Ghi chú
 - **C40 chưa chốt** (phòng nhận `message`). Tạm làm theo đề xuất (a) của A: emit tới `user:<id>` của từng người tham gia, tin `SUPPORT` thêm `role:ADMIN`; gói trong một hàm `messageRooms` để đổi nhanh nếu A chốt khác. Không sửa `RE.CHAT §3` (việc của A khi chốt). [cần xác nhận C40]
 - "Đang nhập" bỏ khỏi T4.4b; muốn có lại cần A đồng ý và sửa `RE.CHAT`.
