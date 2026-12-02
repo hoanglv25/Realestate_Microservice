@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-01 |
-| **Trạng thái** | Kế hoạch, **chờ A duyệt** (task ngoài kế hoạch, `CLAUDE.md` §8). Quyết định cần chốt: C42–C47 (`van-de-can-quyet-dinh.md`) |
+| **Trạng thái** | **A duyệt 2026-12-01** (task ngoài kế hoạch, `CLAUDE.md` §8). C42–C47 đã chốt 2026-12-01 (`van-de-can-quyet-dinh.md` mục D): C42 (a), C43 (a), C44 (a), C45 (b), C46 thử (a) dự phòng (b), C47 (a) |
 | **Nguồn** | Đề xuất. Căn cứ: C34 (A chốt 2026-11-30: chỉ deploy để demo), ADR-0016 (R2), ADR-0017 (token nội bộ), `infra/compose/docker-compose.yml`, **code nhánh `origin/develop` `43d066c` (PR #51, đọc và chạy thử 2026-12-01, §2a)**, tài liệu gói miễn phí của Render, Neon, Upstash, CloudAMQP, Brevo (xem 2026-12-01) |
 
 **Mục tiêu:** backend (api-gateway + 5 service) chạy công khai trên Internet trong cửa sổ **2026-12-05 → 2026-12-26**, phục vụ:
@@ -104,7 +104,7 @@ Cột "Đổi code" = phải sửa mã trong `services/` (theo quy trình `devel
 
 | Ngày | Việc | Task |
 |---|---|---|
-| 12-01 (T3, tối) | A chốt C42–C47; cập nhật `develop` (đã có T6.1, PR #52); đưa thay đổi tài liệu đang dở sang nhánh `docs/T8-deploy-plan` rồi PR (D22) | T8.1 |
+| 12-01 (T3, tối) | ~~A chốt C42–C47~~ (xong); cập nhật `develop` (đã có T6.1, PR #52); đưa thay đổi tài liệu đang dở sang nhánh `docs/T8-deploy-plan` rồi PR (D22) | T8.1 |
 | 12-02 (T4) | Tạo tài khoản Render, Neon, Upstash, CloudAMQP, Brevo; kênh payOS thứ hai (~2 giờ). Nhánh `feature/T8.2-deploy-infra` từ `develop`: `render.yaml`, `infra/neon/init.sql`, `infra/scripts/declare-topology.mjs`, script đánh thức (~3 giờ) | T8.1, T8.2 |
 | 12-03 (T5) | PR T8.2 → `develop`. Neon: `init.sql`, migration 5 service, seed; CloudAMQP: topology. Chạy identity ở laptop trỏ Neon + Upstash + CloudAMQP để kiểm trước khi deploy | T8.2, T8.3 |
 | 12-04 (T6) | PR `develop` → `main` (D21). Tạo 6 service trên Render từ `render.yaml`, nạp bí mật, chạy script đánh thức; kiểm luồng lần 1 qua gateway bằng curl/Postman | T8.4, T8.6 (lần 1) |

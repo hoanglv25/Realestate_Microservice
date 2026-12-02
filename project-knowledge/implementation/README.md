@@ -31,7 +31,7 @@ flowchart LR
 | 5 | `PHASE-5.md` | OpenAPI, Postman, Newman, CI e2e | ✓ | ✓ | ✓ | Newman xanh trên máy sạch | M4 · 2026-12-11; T5.3, T5.4 2026-12-16 |
 | 6 | `PHASE-6.md` | Số liệu E1–E10 | | ✓ | ✓ | Bảng 5.3 báo cáo đã điền (E1–E3) | E1–E3 2026-12-10; E4–E10 2026-12-16 |
 | 7 | `PHASE-7.md` | Báo cáo, slide, demo | ✓ | ✓ | ✓ | Nộp báo cáo M4; tag `v1.0-submission` | Báo cáo M4 · 2026-12-11; còn lại M5 · 2026-12-18 |
-| 8 | `PHASE-8.md` | Deploy bản demo lên cloud gói miễn phí (ngoài kế hoạch, **chờ A duyệt**, C42–C47) | ✓ | | | Kiểm luồng T8.6 đạt trên bản deploy | Hoàn thiện 2026-12-07; báo cáo 2026-12-10; chạy tới 2026-12-26 |
+| 8 | `PHASE-8.md` | Deploy bản demo lên cloud gói miễn phí (ngoài kế hoạch, A duyệt 2026-12-01, C42–C47 đã chốt) | ✓ | | | Kiểm luồng T8.6 đạt trên bản deploy | Hoàn thiện 2026-12-07; báo cáo 2026-12-10; chạy tới 2026-12-26 |
 
 ### Lịch và mốc
 
