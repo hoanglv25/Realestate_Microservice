@@ -113,7 +113,10 @@ describe('PayoutQueryService (RE.PAYOUT §1.4, §1.5)', () => {
 
   it('route 5: yêu cầu hoàn, lọc status', async () => {
     const { svc, calls } = setup([
-      [/^SELECT \* FROM refund_requests/, () => [rRow]],
+      [
+        /^SELECT \*, \(SELECT object_key FROM transfer_receipts .*\) AS receipt_key FROM refund_requests/,
+        () => [rRow],
+      ],
       [/^SELECT count\(\*\) AS total FROM refund_requests/, () => [{ total: '1' }]],
     ]);
     const r = await svc.adminRefunds(page(ListRefundsQuery, { status: 'PENDING_ADMIN' }));
@@ -224,5 +227,40 @@ describe('Lệnh rút kèm chứng từ [cần xác nhận]', () => {
     });
     expect(r.items[1].receiptUrl).toBeNull();
     expect(db.calls).toHaveLength(2);
+  });
+});
+
+describe('Yêu cầu hoàn của người thuê kèm chứng từ [cần xác nhận]', () => {
+  it('chỉ lấy tenant_id = sub; có chứng từ → receiptUrl ký từ payment-proofs; có lý do từ chối', async () => {
+    const db = fakeDb([
+      [
+        /^SELECT \*, \(SELECT object_key FROM transfer_receipts .*\) AS receipt_key FROM refund_requests/,
+        () => [
+          {
+            ...rRow,
+            status: 'COMPLETED',
+            receipt_key: 'receipts/r.png',
+            tenant_confirmed_at: null,
+          },
+          { ...rRow, id: 'R2', status: 'REJECTED', reason: 'Đã nhận phòng', receipt_key: null },
+        ],
+      ],
+      [/^SELECT count\(\*\)/, () => [{ total: '2' }]],
+    ]);
+    const storage = { presignGet: jest.fn().mockResolvedValue('https://s3/receipts/r.png?sig') };
+    const svc = new PayoutQueryService(db.dataSource as never, {} as never, storage as never);
+    const r = await svc.myRefunds(IDS.tenant, page(PageQueryDto));
+    expect(db.calls[0].sql).toContain('WHERE tenant_id = $1');
+    expect(db.calls[0].params[0]).toBe(IDS.tenant);
+    expect(r.items[0]).toMatchObject({
+      status: 'COMPLETED',
+      receiptUrl: 'https://s3/receipts/r.png?sig',
+      tenantConfirmedAt: null,
+    });
+    expect(r.items[1]).toMatchObject({
+      status: 'REJECTED',
+      reason: 'Đã nhận phòng',
+      receiptUrl: null,
+    });
   });
 });

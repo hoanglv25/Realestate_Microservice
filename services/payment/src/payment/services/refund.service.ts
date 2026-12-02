@@ -214,6 +214,29 @@ export class RefundService {
     });
   }
 
+  /**
+   * Người thuê xác nhận đã nhận tiền hoàn (chỉ khi COMPLETED). Gọi lại trả trạng thái hiện tại.
+   * [cần xác nhận] chưa có trong RE.PAYOUT.
+   */
+  async confirmReceived(tenantId: string, id: string): Promise<RefundDto> {
+    const rows = updatedRows<RefundRow>(
+      await this.dataSource.query(
+        `UPDATE refund_requests SET tenant_confirmed_at = now()
+         WHERE id = $1 AND tenant_id = $2 AND status = 'COMPLETED' AND tenant_confirmed_at IS NULL
+         RETURNING *`,
+        [id, tenantId],
+      ),
+    );
+    if (rows[0]) return toRefundDto(rows[0]);
+    const [cur] = (await this.dataSource.query(
+      'SELECT * FROM refund_requests WHERE id = $1 AND tenant_id = $2',
+      [id, tenantId],
+    )) as RefundRow[];
+    if (!cur) throw payoutNotFound();
+    if (cur.status !== 'COMPLETED') throw payoutInvalidStatus();
+    return toRefundDto(cur);
+  }
+
   private async findTenantRefund(depositId: string): Promise<RefundRow | undefined> {
     const [row] = (await this.dataSource.query(FIND_TENANT_REFUND, [depositId])) as RefundRow[];
     return row;
