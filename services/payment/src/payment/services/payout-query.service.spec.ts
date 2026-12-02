@@ -90,7 +90,11 @@ describe('PayoutQueryService (RE.PAYOUT §1.4, §1.5)', () => {
 
   it('route 3: lệnh rút của chủ trọ; route 4: lọc status tùy chọn (không lọc → null)', async () => {
     const routes: Route[] = [
-      [/^SELECT \* FROM withdrawal_requests/, () => [wRow]],
+      // Danh sách lấy kèm khóa chứng từ bằng subquery (link xem bill)
+      [
+        /^SELECT \*, \(SELECT object_key FROM transfer_receipts .*\) AS receipt_key FROM withdrawal_requests/,
+        () => [wRow],
+      ],
       [/^SELECT count\(\*\) AS total FROM withdrawal_requests/, () => [{ total: '1' }]],
     ];
     const a = setup(routes);
@@ -189,5 +193,36 @@ describe('PayoutQueryService (RE.PAYOUT §1.4, §1.5)', () => {
     expect(a.identity.getBankAccount).not.toHaveBeenCalled();
     const b = setup([[/^SELECT \* FROM refund_requests/, () => []]]);
     await expect(b.svc.refundDetail(IDS.payout)).rejects.toBeInstanceOf(AppException);
+  });
+});
+
+describe('Lệnh rút kèm chứng từ [cần xác nhận]', () => {
+  it('có chứng từ và bật S3 → receiptUrl ký từ bucket payment-proofs; không có → null', async () => {
+    const db = fakeDb([
+      [
+        /^SELECT \*, \(SELECT object_key/,
+        () => [
+          {
+            ...wRow,
+            status: 'COMPLETED',
+            receipt_id: 'R1',
+            receipt_key: 'receipts/abc.png',
+            owner_confirmed_at: null,
+          },
+          { ...wRow, id: 'W2', receipt_key: null },
+        ],
+      ],
+      [/^SELECT count\(\*\)/, () => [{ total: '2' }]],
+    ]);
+    const storage = { presignGet: jest.fn().mockResolvedValue('https://s3/receipts/abc.png?sig') };
+    const svc = new PayoutQueryService(db.dataSource as never, {} as never, storage as never);
+    const r = await svc.myWithdrawals(IDS.owner, page(PageQueryDto));
+    expect(storage.presignGet).toHaveBeenCalledWith('payment-proofs', 'receipts/abc.png');
+    expect(r.items[0]).toMatchObject({
+      receiptUrl: 'https://s3/receipts/abc.png?sig',
+      ownerConfirmedAt: null,
+    });
+    expect(r.items[1].receiptUrl).toBeNull();
+    expect(db.calls).toHaveLength(2);
   });
 });

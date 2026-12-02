@@ -1,4 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { StorageService } from '../../storage/storage.service';
+import { PAYMENT_PROOFS_BUCKET } from '../config/payment.env';
 import { DataSource } from 'typeorm';
 import type { PageQueryDto } from '../../common/response/page-query.dto';
 import { Paginated } from '../../common/response/response-meta';
@@ -26,6 +28,10 @@ const WALLET = `
          (SELECT COALESCE(SUM(amount_vnd), 0) FROM withdrawal_requests WHERE status = 'PENDING') AS withdrawal,
          (SELECT COALESCE(SUM(amount_vnd), 0) FROM refund_requests
           WHERE status IN ('PENDING_ADMIN','FAILED')) AS refund`;
+
+/** Lệnh rút + khóa S3 chứng từ (subquery theo PK, vẫn 2 truy vấn mỗi trang) */
+const WITHDRAWAL_SELECT =
+  '*, (SELECT object_key FROM transfer_receipts tr WHERE tr.id = withdrawal_requests.receipt_id) AS receipt_key';
 
 /** Một trang của bảng `table`: dòng (`ORDER BY created_at DESC, id DESC`) + tổng. Hai truy vấn. */
 interface PageSpec {
@@ -75,7 +81,21 @@ export class PayoutQueryService {
   constructor(
     private readonly dataSource: DataSource,
     @Inject(IdentityClient) private readonly identity: IdentityClient,
+    @Optional() private readonly storage?: StorageService,
   ) {}
+
+  /** Lệnh rút kèm link xem chứng từ (ký tại chỗ, không gọi mạng; không bật S3 thì null) */
+  private async withReceiptUrls(rows: WithdrawalRow[]): Promise<WithdrawalDto[]> {
+    return Promise.all(
+      rows.map(async (r) => ({
+        ...toWithdrawalDto(r),
+        receiptUrl:
+          r.receipt_key && this.storage
+            ? await this.storage.presignGet(PAYMENT_PROOFS_BUCKET, r.receipt_key)
+            : null,
+      })),
+    );
+  }
 
   /** Route 1 (BR-19): giao dịch ví mà người gọi là người thuê HOẶC chủ trọ. */
   async myTransactions(userId: string, q: PageQueryDto): Promise<Paginated<WalletTransactionDto>> {
@@ -105,24 +125,29 @@ export class PayoutQueryService {
   /** Route 3. */
   async myWithdrawals(ownerId: string, q: PageQueryDto): Promise<Paginated<WithdrawalDto>> {
     const { rows, total } = await this.page<WithdrawalRow>(
-      { select: '*', table: 'withdrawal_requests', where: 'owner_id = $1', params: [ownerId] },
+      {
+        select: WITHDRAWAL_SELECT,
+        table: 'withdrawal_requests',
+        where: 'owner_id = $1',
+        params: [ownerId],
+      },
       q,
     );
-    return new Paginated(rows.map(toWithdrawalDto), q.page, q.pageSize, total);
+    return new Paginated(await this.withReceiptUrls(rows), q.page, q.pageSize, total);
   }
 
   /** Route 4. */
   async adminWithdrawals(q: ListWithdrawalsQuery): Promise<Paginated<WithdrawalDto>> {
     const { rows, total } = await this.page<WithdrawalRow>(
       {
-        select: '*',
+        select: WITHDRAWAL_SELECT,
         table: 'withdrawal_requests',
         where: '($1::text IS NULL OR status = $1)',
         params: [q.status ?? null],
       },
       q,
     );
-    return new Paginated(rows.map(toWithdrawalDto), q.page, q.pageSize, total);
+    return new Paginated(await this.withReceiptUrls(rows), q.page, q.pageSize, total);
   }
 
   /** Route 5. */

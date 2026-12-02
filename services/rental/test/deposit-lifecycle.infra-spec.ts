@@ -354,9 +354,12 @@ describe('T3.5 vòng đời đơn (hạ tầng thật, listing/payment giả)', 
       const detail = await as(owner).get(`/api/v1/deposits/${d.id}`);
       expect(detail.status).toBe(200);
       expect(detail.body.data.allowedActions).toEqual(['ACKNOWLEDGE']);
-      expect((await as(owner).get('/api/v1/deposits/mine')).body.data).toEqual([]);
+      // Đã bàn giao, chưa xác nhận: đã có trong danh sách
+      expect(
+        (await as(owner).get('/api/v1/deposits/mine')).body.data.map((x: { id: string }) => x.id),
+      ).toEqual([d.id]);
 
-      // Xác nhận: 2 truy vấn; vào danh sách
+      // Xác nhận: 2 truy vấn; vẫn trong danh sách
       const ack = await countQueries(() => as(owner).post(`/api/v1/deposits/${d.id}/acknowledge`));
       expect(ack.result.status).toBe(200);
       expect(ack.n).toBe(2);
@@ -698,11 +701,11 @@ describe('T3.5 vòng đời đơn (hạ tầng thật, listing/payment giả)', 
       expectResponseMatchesOpenApi('rental-internal.v1.yaml', 'GET', PATH, 200, r1.body);
       expect(r1.body.data).toMatchObject({
         eligible: false,
-        missing: ['NOT_HANDED_OVER', 'NOT_ACKNOWLEDGED'],
+        missing: ['NOT_HANDED_OVER'],
       });
       expect((await get(handed.id)).body.data).toMatchObject({
-        eligible: false,
-        missing: ['NOT_ACKNOWLEDGED'],
+        eligible: true,
+        missing: [],
       });
       expect((await get(both.id)).body.data).toMatchObject({
         depositId: both.id,
