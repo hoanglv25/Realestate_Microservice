@@ -390,12 +390,8 @@ describe('DepositLifecycleService (RE.DEPOSIT_LIFECYCLE)', () => {
   describe('withdrawal-eligibility (BR-15 sửa 2026-11-12)', () => {
     it.each([
       [{ adminConfirmedAt: NOW, sellerAcknowledgedAt: NOW }, true, []],
-      [
-        { adminConfirmedAt: null, sellerAcknowledgedAt: null },
-        false,
-        ['NOT_HANDED_OVER', 'NOT_ACKNOWLEDGED'],
-      ],
-      [{ adminConfirmedAt: NOW, sellerAcknowledgedAt: null }, false, ['NOT_ACKNOWLEDGED']],
+      [{ adminConfirmedAt: null, sellerAcknowledgedAt: null }, false, ['NOT_HANDED_OVER']],
+      [{ adminConfirmedAt: NOW, sellerAcknowledgedAt: null }, true, []],
     ])('test 13: RELEASED %j -> eligible %s, missing %j', async (marks, eligible, missing) => {
       const { service } = setup(deposit({ status: 'RELEASED', ...marks }));
       await expect(service.withdrawalEligibility(ID)).resolves.toEqual({
