@@ -84,6 +84,20 @@ export class WithdrawalDto {
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) receiptId!: string | null;
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) processedBy!: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) processedAt!: string | null;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Chủ trọ xác nhận đã nhận tiền [cần xác nhận]',
+  })
+  ownerConfirmedAt!: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'Link xem ảnh chứng từ (presigned GET, hết hạn theo S3_PRESIGN_TTL_SECONDS); chỉ ở danh sách lệnh rút',
+  })
+  receiptUrl?: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
 }
 
@@ -179,6 +193,9 @@ export interface WithdrawalRow {
   receipt_id: string | null;
   processed_by: string | null;
   processed_at: Date | null;
+  owner_confirmed_at?: Date | null;
+  /** Khóa S3 của chứng từ (truy vấn danh sách lấy kèm bằng subquery) */
+  receipt_key?: string | null;
   created_at: Date;
 }
 
@@ -211,6 +228,7 @@ export function toWithdrawalDto(r: WithdrawalRow): WithdrawalDto {
     receiptId: r.receipt_id,
     processedBy: r.processed_by,
     processedAt: iso(r.processed_at),
+    ownerConfirmedAt: iso(r.owner_confirmed_at ?? null),
     createdAt: new Date(r.created_at).toISOString(),
   };
 }

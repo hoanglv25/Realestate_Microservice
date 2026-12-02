@@ -163,8 +163,8 @@ const TEMPLATES: Record<string, Template> = {
     {
       to: user(p, 'ownerId'),
       type: 'DEPOSIT_HANDED_OVER',
-      title: 'Có đơn đặt cọc mới được bàn giao',
-      body: 'Quản trị viên đã bàn giao một đơn đặt cọc cho bạn. Hãy mở đơn để xác nhận.',
+      title: 'Có đơn đặt cọc mới',
+      body: 'Quản trị viên đã xác nhận nhận đủ tiền cọc. Đơn đang chờ giải ngân, bạn rút được tiền khi người thuê nhận phòng hoặc sau 3 ngày.',
       deepLink: depositLink(p),
     },
   ],

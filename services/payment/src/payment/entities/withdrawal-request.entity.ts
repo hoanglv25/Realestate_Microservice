@@ -49,6 +49,10 @@ export class WithdrawalRequest {
   @Column({ name: 'processed_at', type: 'timestamptz', nullable: true })
   processedAt!: Date | null;
 
+  /** Chủ trọ xác nhận đã nhận tiền (sau khi quản trị viên hoàn tất kèm chứng từ). [cần xác nhận] */
+  @Column({ name: 'owner_confirmed_at', type: 'timestamptz', nullable: true })
+  ownerConfirmedAt!: Date | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 }

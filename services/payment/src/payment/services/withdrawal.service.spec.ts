@@ -321,3 +321,48 @@ describe('WithdrawalService.fail (route 7, §1.3)', () => {
     ]);
   });
 });
+
+describe('WithdrawalService.confirmReceived (chủ trọ xác nhận đã nhận tiền) [cần xác nhận]', () => {
+  it('lệnh COMPLETED của mình → một câu UPDATE có điều kiện, trả mốc owner_confirmed_at', async () => {
+    const at = new Date('2026-12-02T03:00:00Z');
+    const a = setup([
+      [
+        /^UPDATE withdrawal_requests SET owner_confirmed_at/,
+        () => [[wRow({ status: 'COMPLETED', owner_confirmed_at: at })], 1],
+      ],
+    ]);
+    await expect(a.svc.confirmReceived(IDS.owner, IDS.payout)).resolves.toMatchObject({
+      ownerConfirmedAt: at.toISOString(),
+    });
+    expect(a.calls).toHaveLength(1);
+    expect(a.calls[0].sql).toContain("status = 'COMPLETED' AND owner_confirmed_at IS NULL");
+    expect(a.calls[0].params).toEqual([IDS.payout, IDS.owner]);
+  });
+
+  it('gọi lại (đã xác nhận) → 200, mốc không đổi', async () => {
+    const at = new Date('2026-12-02T03:00:00Z');
+    const a = setup([
+      [/^UPDATE withdrawal_requests/, () => [[], 0]],
+      [
+        /^SELECT \* FROM withdrawal_requests WHERE id = \$1 AND owner_id = \$2/,
+        () => [wRow({ status: 'COMPLETED', owner_confirmed_at: at })],
+      ],
+    ]);
+    await expect(a.svc.confirmReceived(IDS.owner, IDS.payout)).resolves.toMatchObject({
+      ownerConfirmedAt: at.toISOString(),
+    });
+  });
+
+  it('lệnh chưa hoàn tất → 409; không có hoặc không thuộc người gọi → 404', async () => {
+    const pending = setup([
+      [/^UPDATE withdrawal_requests/, () => [[], 0]],
+      [/^SELECT \* FROM withdrawal_requests WHERE id/, () => [wRow({ status: 'PENDING' })]],
+    ]);
+    expect((await fails(pending.svc.confirmReceived(IDS.owner, IDS.payout)))[1]).toBe(409);
+    const none = setup([
+      [/^UPDATE withdrawal_requests/, () => [[], 0]],
+      [/^SELECT \* FROM withdrawal_requests WHERE id/, () => []],
+    ]);
+    expect((await fails(none.svc.confirmReceived(IDS.owner, IDS.payout)))[1]).toBe(404);
+  });
+});

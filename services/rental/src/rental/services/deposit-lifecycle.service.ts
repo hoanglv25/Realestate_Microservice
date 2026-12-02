@@ -215,7 +215,7 @@ export class DepositLifecycleService {
     const missing: WithdrawalMissing[] = [];
     if (d.status === 'RELEASED') {
       if (!d.adminConfirmedAt) missing.push('NOT_HANDED_OVER');
-      if (!d.sellerAcknowledgedAt) missing.push('NOT_ACKNOWLEDGED');
+      // [cần xác nhận] bỏ điều kiện chủ trọ xác nhận đơn (NOT_ACKNOWLEDGED) — rút chỉ cần đã giải ngân + đã bàn giao
     } else if (d.status !== 'REFUNDED') {
       missing.push('NOT_RELEASED');
     }
