@@ -8,7 +8,7 @@
 | **Thành phần** | `services/payment/` (cổng 3004); phần chép từ `services/_template-nest/` ghi rõ ở §3.3 |
 | **Task** | `T3.1` (khung, payment order, payOS), `T3.4a` (webhook payOS, ghi nhận tiền vào ví, tiền đến muộn, script webhook giả), `T3.6` (ví trừ tiền, yêu cầu hoàn, lệnh rút, chứng từ, nhật ký quản trị); `implementation/PHASE-3.md`; `T1.4` (S3 trên R2, `PHASE-1.md`) |
 | **Thiết kế** | `design/PAYMENT/RE.PAYMENT/` (v1.3), `design/PAYMENT/RE.PAYOUT/` (v1.5), ADR-0006, ADR-0009, ADR-0016 (S3 là Cloudflare R2) |
-| **Commit / PR** | T3.1: PR #26 (`feature/T3.1-payment-order`). T3.4a: PR #28 (`feature/T3.4a-payos-webhook`). T3.6: nhánh `feature/T3.6-payout` (A cùng Claude, 2026-11-25). PR #53 (`4b50c6c`, B: `receiptUrl`, route 15). Làm sạch: nhánh `chore/remove-landlord-acknowledge` (2026-12-02) |
+| **Commit / PR** | T3.1: PR #26 (`feature/T3.1-payment-order`). T3.4a: PR #28 (`feature/T3.4a-payos-webhook`). T3.6: nhánh `feature/T3.6-payout` (A cùng Claude, 2026-11-25). PR #53 (`4b50c6c`, B: `receiptUrl`, route 15). Làm sạch: nhánh `feature/B2-remove-landlord-acknowledge` (2026-12-02) |
 
 ## 1. Luồng chung
 

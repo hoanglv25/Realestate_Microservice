@@ -1,97 +1,111 @@
 ---
-task: T6.1 Hạ tầng đo (k6, ảnh chụp dữ liệu, thư mục kết quả)
-created: 2026-12-01
-status: in_progress
-phase: implementation/PHASE-6.md#T6.1
+task: Ngoài kế hoạch — bỏ bước chủ trọ xác nhận đơn (B2, BR-11), làm sạch sau PR #53
+created: 2026-12-02
+status: done
+phase: không có mục trong PHASE-x.md — task ngoài kế hoạch, A yêu cầu trực tiếp 2026-12-02
 ---
 
 ## Mô tả
-Dựng "đồ nghề đo" cho thí nghiệm lỗi: kịch bản k6 chạy trong Docker trên network `realestate-net`, script chụp dữ liệu từ các DB trước/sau mỗi lần chạy, thư mục kết quả thô có kèm thông tin môi trường. T6.2 (E1–E3) và T6.3 (E4–E10) dùng lại. DoD của task: chạy thử một lần, có file thô.
+PR #53 (đã merge) bỏ điều kiện `NOT_ACKNOWLEDGED` khi rút và cho chủ trọ thấy đơn ngay khi quản trị viên bàn giao, nhưng chưa sửa tài liệu, contract và còn sót route `acknowledge`, action `ACKNOWLEDGE`, mã lỗi chỉ route đó dùng. Task này chốt lại B2 (bỏ bước chủ trọ xác nhận, sửa báo cáo), sửa tài liệu trước rồi gỡ phần còn sót trong code.
 
 ## Thiết kế liên quan
-Không có `design/` cho hạ tầng đo. Căn cứ: `guides/RE_Failure_Experiment_Guide.md` §1–3, §8; Báo cáo v2 §5.4.3 (E1–E3 bắt buộc); C24 (timeout khi đo E1, E2 — thuộc T6.2); C34 (đo trên compose, không trên Render). Seed người thuê cho k6: `design/IDENTITY/RE.IDENTITY` (mục seed) — sửa tài liệu trước nếu chọn phương án (a) ở Kế hoạch.
+`design/RENTAL/RE.DEPOSIT_LIFECYCLE/` (v1.3 → v2.0, MAJOR: xóa route 7, bỏ mã lỗi, đổi shape `DepositDto`). Đọc thêm: `business-spec/RE.BUSINESS_RULES.md` (BR-11, BR-15, UC-DEP-03, §5), `RE.SRS.md` (tiền điều kiện rút), `implementation/van-de-can-quyet-dinh.md` B2, `contracts/openapi/rental-internal.v1.yaml`.
 
 ## Definition of Done
-- [x] Chạy thử một lần trên compose (E1 qua gateway), có file thô: tóm tắt k6, ảnh chụp trước/sau, `meta.json` *(máy A 2026-12-01 07:45Z: 1×201, 49×409 `RENTAL_DEPOSIT_IN_PROGRESS`, p50 442 ms, p95 481 ms; tin `AVAILABLE`→`HELD`, 1 đơn hoạt động, ví khớp — `results/_trial/e1-20261201-074527-gateway/`)*
-- [x] Ảnh chụp dữ liệu đủ 6 chỉ số ở `RE_Failure_Experiment_Guide.md §2`
-- [x] Test của phần code sửa (seed người thuê) pass (dán output)
-- [ ] `pnpm lint`, `pnpm format:check`, `pnpm build`, `pnpm contracts:check` không lỗi *(eslint services+infra sạch; format:check chỉ báo `scripts/*-test-ui` cục bộ, không trong repo)*
-- [x] Hướng dẫn chạy cập nhật (`RE_Failure_Experiment_Guide.md` §1–2, bỏ `[cần xác nhận]` tên network)
+- [x] B2 ghi quyết định mới (A chốt 2026-12-02) + dòng ở mục D
+- [x] BR-11, BR-15, UC-DEP-03, §5 `RE.BUSINESS_RULES.md`; tiền điều kiện rút `RE.SRS.md`
+- [x] `RE.DEPOSIT_LIFECYCLE` v2.0: 3 tài liệu + `CHANGELOG.md`
+- [x] `rental-internal.v1.yaml` bỏ `NOT_ACKNOWLEDGED`; `pnpm contracts:check` xanh (dán output)
+- [x] Code rental, payment, gateway không còn route/action/lý do/mã lỗi của bước xác nhận
+- [x] Test unit + e2e rental, payment, gateway PASS (dán output); infra-spec rental cập nhật và chạy nếu có hạ tầng
+- [x] `pnpm lint`, `pnpm format:check`, `pnpm build`, `pnpm contracts:check` không lỗi
+- [x] Migration xóa cột `seller_acknowledged_at` chạy được lên/xuống trên Postgres thật
+- [x] `RE.PAYOUT` ghi phần payout của PR #53
+- [x] `RE_Rental_Code_Walkthrough.md`, walkthrough payment cập nhật; các guide nhắc bước xác nhận được sửa
 
 ## Các bước thực hiện (tổng quan)
-- [x] 1. Đọc context, đối chiếu hướng dẫn thí nghiệm
-- [x] 2. Quét tái sử dụng + kế hoạch chi tiết (chờ duyệt)
-- [x] 3. Tài khoản người thuê cho k6 (theo phương án A chốt; TDD nếu sửa code identity)
-- [x] 4. Script chụp dữ liệu + script chạy (snapshot trước → k6 → snapshot sau → meta)
-- [x] 5. Kịch bản k6 E1 + thư viện dùng chung (đăng nhập nhiều người, chọn tin, UUID)
-- [x] 6. Chạy thử trên compose (máy A), xem file thô
-- [ ] 7. Cập nhật hướng dẫn, walkthrough, code-review, PR
+- [x] 1. Đọc context, đối chiếu thiết kế
+- [x] 2. Quét tái sử dụng + kế hoạch chi tiết (A duyệt 2026-12-02)
+- [x] 3. Sửa tài liệu nghiệp vụ + thiết kế (trước code)
+- [x] 4. Sửa `contracts/` + `pnpm contracts:check` (trước code)
+- [x] 5. Code + test theo TDD
+- [x] 6. Chạy test và lệnh kiểm chứng, xác nhận PASS
+- [x] 7. Walkthrough, `code-review` 5 chiều, chuẩn bị PR
 
 ## Tái sử dụng
 
-| Thành phần cần | Đã có | Quyết định |
+| Thành phần | Kết luận | Ghi chú |
 |---|---|---|
-| Tài khoản người thuê cho k6 | `seed:users` (identity, 3 chủ trọ + 5 người thuê cố định, `ON CONFLICT DO NOTHING`, ghi `identity.registered`) | **MỞ RỘNG** (phương án a) — chỉ 5 người thuê, E1 cần 50 |
-| Tin để đặt cọc | `seed:listings` (listing, 30 tin Hà Nội) + `GET /api/v1/listings` công khai | **DÙNG LẠI**: k6 tự chọn tin `AVAILABLE` loại `RENT` qua API, hoặc nhận `LISTING_ID` |
-| Truy vấn DB từ script | `infra/scripts/check-infra.ps1/.sh` (`docker exec re-postgres psql`) | **DÙNG LẠI cách làm** (superuser qua socket trong container, không cần mật khẩu trong script) |
-| Script Node ở repo | `scripts/generate-jwt-keys.mjs`, `contracts/scripts/*.mjs` (luật eslint cho `.mjs`) | **DÙNG LẠI** kiểu viết; thêm `infra/k6/**/*.mjs` vào cùng khối eslint |
-| k6, kịch bản, thư mục kết quả | Không có (`infra/k6/` chỉ `.gitkeep`) | **VIẾT MỚI** |
+| — | Không tạo thành phần dùng chung mới | Task chỉ xóa code và sửa tài liệu; không util, helper, guard, client, hằng, enum mới |
 
 ## Kế hoạch chi tiết
 
-**Quyết định cần A chốt trước khi code** (ghi C41 vào `van-de-can-quyet-dinh.md` khi chốt):
-1. Tài khoản người thuê cho E1 (50 người cùng đặt cọc): (a) mở rộng `seed:users` — biến `SEED_LOAD_TENANTS=<n>` (mặc định 0) tạo thêm `k6-tenant-001…n@seed.realestate.local`, id cố định theo số thứ tự, cùng `SEED_USER_PASSWORD`; (b) dùng 5 người thuê seed, mỗi người 10 request (khác bản chất "50 người", 1 người nhiều đơn). Đề xuất (a).
-2. Kết quả thô: (a) commit vào `infra/k6/results/` (JSON nhỏ, là bằng chứng cho báo cáo, §8 "kèm commit"); (b) không commit (`.gitignore`), chỉ đính kèm báo cáo. Đề xuất (a); lần chạy thử T6.1 lưu ở `results/_trial/`.
+### A. Quyết định A chốt ở cổng duyệt (2026-12-02)
+- Kế hoạch: **duyệt**.
+- Cột `deposits.seller_acknowledged_at`: A yêu cầu kiểm cột có thật và có liên quan gì không; không liên quan thì xóa hẳn. **Kết quả kiểm:** chạy `migration:run` rental trên Postgres 16 → cột có (`timestamptz NULL`); không index, ràng buộc, view nào phụ thuộc (`pg_depend` = 0); ngoài bước xác nhận đơn không nơi nào dùng (service khác, `contracts/`, sự kiện, job, `infra/k6/snapshot.mjs`, seed). → **Xóa bằng migration mới** `1766000000000-drop-seller-acknowledged-at.ts` (down thêm lại cột NULL); sửa DDL `RE.DEPOSIT_SAGA` (+ CHANGELOG), `data-model.md`, `domain-glossary.md`, ví dụ `coding-convention.md`, `RE.BUSINESS_RULES.md` §2. Bảng 3.5 báo cáo: nhóm sửa khi viết báo cáo cuối kỳ.
+- RE.PAYOUT cho phần payout của PR #53: **làm trong task này** — mục CHANGELOG MINOR (thêm `receiptUrl`, `ownerConfirmedAt`, route `POST /withdrawals/:id/confirm-received`, cột `owner_confirmed_at`); bỏ `[cần xác nhận]` ở code payout.
 
-**File tạo / sửa** (theo phương án đề xuất):
-
-| File | Việc |
+### B. Tài liệu (làm trước code)
+| File | Sửa |
 |---|---|
-| `project-knowledge/design/IDENTITY/RE.IDENTITY/*` + `CHANGELOG.md` | (1a) Thêm `SEED_LOAD_TENANTS` vào mục seed (MINOR) — sửa **trước** code |
-| `services/identity/src/identity/seed/seed-users.data.ts`, `seed-users.ts` (+ `.spec.ts`) | (1a) Hàm sinh `n` người thuê tải (id `b1000000-0000-4000-8000-<12 số>`, email `k6-tenant-NNN@…`); `seedUsers` nhận `loadTenants`; giới hạn 0–200. TDD |
-| `services/identity/src/scripts/seed-users.ts`, `.env.example` (ghi chú) | Đọc `SEED_LOAD_TENANTS` |
-| `services/identity/test/seed-users.infra-spec.ts` | Thêm ca: `n = 3` tạo đúng 3, chạy lại không tạo thêm |
-| `infra/k6/lib/common.js` | `BASE_URL`, `loginMany(emails, password)` (tuần tự trong `setup`, kiểm 200), `pickListing()` (tin `AVAILABLE` `RENT` hoặc `LISTING_ID`), `uuid()` (không import từ internet) |
-| `infra/k6/e1-concurrent-deposit.js` | E1: `per-vu-iterations`, `VUS` (mặc định 50) người, mỗi người 1 `POST /api/v1/deposits` có `Idempotency-Key`; đếm theo status (`Counter` có tag), `http_req_duration` p50/p95; `TARGET=gateway\|rental` (gọi thẳng `http://rental:3003`) |
-| `infra/k6/snapshot.mjs` | 6 chỉ số `§2` qua `docker exec re-postgres psql -At` (superuser); ra JSON; `--out <file>` |
-| `infra/k6/run.mjs` | `node infra/k6/run.mjs e1 [--label x]`: tạo `results/<exp>/<thời gian>-<label>/`, snapshot trước → `docker run --rm --network realestate-net grafana/k6:<tag cố định> run --summary-export …` → snapshot sau → `meta.json` (commit, nhánh, giờ, biến đo: `HTTP_TIMEOUT_MS`, `*_CALL_TIMEOUT_MS`, `RATE_LIMIT_*`, `HOLD_TTL_SECONDS`, số VU, phiên bản k6; không ghi mật khẩu) |
-| `infra/k6/README.md` | Cách chạy, cấu trúc kết quả, biến môi trường |
-| `package.json` (gốc) | `"exp:run": "node infra/k6/run.mjs"`, `"exp:snapshot": "node infra/k6/snapshot.mjs"` |
-| `eslint.config.mjs` | Khối cho `infra/k6/**/*.mjs` (Node) và `infra/k6/**/*.js` (k6: `__ENV`, `__VU`, `__ITER`, module `k6/*`) |
-| `project-knowledge/guides/RE_Failure_Experiment_Guide.md` | §1–2: lệnh thật, bỏ `[cần xác nhận]` network (`realestate-net` đã có `name:` cố định trong compose) |
+| `implementation/van-de-can-quyet-dinh.md` | B2 → "Bỏ bước chủ trọ xác nhận (A chốt 2026-12-02, sau PR #53); sửa báo cáo cuối kỳ"; thêm dòng mục D |
+| `business-spec/RE.BUSINESS_RULES.md` | BR-11: bàn giao = admin xác nhận đã nhận đủ cọc, từ đó đơn vào danh sách chủ trọ; BR-15: "đã bàn giao" thay "hai mốc"; UC-DEP-03 bỏ "chủ trọ xác nhận"; §5 câu về mốc |
+| `business-spec/RE.SRS.md` | Tiền điều kiện rút: "đã có mốc bàn giao" |
+| `design/RENTAL/RE.DEPOSIT_LIFECYCLE/API_Spec.md` | Route 1, 2; xóa route 7 + 2 dòng bảng kiểm; `allowedActions`; `DepositDto` bỏ `sellerAcknowledgedAt`; bảng điều kiện rút; catalog bỏ `RENTAL_NOT_HANDED_OVER`; header v2.0 |
+| `design/RENTAL/RE.DEPOSIT_LIFECYCLE/Processing_Flow.md` | §1 "Bàn giao (BR-11)", bỏ bước `acknowledge`; header v2.0 |
+| `design/RENTAL/RE.DEPOSIT_LIFECYCLE/Component_Class_Design.md` | Bỏ `acknowledge()`; test 11 bỏ, test 12 "chủ trọ xem danh sách trước bàn giao → không thấy"; header v2.0 |
+| `design/RENTAL/RE.DEPOSIT_LIFECYCLE/CHANGELOG.md` | Mục `[v2.0] — 2026-12-02` MAJOR |
+| `design/RENTAL/RE.DEPOSIT_SAGA/*` + `CHANGELOG.md`, `data-model.md`, `domain-glossary.md`, `standards/coding-convention.md` | DDL bỏ cột `seller_acknowledged_at`; ví dụ tên cột đổi sang `admin_confirmed_at` |
+| `design/PAYMENT/RE.PAYOUT/*` + `CHANGELOG.md` | Ghi phần payout của PR #53 (MINOR) |
+| `guides/RE_Report_Defense_Guide.md`, `guides/RE_OpenAPI_Postman_Guide.md` | Bỏ "chủ trọ xác nhận" khỏi kịch bản |
 
-**Playbook TDD (bật):** áp cho code identity (seed). Script k6/snapshot là công cụ đo ngoài `services/*/src` (hook không áp); kiểm bằng chạy thật (bước 6).
+### C. Contract (skill `contract-change`, trước code)
+- `contracts/openapi/rental-internal.v1.yaml`: enum `missing` bỏ `NOT_ACKNOWLEDGED`. Phân loại: thu hẹp giá trị trả về, rental đã không phát giá trị này từ PR #53; bên gọi duy nhất là payment, chỉ chuyển tiếp chuỗi → không cần `v2`. Người duyệt: A (sở hữu payment theo chốt 2026-11-18). Chạy `pnpm contracts:check`.
 
-**Số truy vấn:** không thêm endpoint. Seed chạy một lần ngoài request.
+### D. Code (TDD: sửa test trước → RED → sửa code → GREEN)
+| File | Sửa |
+|---|---|
+| `rental/src/rental/domain/deposit-state.ts` (+ spec) | Bỏ `ACKNOWLEDGE` khỏi `DepositAction`, `allowedActions`; bỏ `sellerAcknowledgedAt` khỏi `DepositView`; sửa comment đầu file |
+| `rental/src/rental/services/deposit-lifecycle.service.ts` (+ spec) | Xóa `acknowledge()`; `withdrawalEligibility` bỏ comment `[cần xác nhận]`, sửa doc "cần mốc bàn giao"; sửa doc route 6 |
+| `rental/src/rental/controllers/deposits.controller.ts` | Xóa `POST :id/acknowledge` (route 7) |
+| `rental/src/rental/services/deposit-query.service.ts` (+ spec) | Bỏ `[cần xác nhận]` trong doc route 1; spec chi tiết đơn không còn `ACKNOWLEDGE` |
+| `rental/src/rental/dto/deposit.dto.ts` | Bỏ `sellerAcknowledgedAt`, `ACKNOWLEDGE`, `NOT_ACKNOWLEDGED` |
+| `rental/src/rental/errors/rental.errors.ts` | Xóa `RENTAL_NOT_HANDED_OVER` + `notHandedOver()` (chỉ route 7 dùng) |
+| `rental/src/rental/entities/deposit.entity.ts` | Bỏ thuộc tính `sellerAcknowledgedAt` |
+| `rental/src/database/migrations/1766000000000-drop-seller-acknowledged-at.ts` (mới) | `ALTER TABLE deposits DROP COLUMN seller_acknowledged_at`; down thêm lại cột NULL |
+| `payment/src/...` (payout PR #53) | Bỏ `[cần xác nhận]` ở migration `1765000000000`, entity, DTO, controller, service, spec |
+| `rental/test/deposit-lifecycle.infra-spec.ts` | Bỏ test route 7; test 12 kiểm đơn hiện trong danh sách ngay sau bàn giao, `allowedActions` rỗng với chủ trọ |
+| `payment/src/payment/clients/rental.client.ts`, `errors/payment.errors.ts` | `EligibilityMissing` bỏ `NOT_ACKNOWLEDGED`; sửa doc |
+| `api-gateway/src/gateway/route-resolver.spec.ts` | Đổi ca `/deposits/d-1/acknowledge` sang `/deposits/d-1/confirm-move-in` |
 
-**Lưu ý đo (ghi vào README, không chặn T6.1):**
-- Rate limit gateway theo IP 100/60 s cho route công khai: `setup` đăng nhập 50 người → chạy 3 lần liền nhau trong 1 phút sẽ `429`. Chờ ≥ 60 s giữa các lần (hoặc A chốt nâng `RATE_LIMIT_IP` khi đo, ghi vào `meta.json`).
-- Mỗi lần E1 dùng một tin `AVAILABLE` khác (tin đã có đơn thì `409` cả 50); 30 tin seed đủ cho nhiều lần. Reset sạch bằng `down -v` khi cần (§1).
-- Đơn thành công gọi payOS thật (môi trường thử nghiệm) → p95 có độ trễ internet tới payOS; T6.2 ghi rõ khi phân tích.
+### E. Test
+- Unit: `deposit-state.spec`, `deposit-lifecycle.service.spec`, `deposit-query.service.spec` (rental); `withdrawal.service.spec` (payment); `route-resolver.spec` (gateway). Tầng `test`.
+- E2E: `swagger.e2e-spec` rental (route biến mất khỏi OpenAPI). Tầng `test:e2e`.
+- Hạ tầng: `deposit-lifecycle.infra-spec.ts`. Tầng `test:infra` — chạy nếu dựng được Postgres/RabbitMQ; không thì ghi rõ để A chạy `pnpm --filter @realestate/rental test:infra`.
 
-**Test sẽ chạy:** identity `test` (seed spec), `test:infra` (`seed-users.infra-spec.ts`); `pnpm lint`, `format:check`, `build`, `contracts:check`; chạy thử `pnpm exp:run e1 --label trial` trên compose (máy A).
+### F. Số truy vấn
+Không thêm endpoint, không đổi truy vấn. Route 1 giữ 2 truy vấn (lọc `admin_confirmed_at` đã có từ PR #53).
+
+### G. Playbook
+`tdd` bật (`warn`): mỗi hành vi sửa spec trước, chạy thấy FAIL, sửa code, chạy thấy PASS, gọi `progress-tracker`.
+
+## Kết quả kiểm chứng (2026-12-02, workspace Claude: Postgres 16, RabbitMQ 3.12, Redis cài bằng apt; vhost `realestate_test` nạp `definitions.json`)
+- `pnpm contracts:check`: 18 event OK, 4 spec OK. `pnpm lint`, `pnpm format:check`, `pnpm build`: 0 lỗi.
+- rental: unit 704/704 (trước 709: bớt 4 test route 7 + 1 ca điều kiện rút), e2e 116/116, infra 63/63 (`deposit-lifecycle` 23/23; RED trước khi sửa: 2 test đỏ đúng lý do — cột còn, response còn `sellerAcknowledgedAt`).
+- payment: unit 339/339 (+1 test 18 không bật S3), e2e 116/116, infra 79/79. api-gateway: unit 295/295, e2e 146/146.
+- `storage.infra-spec` (rental, payment) không chạy: cần S3/R2, không có trong workspace; task không đụng phần đó.
+- Migration `1766000000000` trên `rental_db` thật: cột 1 → up 0 → down 1 → up 0.
+- Số truy vấn: route 1 chủ trọ ≤ 2 (infra test 12), bàn giao 4, `withdrawal-eligibility` 1 — không đổi.
+
+## Code review 5 chiều (2026-12-02)
+- **Security:** bớt một route ghi; không đổi guard, quyền, gateway. Route 15 kiểm chủ sở hữu trong `WHERE owner_id`. Không secret, không log mới. — 0 vấn đề.
+- **Performance:** không thêm truy vấn; route 3, 4 vẫn 2 truy vấn (subquery theo PK), route 15 tối đa 2. — 0 vấn đề.
+- **Correctness:** khớp `RE.DEPOSIT_LIFECYCLE` v2.0, `RE.DEPOSIT_SAGA` v2.0, `RE.PAYOUT` v1.5, BR-11/BR-15 sửa. MINOR: thứ tự triển khai — rental mới chạy được với cả hai schema, rental cũ (entity còn cột) lỗi khi cột đã xóa → **triển khai code mới trước, chạy `migration:run` sau** (ghi ở PR).
+- **Style:** comment, tên test theo quy ước; prettier, eslint sạch. — 0 vấn đề.
+- **Reuse:** không thành phần dùng chung mới; không import chéo service. — 0 vấn đề.
+- Kết luận: 0 CRITICAL, 0 MAJOR, 1 MINOR (thứ tự triển khai). Nợ kỹ thuật ghi #32, #33, #34.
 
 ## Blockers / Ghi chú
-- A chốt C41 (a)+(a) và duyệt kế hoạch 2026-12-01.
-- k6 image cố định `grafana/k6:1.8.2` (bản ổn định cuối nhánh 1.x; 2.x bỏ API cũ). Máy ảo không cho tải/chạy k6 → kịch bản k6 chỉ kiểm bằng lint; chạy thật ở bước 6 (máy A).
-- Đã kiểm trên máy ảo: identity seed unit 33/33, `seed-users.infra-spec` 10/10 (Postgres nhúng, gồm 12c); `run.mjs#aggregate` với raw giả (1×201, 49×409, p50/p95 đúng, loại request setup); `snapshot.mjs` với Postgres nhúng (phát hiện tin 2 đơn hoạt động, ví khớp, bảng thiếu → `error`).
-- Chạy thử phát hiện `summary.json` chứa 50 access token (k6 chép `setup_data`) → thêm `sanitizeResults` (giữ `listingId`, che chuỗi dạng JWT ở mọi file); đã làm sạch thư mục chạy thử (0 token). Chạy thử lại 07:51Z (máy A): 0 token (`Select-String eyJ` = 0), 1×201, 49×409, p50 72 ms, p95 111 ms (lần đầu chậm do service nguội → T6.2 làm nóng trước).
-- `format:check` vấp `raw.json` (NDJSON) → `.prettierignore` thêm `infra/k6/results`.
-- Máy A: identity `test` 432/432, `seed-users.infra-spec` 10/10.
-
-## Code review (5 chiều, 2026-12-01)
-
-Phạm vi: `infra/k6/*`, `services/identity/src/identity/seed/*`, `src/scripts/seed-users.ts`, `test/seed-users.infra-spec.ts`, `eslint.config.mjs`, `package.json`, `.prettierignore`.
-
-| Chiều | Kết quả |
-|---|---|
-| Security | **Đã sửa trong task (CRITICAL nếu commit):** token trong `summary.json` → `sanitizeResults` + quét JWT mọi file. Mật khẩu seed chỉ qua biến môi trường (`docker run -e SEED_USER_PASSWORD` không giá trị trên dòng lệnh), không ghi file. `meta.config` lọc tên giống bí mật. `snapshot.mjs` chỉ SELECT, `listingId` chỉ nhận UUID trước khi ghép SQL; superuser qua socket trong container, không mật khẩu. Người thuê tải chỉ tạo khi đặt biến (mặc định 0), tối đa 200 |
-| Performance | Không thêm endpoint. Seed: một hash argon2 cho mọi tài khoản, một transaction |
-| Correctness | Seed: kiểm `loadTenants` trước khi chạm DB, cùng quy tắc chạy lại/xung đột như 8 tài khoản cố định (test 12c). Đo: đăng nhập ngoài số đo; đếm từ `raw.json`; phân vị như k6 (kiểm bằng dữ liệu giả); ảnh chụp sau chờ `--settle` |
-| Style | `infra/k6/` đúng `project-structure.md` (đã cập nhật dòng); lint (2 khối mới), prettier sạch; spec seed cạnh file |
-| Reuse | Dùng lại `seed:users` (mở rộng), cách `docker exec psql` của `check-infra`, kiểu script `.mjs` của `contracts/scripts` |
-
-- CRITICAL: 0 (lỗ token đã sửa trước commit) · MAJOR: 0
-- MINOR 1: `readRootEnv` (đọc `.env` gốc) giống hàm trong trang test cục bộ và `setup-infra-env.ts` của service — khác runtime (script Node ngoài workspace vs TS trong service), chấp nhận.
-- MINOR 2: `meta.git.dirty` chỉ xét `services/`, `infra/compose` (thay đổi tài liệu/kết quả không ảnh hưởng số đo) — có chú ý ở code.
-
+- `current-task.md` trước đó là T6.1 (đã merge ở PR #52) — ghi đè theo quy ước.
+- `van-de-can-quyet-dinh.md` trên máy A đang có thay đổi chưa commit ở nhánh `docs/T8-deploy-plan` (C42–C47, cuối mục D). Task này sửa B2 và thêm dòng cuối mục D → có thể xung đột nhẹ khi merge, giải quyết bằng giữ cả hai.
+- Nội dung thông báo `DEPOSIT_HANDED_OVER` ghi cứng "sau 3 ngày" trong khi `AUTO_RELEASE_SECONDS` cấu hình được — ngoài phạm vi, ghi tech-debt.

@@ -8,7 +8,7 @@
 | **Thành phần** | `services/rental/` (cổng 3003); phần chép từ `services/_template-nest/` ghi rõ ở §3.3 |
 | **Task** | `T3.2` (khung, lịch xem, saga luồng thành công), `T3.3` (bù trừ, đối soát, đồng bộ listing; C20), `T3.4b` (hết hạn giữ chỗ, BR-09), `T3.5` (vòng đời đơn: BR-11, 12, 13, 15, 16, 18, 19); `implementation/PHASE-3.md`. Ngoài kế hoạch 2026-12-02: bỏ bước chủ trọ xác nhận (A yêu cầu) |
 | **Thiết kế** | `design/RENTAL/RE.DEPOSIT_SAGA/` (v2.0), `design/RENTAL/RE.VIEWING/` (v1.1), `design/RENTAL/RE.DEPOSIT_LIFECYCLE/` (v2.0), ADR-0004 |
-| **Commit / PR** | T3.2: PR #27. T3.3: PR #29 (`207abc1`). T3.4b: PR #30 (`ef2abb5`). T3.5: nhánh `feature/T3.5-deposit-lifecycle` (A cùng Claude, 2026-11-25). PR #53 (`4b50c6c`, chủ trọ thấy đơn khi bàn giao). Làm sạch: nhánh `chore/remove-landlord-acknowledge` (2026-12-02) |
+| **Commit / PR** | T3.2: PR #27. T3.3: PR #29 (`207abc1`). T3.4b: PR #30 (`ef2abb5`). T3.5: nhánh `feature/T3.5-deposit-lifecycle` (A cùng Claude, 2026-11-25). PR #53 (`4b50c6c`, chủ trọ thấy đơn khi bàn giao). Làm sạch: nhánh `feature/B2-remove-landlord-acknowledge` (2026-12-02) |
 
 ## 1. Luồng chung
 

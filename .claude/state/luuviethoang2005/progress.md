@@ -1,24 +1,25 @@
 ---
-task: T6.1 Hạ tầng đo (k6, ảnh chụp dữ liệu, thư mục kết quả)
-updated: 2026-12-01
-percent: 90
+task: Ngoài kế hoạch — bỏ bước chủ trọ xác nhận đơn (B2, BR-11), làm sạch sau PR #53
+updated: 2026-12-02 19:30
+percent: 100
 ---
 
 ## Đang làm
-- A chạy thử lại (kiểm che token), lint/format/build/contracts; commit, PR.
+- Bước hiện tại: xong — chờ A review PR nhánh `feature/B2-remove-landlord-acknowledge`.
+- Tóm tắt: tài liệu, contract, code, test, walkthrough, code-review đã xong; mọi lệnh kiểm chứng xanh.
 
 ## Đã xong (phiên này)
-- Tick T4.4a (PR #51, `43d066c`); ghi chú bàn giao chat ở `PHASE-4.md` T4.4b; C40 (phòng tin nhắn chat) chờ A chốt.
-- C41 chốt: `SEED_LOAD_TENANTS`; kết quả thô commit vào `infra/k6/results/`.
-- `RE.IDENTITY` v2.8; seed người thuê tải (TDD): unit 33/33, infra 10/10 (máy ảo, Postgres nhúng).
-- `infra/k6/`: `lib/common.js`, `e1-concurrent-deposit.js`, `snapshot.mjs`, `run.mjs`, `README.md`; `pnpm exp:run`, `exp:snapshot`; eslint cho k6/Node; hướng dẫn thí nghiệm §1–2 viết lại.
-
-- Máy A: seed 50 người thuê tải; identity `test` 432/432, `seed-users` infra 10/10; `exp:run e1 --trial`: 1×201, 49×409, p50 442 ms, p95 481 ms, file thô đủ 7.
-- Phát hiện token trong `summary.json` → `sanitizeResults`; `.prettierignore` cho `results/`.
-- Walkthrough mới `RE_Experiment_Tools_Code_Walkthrough.md`, cập nhật identity; code-review 0 CRITICAL, 0 MAJOR, 2 MINOR.
+- Kế hoạch A duyệt; kiểm cột `seller_acknowledged_at` trên Postgres thật → xóa (A yêu cầu).
+- Tài liệu: B2 + mục D; `RE.BUSINESS_RULES`, `RE.SRS`; `RE.DEPOSIT_LIFECYCLE` v2.0; `RE.DEPOSIT_SAGA` v2.0; `RE.PAYOUT` v1.5; `data-model`, glossary, `coding-convention`, `requirements-traceability`; 2 guide.
+- Contract `rental-internal.v1.yaml` 2.2.0; `contracts:check` xanh.
+- Code (TDD): rental bỏ route 7, `ACKNOWLEDGE`, `RENTAL_NOT_HANDED_OVER`, `sellerAcknowledgedAt`; migration `1766000000000`; payment `EligibilityMissing`, bỏ `[cần xác nhận]` payout; gateway test định tuyến.
+- Test: rental 704 + 116 + 63, payment 339 + 116 + 79, gateway 295 + 146 — tất cả PASS. lint, format, build, contracts: 0 lỗi.
+- Walkthrough rental, payment cập nhật; `project-knowledge/CLAUDE.md §2.5`.
+- Code review 5 chiều: 0 CRITICAL, 0 MAJOR, 1 MINOR (thứ tự triển khai). Tech-debt #32–#34.
 
 ## Còn lại
-- Chạy thử trên máy A; xem file thô; identity `test` + `test:infra` trên máy A; lint/format/build/contracts; walkthrough (infra/k6 + identity seed); code-review; PR.
+- A review, merge PR. Sau merge: không có mục `implementation/progress.md` để tick (task ngoài kế hoạch).
+- Báo B dọn code chết ở FE (#33). Báo cáo cuối kỳ sửa BR-11, BR-15, Bảng 3.5, 3.9.
 
 ## Blockers
 _không có_
