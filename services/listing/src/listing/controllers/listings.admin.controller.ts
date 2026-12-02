@@ -1,5 +1,6 @@
-import { Body, Controller, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
   ApiForbiddenResponse,
@@ -13,20 +14,39 @@ import { Roles } from '../../common/auth/roles.decorator';
 import { createUuidParamPipe } from '../../common/errors/uuid-param.pipe';
 import { ErrorResponseDto } from '../../common/errors/error-response.dto';
 import { ApiEnvelope } from '../../common/response/api-envelope.decorator';
+import type { Paginated } from '../../common/response/response-meta';
+import { ListAdminListingsQuery } from '../dto/list-admin-listings.query';
 import { ListingDto } from '../dto/listing.dto';
 import { RejectListingDto } from '../dto/reject-listing.dto';
+import { ListingQueryService } from '../services/listing-query.service';
 import { ListingReviewService } from '../services/listing-review.service';
 
 /**
- * Duyệt tin: /api/v1/admin/listings (`RE.LISTING/API_Spec.md §1`, route 9–10). Chỉ ADMIN (`@Roles`);
- * gateway cũng chặn thô `/api/v1/admin/*`.
+ * Duyệt tin: /api/v1/admin/listings (`RE.LISTING/API_Spec.md §1`, route 9–10; route 13 danh sách, v2.4).
+ * Chỉ ADMIN (`@Roles`); gateway cũng chặn thô `/api/v1/admin/*`.
  */
 @ApiTags('admin')
 @ApiBearerAuth()
 @Roles('ADMIN')
 @Controller('admin/listings')
 export class ListingsAdminController {
-  constructor(private readonly reviews: ListingReviewService) {}
+  constructor(
+    private readonly reviews: ListingReviewService,
+    private readonly queries: ListingQueryService,
+  ) {}
+
+  @Get()
+  @ApiOperation({
+    summary:
+      'Danh sách tin kèm trạng thái duyệt (lọc approvalStatus; chờ duyệt: cũ nhất trước), phân trang',
+  })
+  @ApiEnvelope(ListingDto, { isArray: true })
+  @ApiBadRequestResponse({ type: ErrorResponseDto, description: 'VALIDATION_FAILED' })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  @ApiForbiddenResponse({ type: ErrorResponseDto, description: 'FORBIDDEN_ROLE' })
+  list(@Query() query: ListAdminListingsQuery): Promise<Paginated<ListingDto>> {
+    return this.queries.findForAdmin(query);
+  }
 
   @Post(':id/approve')
   @HttpCode(200)

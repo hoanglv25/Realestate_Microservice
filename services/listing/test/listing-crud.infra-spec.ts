@@ -1215,4 +1215,125 @@ describe('Sản phẩm, duyệt, ảnh với hạ tầng thật', () => {
       }
     });
   });
+
+  describe('v2.4: danh sách cho quản trị viên, route 13 (RE.LISTING test 56–58; C48)', () => {
+    type AdminItem = {
+      id: string;
+      ownerId: string;
+      status: string;
+      approvalStatus: string;
+      rejectReason: string | null;
+    };
+    const ids = { pending1: '', pending2: '', hidden: '', rejected: '', deleted: '' };
+    const list = (qs = '') => as(admin.token).get(`/api/v1/admin/listings${qs}`);
+    const itemsOf = (res: { body: { data: unknown } }) => res.body.data as AdminItem[];
+    /** Kết quả đối chiếu bằng SQL: schema dùng chung với các test khác nên không đếm cứng. */
+    async function expected(status?: string, limit = 50, offset = 0) {
+      const dir = status === 'PENDING_REVIEW' ? 'ASC' : 'DESC';
+      const params: unknown[] = status ? [status] : [];
+      const where = `deleted_at IS NULL${status ? ' AND approval_status = $1' : ''}`;
+      const total = Number(
+        (await pg.query(`SELECT count(*) FROM listings WHERE ${where}`, params)).rows[0].count,
+      );
+      const page = await pg.query<{ id: string }>(
+        `SELECT id FROM listings WHERE ${where} ORDER BY created_at ${dir}, id ${dir}
+          LIMIT ${limit} OFFSET ${offset}`,
+        params,
+      );
+      return { total, ids: page.rows.map((r) => r.id) };
+    }
+    const setCreatedAt = (id: string, at: string) =>
+      pg.query(`UPDATE listings SET created_at = $2::timestamptz WHERE id = $1`, [id, at]);
+
+    beforeAll(async () => {
+      // Hai tin chờ duyệt cũ nhất (đứng đầu hàng chờ), một tin đã xóa còn cũ hơn (không được trả)
+      ids.pending1 = await newListing(landlordA);
+      ids.pending2 = await newListing(landlordB);
+      ids.deleted = await newListing(landlordA);
+      await setCreatedAt(ids.pending1, '2000-01-02T00:00:00Z');
+      await setCreatedAt(ids.pending2, '2000-01-03T00:00:00Z');
+      await setCreatedAt(ids.deleted, '2000-01-01T00:00:00Z');
+      expect((await as(landlordA.token).delete(`/api/v1/listings/${ids.deleted}`)).status).toBe(
+        204,
+      );
+      // Tin đã duyệt rồi ẩn, tin bị từ chối: mới nhất (đứng đầu khi sắp mới nhất trước)
+      ids.hidden = await newListing(landlordA, {}, true);
+      expect((await as(landlordA.token).post(`/api/v1/listings/${ids.hidden}/hide`)).status).toBe(
+        200,
+      );
+      ids.rejected = await newListing(landlordB);
+      const rej = await as(admin.token).post(`/api/v1/admin/listings/${ids.rejected}/reject`, {
+        reason: 'Ảnh mờ',
+      });
+      expect(rej.status).toBe(200);
+      await setCreatedAt(ids.hidden, '2999-01-01T00:00:00Z');
+      await setCreatedAt(ids.rejected, '2999-01-02T00:00:00Z');
+    });
+
+    it('Test 56: không lọc → mọi tin chưa xóa của mọi chủ trọ, kể cả HIDDEN, mới nhất trước', async () => {
+      const res = await list('?pageSize=50');
+      expect(res.status).toBe(200);
+      const items = itemsOf(res);
+      const want = await expected(undefined);
+      expect(items.map((l) => l.id)).toEqual(want.ids);
+      expect(res.body.meta).toMatchObject({ page: 1, pageSize: 50, total: want.total });
+      expect(items.slice(0, 2).map((l) => l.id)).toEqual([ids.rejected, ids.hidden]);
+      expect(items.map((l) => l.ownerId)).toEqual(
+        expect.arrayContaining([landlordA.id, landlordB.id]),
+      );
+      expect(items[0]).toMatchObject({ approvalStatus: 'REJECTED', rejectReason: 'Ảnh mờ' });
+      expect(items[1]).toMatchObject({ approvalStatus: 'APPROVED', status: 'HIDDEN' });
+      expect(want.ids).not.toContain(ids.deleted);
+      // Tin đã xóa không xuất hiện ở bất kỳ bộ lọc nào
+      const pendingAll = await list('?approvalStatus=PENDING_REVIEW&pageSize=50');
+      expect(itemsOf(pendingAll).map((l) => l.id)).not.toContain(ids.deleted);
+    });
+
+    it('Test 57: lọc từng trạng thái; PENDING_REVIEW cũ nhất trước; phân trang', async () => {
+      for (const status of ['PENDING_REVIEW', 'APPROVED', 'REJECTED']) {
+        const res = await list(`?approvalStatus=${status}&pageSize=50`);
+        expect(res.status).toBe(200);
+        const items = itemsOf(res);
+        expect(items.every((l) => l.approvalStatus === status)).toBe(true);
+        const want = await expected(status);
+        expect(items.map((l) => l.id)).toEqual(want.ids);
+        expect(res.body.meta.total).toBe(want.total);
+      }
+      const queue = await list('?approvalStatus=PENDING_REVIEW&pageSize=2');
+      expect(itemsOf(queue).map((l) => l.id)).toEqual([ids.pending1, ids.pending2]);
+      const second = await list('?approvalStatus=PENDING_REVIEW&page=2&pageSize=1');
+      expect(itemsOf(second).map((l) => l.id)).toEqual([ids.pending2]);
+      expect(second.body.meta).toMatchObject({ page: 2, pageSize: 1 });
+      const rejected = await list('?approvalStatus=REJECTED&pageSize=1');
+      expect(itemsOf(rejected)[0]).toMatchObject({ id: ids.rejected, rejectReason: 'Ảnh mờ' });
+      // Trang vượt quá dữ liệu: 200, danh sách rỗng (tổng bằng 0 kiểm ở unit test)
+      const beyond = await list('?approvalStatus=REJECTED&page=9999&pageSize=50');
+      expect(beyond.status).toBe(200);
+      expect(itemsOf(beyond)).toEqual([]);
+    });
+
+    it('Test 58: thiếu token 401; LANDLORD, TENANT 403; query sai 400; ≤ 3 truy vấn', async () => {
+      expect((await t.http().get('/api/v1/admin/listings')).status).toBe(401);
+      for (const token of [landlordA.token, tenant.token]) {
+        const res = await as(token).get('/api/v1/admin/listings');
+        expect(res.status).toBe(403);
+        expect(res.body.error.code).toBe('FORBIDDEN_ROLE');
+      }
+      for (const qs of ['?approvalStatus=FOO', '?pageSize=51', '?status=HIDDEN']) {
+        const res = await list(qs);
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_FAILED');
+      }
+      // Bỏ câu quét outbox của OutboxRelay chạy nền (tech-debt #26), chỉ đếm truy vấn của route
+      const countRoute = async (qs: string) => {
+        await countQueries(() => list(qs));
+        return queries.filter(
+          (q) => !/^(START TRANSACTION|COMMIT|ROLLBACK)/i.test(q) && !/outbox_events/i.test(q),
+        ).length;
+      };
+      // đếm + dữ liệu + ảnh của trang (Processing_Flow.md §5; danh sách ≤ 4)
+      expect(await countRoute('?approvalStatus=PENDING_REVIEW')).toBe(3);
+      expect(await countRoute('')).toBe(3);
+    });
+  });
 });
