@@ -17,7 +17,7 @@
 ## Đã có trước kế hoạch này
 
 - [x] Monorepo pnpm, ESLint, Prettier, `.nvmrc`
-- [x] Hạ tầng Docker Compose (Postgres + PostGIS, Redis, RabbitMQ, Silo, ELK profile demo), `infra:check`
+- [x] Hạ tầng Docker Compose (Postgres + PostGIS, Redis, RabbitMQ, Silo — thay bằng Cloudflare R2 ở T1.4, ELK profile demo), `infra:check`
 - [x] Topology RabbitMQ phiên bản đầu (`definitions.json`)
 - [x] `contracts/` phiên bản đầu (luồng reservation cũ)
 - [x] `services/_template-nest` kèm test
@@ -81,7 +81,7 @@
 
 ## Phase 6 — Thí nghiệm lỗi
 
-- [ ] T6.1 Hạ tầng đo, k6, ảnh chụp dữ liệu — B
+- [x] T6.1 Hạ tầng đo, k6, ảnh chụp dữ liệu — A (2026-12-01, PR #52, `04505e1`; giao lại từ B)
 - [ ] T6.2 E1, E2, E3 (bắt buộc) — B
 - [ ] T6.3 E4–E10 — C, B
 

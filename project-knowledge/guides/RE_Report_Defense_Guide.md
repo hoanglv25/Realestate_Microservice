@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-12 |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-01 (lưu tệp Silo → Cloudflare R2, đã sửa báo cáo) |
 
 ## 1. Dàn ý báo cáo
 
@@ -35,11 +35,11 @@ Hình thức: mục lục tự động, đánh số hình và bảng, trích d�
 - [ ] Bảng 5.3 không còn "Chưa đo".
 - [ ] Phụ lục A cột "Kết quả thực hiện" đã điền; Phụ lục C khai báo AI theo thực tế.
 
-**Hạn chế ghi thật** (Báo cáo v2 Bảng 7.1, cập nhật theo kết quả): chuyển khoản tay, phụ thuộc payOS và đường hầm, giữ chỗ 10 phút, người xem trực tiếp bị người đặt web vượt trước, một container Postgres, một gateway, token API nội bộ tĩnh, không mTLS (ADR-0017), access token không thu hồi được, chưa có circuit breaker (nếu chưa làm X1), image Silo bên thứ ba, queue dự phòng chưa dùng.
+**Hạn chế ghi thật** (Báo cáo v2 Bảng 7.1, cập nhật theo kết quả): chuyển khoản tay, phụ thuộc payOS và đường hầm, giữ chỗ 10 phút, người xem trực tiếp bị người đặt web vượt trước, một container Postgres, một gateway, token API nội bộ tĩnh, không mTLS (ADR-0017), access token không thu hồi được, chưa có circuit breaker (nếu chưa làm X1), phụ thuộc Cloudflare R2 (dev và test cần internet và khóa R2; dev, production chung tài khoản tới go-live, ADR-0016), queue dự phòng chưa dùng.
 
 Thêm từ quyết định 2026-11-12 (`implementation/van-de-can-quyet-dinh.md` D): **không có hồ sơ người thuê** (Báo cáo §1.3, Bảng 2.3, §3.1, §4.5 có nhắc "nộp hồ sơ"); **mỗi tài khoản một vai trò**, ai vừa thuê vừa cho thuê phải dùng hai email.
 
-**Phần Báo cáo v2 phải sửa ở bản cuối kỳ** (lệch chủ ý đã chốt):
+**Phần Báo cáo v2 phải sửa ở bản cuối kỳ** (lệch chủ ý đã chốt). Silo → Cloudflare R2 (C26, ADR-0016) đã sửa 2026-12-01 trong `Bao_cao_Real-estate_hoan_chinh_v2_R2.docx`: Bảng 3.14, Bảng 4.4, §5.1, Bảng 5.1, Bảng 7.1, Hình 4.1, tài liệu tham khảo [7].
 
 | Chỗ trong Báo cáo v2 | Sửa thành | Quyết định |
 |---|---|---|
