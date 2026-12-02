@@ -42,7 +42,7 @@ Báo cáo v2 đặt 7 mã UC; các mã còn lại do nhóm đặt để truy v�
 |---|---|---|---|---|---|
 | UC-ACC-01 | Đăng ký và xác minh email OTP, đăng nhập (mật khẩu, Google), quên mật khẩu, làm mới phiên, đăng xuất | Khách, mọi vai trò | identity | FR01 | Đề xuất |
 | UC-ACC-02 | Khai tài khoản ngân hàng nhận tiền | Người thuê, chủ trọ | identity | FR01 | Đề xuất |
-| UC-ACC-03 | Khóa và mở khóa tài khoản (bỏ đổi vai trò 2026-11-18) | Quản trị viên | identity | FR08 | Đề xuất |
+| UC-ACC-03 | Khóa và mở khóa tài khoản (bỏ đổi vai trò 2026-11-18); tạo, sửa, xóa tài khoản quản trị viên (C49, 2026-12-02) | Quản trị viên | identity | FR08 | Đề xuất |
 | UC-LST-01 | Thêm, sửa, ẩn/hiện, xóa mềm sản phẩm; xem sản phẩm của tôi; tải ảnh | Chủ trọ | listing | FR02, US08 | Đề xuất |
 | UC-LST-02 | Duyệt sản phẩm | Quản trị viên | listing | FR02, FR08 | Đề xuất |
 | UC-LST-03 | Tìm kiếm, lọc, bán kính, xem chi tiết | Khách, người thuê | listing | FR03, US01 | Đề xuất |
@@ -66,7 +66,7 @@ Lấy nguyên Bảng 2.5 của báo cáo. Cột "Kiểm tra ở" trỏ tới thi
 
 | Mã | Quy tắc | Khi vi phạm | Service | Kiểm tra ở |
 |---|---|---|---|---|
-| **BR-01** | Chỉ `TENANT` và `LANDLORD` được tự đăng ký; `ADMIN` tạo bằng script seed | `400` | identity | `RE.IDENTITY` |
+| **BR-01** | Chỉ `TENANT` và `LANDLORD` được tự đăng ký; `ADMIN` tạo bằng script seed hoặc do quản trị viên khác tạo (sửa 2026-12-02, C49) | `400` | identity | `RE.IDENTITY` |
 | **BR-02** | Email duy nhất, không phân biệt hoa thường | `409 IDENTITY_EMAIL_TAKEN` | identity | `RE.IDENTITY` |
 | **BR-03** | Chỉ chủ trọ sở hữu được sửa, ẩn, xóa sản phẩm; chỉ xóa mềm khi không có đơn đặt cọc đang hoạt động | `403`, `409` | listing | `RE.LISTING` |
 | **BR-04** | Tiền cọc của tin cho thuê bằng **10% giá thuê một tháng**, làm tròn tới 1.000 đ, hệ thống tự tính khi tạo tin và khi đổi giá, chủ trọ không nhập; giá thuê tối thiểu 500.000 đ; tin cần bán không có tiền cọc (sửa 2026-11-30, C33; trước đó: tiền cọc do chủ trọ đặt cho từng tin). Rental lưu bản chụp, payment thu đúng số này, không lấy số tiền từ client | — | listing, rental, payment | `RE.LISTING`, `RE.DEPOSIT_SAGA`, `RE.PAYMENT` |

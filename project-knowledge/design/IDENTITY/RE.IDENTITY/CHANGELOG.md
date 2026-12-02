@@ -2,6 +2,53 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v2.9] — 2026-12-02
+
+- **type:** MINOR
+- **author:** Claude, theo quyết định của A (`implementation/van-de-can-quyet-dinh.md` C49, chốt 2026-12-02)
+- **summary:** Quản trị viên tạo, sửa, xóa mềm tài khoản quản trị viên qua route 17–19; trạng thái tài khoản thêm `DELETED`.
+
+### Thay đổi
+
+**1.** Route 17–19 và bốn mã lỗi.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md §1` (bảng route), `§1.13–1.15` (mới), `§4` | Thêm |
+
+- **Cũ:** ADMIN chỉ tạo bằng `seed:admin` (BR-01); quản trị viên chỉ khóa/mở khóa được tài khoản.
+- **Mới:** `POST`, `PATCH`, `DELETE /api/v1/admin/users[/:id]` cho tài khoản `ADMIN`; mật khẩu do quản trị viên đặt; xóa mềm; không tự xóa mình; luôn còn ≥ 1 ADMIN `ACTIVE`.
+- **Lý do:** C49 (yêu cầu 2026-12-02, trang quản trị).
+
+**2.** Tài khoản `DELETED` ở các route cũ.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 2 | `API_Spec.md §1.2` (3a), `§1.7`, `§1.8` (7a), `§1.9`, `§1.11`, `§1.12` | Thêm hành vi (không đổi hành vi với trạng thái cũ) |
+
+**3.** Migration, thành phần, test 28–38, luồng §3e.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 3 | `API_Spec.md §6`; `Component_Class_Design.md §1, §5`; `Processing_Flow.md §3e` | Thêm |
+
+**4.** Chốt quyết định §10.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 4 | `API_Spec.md §10` | Chốt |
+
+### File design đã sửa
+
+- `API_Spec.md` (§1, §1.2, §1.7–1.9, §1.11–1.15, §4, §6, §10), `Component_Class_Design.md` (§1, §5), `Processing_Flow.md` (§3e); header 3 file v2.8 → v2.9
+- Ngoài thư mục: `business-spec/RE.BUSINESS_RULES.md` (BR-01, UC-ACC-03), `domain-glossary.md` (trạng thái `DELETED`)
+
+### Ảnh hưởng
+
+- Thêm 3 route mức `admin`, 4 mã lỗi, 1 migration (`CK_users_status`, 3 cột). Không đổi API nội bộ (`identity-internal.v1.yaml`), sự kiện, gateway.
+- Giao diện (repo `real-estate`) thêm trang quản lý tài khoản quản trị viên.
+- Báo cáo cuối kỳ (T7.1) ghi lệch BR-01 của Báo cáo v2.
+
 ## [v2.8] — 2026-12-01
 
 - **type:** MINOR

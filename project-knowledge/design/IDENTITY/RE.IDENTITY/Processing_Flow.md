@@ -4,7 +4,7 @@
 |---|---|
 | **Chức năng** | Đăng ký và xác minh OTP, đăng nhập (mật khẩu, Google), quên mật khẩu, làm mới, đăng xuất, khóa tài khoản, cung cấp tài khoản nhận tiền |
 | **Tham chiếu** | `API_Spec.md`, `Component_Class_Design.md`, `services/identity/README.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-01 — v2.8 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v2.9 (quản lý tài khoản quản trị viên: C49) |
 
 ## 1. Đăng ký
 
@@ -113,6 +113,35 @@ Google không phản hồi khi tải JWKS: `503 DEPENDENCY_UNAVAILABLE`; khóa J
 1. `UPDATE users SET status='LOCKED' … WHERE id AND status <> 'LOCKED'` (commit trước để chặn đăng nhập mới).
 2. `revokeAllForUser`. Redis lỗi → `503`; gọi lại khóa chạy lại bước 2 (idempotent).
 3. Người bị khóa: refresh `401`, đăng nhập `403`; access token còn hạn tối đa 15 phút.
+
+## 3e. Quản lý tài khoản quản trị viên (v2.9, C49)
+
+```mermaid
+sequenceDiagram
+    participant A as Quản trị viên
+    participant GW as api-gateway
+    participant ID as identity
+    participant DB as identity_db
+    participant R as Redis
+    A->>GW: DELETE /api/v1/admin/users/:id (JWT ADMIN)
+    GW->>ID: chuyển tiếp (mức admin)
+    ID->>ID: :id = sub? → 409 CANNOT_DELETE_SELF
+    ID->>DB: BEGIN; SELECT quản trị viên ACTIVE FOR UPDATE
+    ID->>DB: SELECT role, status của :id
+    alt không có / không phải ADMIN / ACTIVE cuối
+        ID-->>A: 404 / 409 NOT_ADMIN_ACCOUNT / 409 LAST_ADMIN (ROLLBACK)
+    else hợp lệ
+        ID->>DB: UPDATE status = DELETED; COMMIT
+        ID->>R: revokeAllForUser(:id)
+        ID-->>A: 204 (Redis lỗi → 503, gọi lại)
+    end
+```
+
+- **Tạo:** băm mật khẩu ngoài transaction, một `INSERT ... RETURNING`; ràng buộc duy nhất quyết định trùng email, số điện thoại (không `SELECT` trước). 1 truy vấn.
+- **Sửa:** đọc tài khoản (404, 409), `UPDATE ... WHERE role = 'ADMIN' AND status <> 'DELETED'`, đọc lại. Tối đa 3 truy vấn.
+- **Xóa đồng thời:** hai quản trị viên `ACTIVE` cuối xóa lẫn nhau. Lời thứ nhất khóa cả hai dòng ở bước `FOR UPDATE`; lời thứ hai chờ, sau khi lời thứ nhất commit thì chỉ còn một quản trị viên `ACTIVE` (chính nó là mục tiêu) → `409 IDENTITY_LAST_ADMIN`. Xếp `ORDER BY id` để hai transaction khóa cùng thứ tự, không deadlock.
+- **Thứ tự commit rồi mới thu hồi phiên** như khóa (§3d): Redis lỗi không làm mất trạng thái `DELETED`.
+- **Số truy vấn** (`non-functional-standards.md §1`, ghi ≤ 6): tạo 1, sửa ≤ 3, xóa 3 (+ `BEGIN`/`COMMIT`).
 
 ## 4. Payment lấy tài khoản nhận tiền
 

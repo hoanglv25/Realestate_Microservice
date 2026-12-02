@@ -51,7 +51,7 @@ Một khái niệm một cách gọi. Nhóm chốt 2026-11-12.
 
 | Thuật ngữ | Bảng | Service | Định nghĩa |
 |---|---|---|---|
-| Người dùng | `users` | identity | Tài khoản. Mỗi email một tài khoản, mỗi tài khoản một vai trò (`users.role`, B9). Trạng thái `PENDING_VERIFICATION` (chưa nhập OTP), `ACTIVE`, `LOCKED` (quản trị viên khóa) |
+| Người dùng | `users` | identity | Tài khoản. Mỗi email một tài khoản, mỗi tài khoản một vai trò (`users.role`, B9). Trạng thái `PENDING_VERIFICATION` (chưa nhập OTP), `ACTIVE`, `LOCKED` (quản trị viên khóa), `DELETED` (quản trị viên xóa mềm tài khoản quản trị viên, C49) |
 | Liên kết đăng nhập ngoài | `user_identities` | identity | Liên kết Google (đăng nhập bằng ID token, B10) |
 | Tài khoản nhận tiền | `bank_accounts` | identity | Số tài khoản mã hóa, hiển thị bốn số cuối |
 | Sản phẩm / tin đăng | `listings` | listing | Một BĐS do chủ trọ đăng. Sản phẩm và tin đăng là cùng một bản ghi (ADR-0010) |
