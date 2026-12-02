@@ -28,4 +28,4 @@ _không có_
 - [x] B1: `participantId`, `listingId` về chữ thường (`chat.dto.ts`) — unit `chat.dto.spec.ts` 2/2
 - [x] B2: `typing` kiểm quyền có nhớ + giới hạn tra (`chat-rules.ts`, `chat.gateway.ts`) — unit `chat-rules.spec.ts` 12/12, `chat.gateway.spec.ts` 4/4
 - [x] notification `test` 272/272, `test:e2e` 116/116
-- [ ] `test:infra` (test 9, 10) — chờ bật Docker
+- [x] `test:infra` 62/62 (chat 17/17, test 9, 10)

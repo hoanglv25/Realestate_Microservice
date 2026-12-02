@@ -12,8 +12,8 @@ Sửa hai lỗi tìm thấy khi review PR #54 (T4.4b, đã merge): B1 `participa
 `design/NOTIFICATION/RE.CHAT/` v1.5 (sửa trước code, `CHANGELOG.md`).
 
 ## Definition of Done
-- [ ] Test 9, 10 (`RE.CHAT/Component_Class_Design.md §3`) pass — viết xong, **chưa chạy** (Docker chưa bật); unit `chat-rules.spec.ts` (12), `chat.dto.spec.ts` (2), `chat.gateway.spec.ts` (4) pass
-- [ ] `pnpm --filter @realestate/notification test` 272/272, `test:e2e` 116/116 xanh; `test:infra` chờ Docker
+- [x] Test 9, 10 (`RE.CHAT/Component_Class_Design.md §3`) pass (`test:infra` 62/62, chat 17/17; test 10 lúc đầu lỗi chập chờn 6 > 5 do truy vấn báo online lúc nối socket lọt vào lúc đếm, sửa test chờ yên rồi mới đếm, chạy riêng 3 lần xanh); unit `chat-rules.spec.ts` (12), `chat.dto.spec.ts` (2), `chat.gateway.spec.ts` (4) pass
+- [x] `pnpm --filter @realestate/notification test` 272/272, `test:e2e` 116/116, `test:infra` 62/62 xanh
 - [x] lint, prettier, `tsc --noEmit`, build notification, `contracts:check` sạch trên file sửa (lint/format gốc chỉ báo `scripts/*-test-ui` cục bộ, không trong repo)
 - [x] Walkthrough notification cập nhật; code-review 5 chiều (không CRITICAL/MAJOR)
 
@@ -21,7 +21,7 @@ Sửa hai lỗi tìm thấy khi review PR #54 (T4.4b, đã merge): B1 `participa
 - [x] 1. Đọc context, đối chiếu thiết kế
 - [x] 2. Quét tái sử dụng + kế hoạch chi tiết (A duyệt 2026-12-02)
 - [x] 3. Code + test theo TDD (RED rồi GREEN cho chat-rules, DTO, gateway)
-- [ ] 4. Chạy test và lệnh kiểm chứng, xác nhận PASS (còn `test:infra`)
+- [x] 4. Chạy test và lệnh kiểm chứng, xác nhận PASS
 - [ ] 5. Walkthrough, code-review, commit (không push khi chưa hỏi)
 
 ## Tái sử dụng
