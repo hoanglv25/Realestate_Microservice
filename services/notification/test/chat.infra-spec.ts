@@ -365,6 +365,7 @@ describe('T4.4 chat (Postgres + Socket.IO thật)', () => {
         .data;
       const [ts, os] = [connect(tenant.token), connect(owner.token)];
       await Promise.all([connected(ts), connected(os)]);
+      await quiet(); // để truy vấn báo online (`partnersOf`) lúc nối xong trước khi đếm
       const got = collect(os, 'typing');
 
       const spam = await countQueries(async () => {
