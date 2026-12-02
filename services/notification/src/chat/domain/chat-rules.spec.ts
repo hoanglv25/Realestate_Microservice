@@ -1,11 +1,15 @@
 import {
+  allowLookup,
   allowTyping,
   canRead,
   messageRooms,
   openLockKey,
   parseTyping,
+  rememberReadable,
   toPreview,
+  TYPING_LOOKUPS_PER_SECOND,
   TYPING_MIN_INTERVAL_MS,
+  TYPING_READABLE_CACHE_MAX,
 } from './chat-rules';
 
 const CID = '7c1e2d34-5b6a-4f70-9e81-2a3b4c5d6e7f';
@@ -29,6 +33,39 @@ describe('typing (v1.3)', () => {
     expect(allowTyping(last, CID, false, 1001)).toBe(true);
     expect(allowTyping(last, 'khac', true, 1001)).toBe(true); // hội thoại khác tính riêng
     expect(allowTyping(last, CID, true, 1000 + TYPING_MIN_INTERVAL_MS)).toBe(true);
+  });
+});
+
+describe('typing (v1.5, B2)', () => {
+  it('parseTyping: conversationId viết hoa -> chữ thường (một hội thoại một khóa nhớ)', () => {
+    expect(parseTyping({ conversationId: CID.toUpperCase(), isTyping: true })).toEqual({
+      conversationId: CID,
+      isTyping: true,
+    });
+  });
+
+  it('allowLookup: tối đa 5 lần tra DB trong 1 giây mỗi socket; qua giây sau lại được', () => {
+    const recent: number[] = [];
+    for (let i = 0; i < TYPING_LOOKUPS_PER_SECOND; i++) {
+      expect(allowLookup(recent, 1000 + i)).toBe(true);
+    }
+    expect(allowLookup(recent, 1500)).toBe(false);
+    expect(allowLookup(recent, 1999)).toBe(false);
+    expect(allowLookup(recent, 2000)).toBe(true); // lần đầu (1000) đã ra khỏi cửa sổ 1 giây
+    expect(recent.length).toBeLessThanOrEqual(TYPING_LOOKUPS_PER_SECOND);
+  });
+
+  it('rememberReadable: nhớ tối đa 100 hội thoại, đầy thì bỏ cái cũ nhất và trả id bị bỏ', () => {
+    const cache = new Map<string, string[]>();
+    for (let i = 0; i < TYPING_READABLE_CACHE_MAX; i++) {
+      expect(rememberReadable(cache, `c-${i}`, [`user:${i}`])).toBeUndefined();
+    }
+    expect(rememberReadable(cache, 'c-0', ['khac'])).toBeUndefined(); // đã nhớ: không đổi
+    expect(cache.get('c-0')).toEqual(['user:0']);
+    expect(rememberReadable(cache, 'moi', ['user:moi'])).toBe('c-0');
+    expect(cache.size).toBe(TYPING_READABLE_CACHE_MAX);
+    expect(cache.has('c-0')).toBe(false);
+    expect(cache.has('moi')).toBe(true);
   });
 });
 

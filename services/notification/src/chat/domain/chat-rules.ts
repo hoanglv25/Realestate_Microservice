@@ -57,7 +57,8 @@ export function parseTyping(raw: unknown): { conversationId: string; isTyping: b
   const { conversationId, isTyping } = raw as Record<string, unknown>;
   if (typeof conversationId !== 'string' || !UUID_RE.test(conversationId)) return null;
   if (typeof isTyping !== 'boolean') return null;
-  return { conversationId, isTyping };
+  // v1.5: Postgres coi UUID không phân biệt hoa thường; đưa về chữ thường để một hội thoại chỉ có một khóa nhớ
+  return { conversationId: conversationId.toLowerCase(), isTyping };
 }
 
 /**
@@ -75,4 +76,43 @@ export function allowTyping(
   if (prev !== undefined && now - prev < TYPING_MIN_INTERVAL_MS) return false;
   last.set(conversationId, now);
   return true;
+}
+
+/** v1.5 (B2): mỗi socket tra quyền hội thoại CHƯA nhớ tối đa chừng này lần trong 1 giây; quá thì bỏ qua lặng lẽ. */
+export const TYPING_LOOKUPS_PER_SECOND = 5;
+/** v1.5 (B2): mỗi socket nhớ tối đa chừng này hội thoại đã kiểm được đọc. */
+export const TYPING_READABLE_CACHE_MAX = 100;
+
+const LOOKUP_WINDOW_MS = 1000;
+
+/**
+ * Có được tra DB kiểm quyền thêm một lần không (cửa sổ trượt 1 giây). `recent` là mốc các lần tra gần đây của
+ * socket (lưu ở `socket.data`), luôn ≤ `TYPING_LOOKUPS_PER_SECOND` phần tử. Chặn đường gửi UUID ngẫu nhiên liên tục
+ * để mỗi gói một truy vấn.
+ */
+export function allowLookup(recent: number[], now: number): boolean {
+  while (recent.length > 0 && now - recent[0] >= LOOKUP_WINDOW_MS) recent.shift();
+  if (recent.length >= TYPING_LOOKUPS_PER_SECOND) return false;
+  recent.push(now);
+  return true;
+}
+
+/**
+ * Nhớ hội thoại socket đã kiểm được đọc (kèm giá trị, ví dụ phòng nhận `typing`), để lần sau không tra DB lại. An
+ * toàn vì người tham gia không bị xóa và quyền admin với `SUPPORT` không đổi trong một kết nối. Đầy thì bỏ hội thoại
+ * nhớ lâu nhất (thứ tự chèn của `Map`) và trả id đó để gateway xóa luôn mốc `typing` của nó; không bỏ gì → `undefined`.
+ */
+export function rememberReadable<V>(
+  cache: Map<string, V>,
+  conversationId: string,
+  value: V,
+): string | undefined {
+  if (cache.has(conversationId)) return undefined;
+  let evicted: string | undefined;
+  if (cache.size >= TYPING_READABLE_CACHE_MAX) {
+    evicted = cache.keys().next().value;
+    if (evicted !== undefined) cache.delete(evicted);
+  }
+  cache.set(conversationId, value);
+  return evicted;
 }
