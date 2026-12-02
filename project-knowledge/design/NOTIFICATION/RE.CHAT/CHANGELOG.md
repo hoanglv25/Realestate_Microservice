@@ -2,6 +2,30 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v1.6] — 2026-12-03
+
+- **type:** PATCH
+- **author:** Đỗ Trung Thông (C, T4.4b), người dùng chọn ngày 2026-12-03
+- **summary:** Web mở một hội thoại cho mỗi cặp người thuê – chủ trọ; phòng đang hỏi gửi thành thẻ tin đăng trong tin nhắn.
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §1 route 1 | Sửa (ghi chú cách web dùng) |
+| 2 | `API_Spec.md` §5 mục 6 | Thêm |
+
+- **Cũ:** web gửi `listingId` khi bấm "Chat trực tiếp" → mỗi tin đăng một hội thoại; người thuê hỏi 5 phòng của cùng chủ trọ thì có 5 hội thoại trông giống nhau.
+- **Mới:** web không gửi `listingId` → BE dùng lại hội thoại theo cặp người (`listing_id IS NOT DISTINCT FROM null`, đã có sẵn). Tin nhắn đầu tiên sau khi bấm "Chat trực tiếp" ở một phòng được web gửi kèm một tin `Hỏi về tin: <tiêu đề>
+/properties/<listingId>`; không gửi lại nếu phòng đó là phòng được nhắc gần nhất. Web vẽ dòng `/properties/<id>` thành thẻ tin đăng, tin đã gỡ hiện "Tin không còn tồn tại".
+- **Lý do:** một hộp thư với mỗi chủ trọ, vẫn biết đang hỏi phòng nào; không phải sửa BE sát hạn nộp.
+
+### Ảnh hưởng
+
+- notification: không đổi code, route, mã lỗi, contracts, migration. Tin nhắn chứa link vẫn là chữ thường (≤ 2000 ký tự).
+- Web (`feat/web-chat`): `features/chat/lib/listingRef.ts`, `features/chat/components/ListingRefCard.tsx`, `ChatPage.tsx`, nút "Chat trực tiếp" ở `PropertyDetailPage.tsx`.
+- Hạn chế: thẻ do web tự gửi nên client khác chỉ thấy chữ và link; thông tin thẻ lấy lúc xem (tên, giá có thể đã đổi so với lúc hỏi).
+
 ## [v1.5] — 2026-12-02
 
 - **type:** PATCH

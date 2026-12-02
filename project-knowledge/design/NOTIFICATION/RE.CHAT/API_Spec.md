@@ -6,7 +6,7 @@
 | **Service** | `notification` (cổng 3005) |
 | **Quy tắc** | BR-19; FR07 |
 | **CSDL** | `notification_db`: `conversations`, `conversation_participants`, `messages` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v1.5 (Đỗ Trung Thông: v1.3 đang nhập, đã xem, online; v1.4 admin mở hội thoại hỗ trợ là tham gia; v1.5 id không phân biệt hoa thường, giới hạn tra quyền `typing`) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-03 — v1.6 (Đỗ Trung Thông: v1.3 đang nhập, đã xem, online; v1.4 admin mở hội thoại hỗ trợ là tham gia; v1.5 id không phân biệt hoa thường, giới hạn tra quyền `typing`; v1.6 web mở một hội thoại cho mỗi cặp người, phòng đang hỏi là thẻ tin đăng trong tin nhắn) |
 
 > Báo cáo v2 Bảng 3.11 nêu bốn thao tác: xem hội thoại và tin nhắn, gửi tin nhắn (đẩy qua WebSocket), `403` nếu không tham gia. Đường dẫn chốt 2026-11-12 (A6); loại hội thoại chốt 2026-11-16.
 
@@ -14,7 +14,7 @@
 
 | # | Method, đường dẫn | Quyền | Kết quả |
 |---|---|---|---|
-| 1 | `POST /api/v1/conversations` | user | Mở hội thoại. Body `{ type: 'TENANT_LANDLORD', participantId, listingId? }` hoặc `{ type: 'SUPPORT' }`. Đã có cùng cặp + tin → `200` hội thoại cũ. `participantId`, `listingId` không phân biệt hoa thường (đưa về chữ thường trước khi kiểm, v1.5): id của chính mình viết hoa vẫn → `400 NOTIFICATION_SELF_CONVERSATION` |
+| 1 | `POST /api/v1/conversations` | user | Mở hội thoại. Body `{ type: 'TENANT_LANDLORD', participantId, listingId? }` hoặc `{ type: 'SUPPORT' }`. Đã có cùng cặp + tin → `200` hội thoại cũ. Web (v1.6) không gửi `listingId` → mỗi cặp người thuê – chủ trọ một hội thoại (`listing_id` null); `listingId` vẫn nhận cho client khác. `participantId`, `listingId` không phân biệt hoa thường (đưa về chữ thường trước khi kiểm, v1.5): id của chính mình viết hoa vẫn → `400 NOTIFICATION_SELF_CONVERSATION` |
 | 2 | `GET /api/v1/conversations` | user | Hội thoại của tôi, sắp theo tin nhắn mới nhất; admin thấy thêm mọi `SUPPORT`; kèm `participants[{ userId, fullName, lastReadAt, online }]` (tên từ `user_snapshots`, thiếu → `"Người dùng"`; `online` từ kết nối socket hiện có) và `unreadCount` (tin của người khác sau `lastReadAt` của tôi; admin chưa tham gia `SUPPORT` → đếm mọi tin của người khác) (v1.3) |
 | 3 | `GET /api/v1/conversations/:id/messages` | người tham gia | Phân trang, mới nhất trước; không tham gia → `403 NOTIFICATION_CONVERSATION_FORBIDDEN` |
 | 4 | `POST /api/v1/conversations/:id/messages` | người tham gia | `201`; body `{ text }` 1–2000 ký tự; đẩy WebSocket tới người còn lại. Hội thoại `SUPPORT`: admin gửi tin đầu tiên được thêm vào `conversation_participants`. Người gửi coi như đã đọc tới tin của mình (`last_read_at` = giờ tin) |
@@ -85,3 +85,4 @@ CREATE TABLE user_snapshots (               -- ghi từ identity.registered, ch�
 3. Tên hiển thị từ `user_snapshots` (bản chụp `identity.registered`); tài khoản tạo bằng seed không có bản chụp → `"Người dùng"`.
 4. WebSocket qua gateway: `RE.GATEWAY §6`.
 5. (2026-12-02, v1.3) Có đang nhập, đã xem, online/offline (A cho phép làm chat như ứng dụng thường). Chưa làm: gửi ảnh, link bấm được.
+6. (2026-12-03, v1.6) Một hội thoại cho mỗi cặp người thuê – chủ trọ (người dùng chọn, giống Chợ Tốt): web mở route 1 không kèm `listingId`. Phòng đang hỏi là một tin nhắn thường có dòng `/properties/<listingId>`; web vẽ dòng đó thành thẻ tin đăng (ảnh, tên, giá) bấm mở trang tin. BE không đổi: tin nhắn vẫn là chữ, không có loại tin mới, không migration. Hội thoại cũ có `listing_id` giữ nguyên.
