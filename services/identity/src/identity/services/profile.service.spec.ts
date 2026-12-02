@@ -1,4 +1,4 @@
-import { QueryFailedError } from 'typeorm';
+import { Not, QueryFailedError } from 'typeorm';
 import { ProfileService } from './profile.service';
 import { IdentityError } from '../errors/identity.errors';
 import type { User } from '../entities/user.entity';
@@ -33,7 +33,10 @@ describe('ProfileService.update (route 15)', () => {
     const { service, users } = setup();
     const result = await service.update(ID, { fullName: 'Trần Thị Bình' });
 
-    expect(users.update).toHaveBeenCalledWith({ id: ID }, { fullName: 'Trần Thị Bình' });
+    expect(users.update).toHaveBeenCalledWith(
+      { id: ID, status: Not('DELETED') },
+      { fullName: 'Trần Thị Bình' },
+    );
     expect(result).toMatchObject({ id: ID, fullName: 'Trần Thị Bình', phone: '0912345678' });
     expect(result).not.toHaveProperty('passwordHash');
   });
@@ -41,7 +44,7 @@ describe('ProfileService.update (route 15)', () => {
   it('phone: null xóa số', async () => {
     const { service, users } = setup({ row: { ...ROW, phone: null } as User });
     const result = await service.update(ID, { phone: null });
-    expect(users.update).toHaveBeenCalledWith({ id: ID }, { phone: null });
+    expect(users.update).toHaveBeenCalledWith({ id: ID, status: Not('DELETED') }, { phone: null });
     expect(result.phone).toBeNull();
   });
 
@@ -85,5 +88,13 @@ describe('ProfileService.update (route 15)', () => {
   it('token còn hạn nhưng user đã bị xóa (UPDATE 0 dòng) -> 401 AUTH_TOKEN_INVALID, như /me', async () => {
     const { service } = setup({ affected: 0 });
     expect(await codeOf(service.update(ID, { fullName: 'An' }))).toBe('AUTH_TOKEN_INVALID');
+  });
+});
+
+describe('ProfileService.update: tài khoản DELETED (v2.9; test 34)', () => {
+  it('UPDATE có điều kiện status <> DELETED; 0 dòng (đã xóa) → 401 như user không còn', async () => {
+    const { service, users } = setup({ affected: 0 });
+    expect(await codeOf(service.update(ID, { fullName: 'X' }))).toBe('AUTH_TOKEN_INVALID');
+    expect(users.update.mock.calls[0][0]).toEqual({ id: ID, status: Not('DELETED') });
   });
 });

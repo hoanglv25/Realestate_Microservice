@@ -322,3 +322,20 @@ describe('GoogleAuthService.login', () => {
     });
   });
 });
+
+describe('GoogleAuthService: tài khoản DELETED (v2.9, C49; test 33)', () => {
+  const deleted = { ...USER, role: 'ADMIN', status: 'DELETED' } as User;
+
+  it('đã liên kết Google nhưng tài khoản đã xóa → 403 IDENTITY_ACCOUNT_DELETED, không cấp phiên', async () => {
+    const { service, auth } = setup({ linked: true, userById: deleted });
+    expect(await codeOf(service.login('t'))).toBe(IdentityError.ACCOUNT_DELETED);
+    expect(auth.issueSession).not.toHaveBeenCalled();
+  });
+
+  it('email trùng tài khoản đã xóa → 403, KHÔNG liên kết, không tạo tài khoản mới', async () => {
+    const { service, manager, auth } = setup({ userByEmail: deleted });
+    expect(await codeOf(service.login('t'))).toBe(IdentityError.ACCOUNT_DELETED);
+    expect(manager.save).not.toHaveBeenCalled();
+    expect(auth.issueSession).not.toHaveBeenCalled();
+  });
+});

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Not } from 'typeorm';
 import { Paginated } from '../../common/response/response-meta';
 import { ListUsersQuery } from '../dto/list-users.query';
 import { UserAdminService } from './user-admin.service';
@@ -23,7 +24,12 @@ describe('UserAdminService.list', () => {
 
   beforeEach(() => {
     repo = new FakeRepo();
-    service = new UserAdminService(repo as never, {} as never);
+    service = new UserAdminService(
+      repo as never,
+      {} as never,
+      {} as never,
+      { setContext: jest.fn(), info: jest.fn(), warn: jest.fn() } as never,
+    );
   });
 
   it('một lần findAndCount: sắp createdAt DESC, id DESC; skip/take theo trang; chỉ select cột của UserDto', async () => {
@@ -40,7 +46,7 @@ describe('UserAdminService.list', () => {
         phone: true,
         createdAt: true,
       },
-      where: {},
+      where: { status: Not('DELETED') }, // v2.9: không trả tài khoản đã xóa (test 35)
       order: { createdAt: 'DESC', id: 'DESC' },
       skip: 20,
       take: 10,
@@ -64,7 +70,7 @@ describe('UserAdminService.list', () => {
 
   it('lọc role thì đưa vào where', async () => {
     await service.list(query({ role: 'LANDLORD' }));
-    expect(repo.calls[0].where).toEqual({ role: 'LANDLORD' });
+    expect(repo.calls[0].where).toEqual({ role: 'LANDLORD', status: Not('DELETED') });
   });
 
   it('trả Paginated: items là UserDto dựng từng trường, kèm page, pageSize, total', async () => {

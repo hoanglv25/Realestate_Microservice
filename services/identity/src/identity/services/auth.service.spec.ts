@@ -408,3 +408,39 @@ describe('AuthService.me', () => {
     expect(await codeOf(service.me(USER.id))).toBe('AUTH_TOKEN_INVALID');
   });
 });
+
+describe('Tài khoản DELETED (v2.9, C49; test 33–34)', () => {
+  const deleted = { ...USER, role: 'ADMIN', status: 'DELETED' } as User;
+  const dto = { email: 'an@example.com', password: 'Mat-khau-1234' };
+
+  it('test 33: đúng mật khẩu → 403 IDENTITY_ACCOUNT_DELETED, không cấp token', async () => {
+    const { service, store } = setup({ user: deleted });
+    expect(await codeOf(service.login(dto))).toBe(IdentityError.ACCOUNT_DELETED);
+    expect(store.tokens.size).toBe(0);
+  });
+
+  it('test 33: SAI mật khẩu vẫn 401 chung (không lộ đã xóa)', async () => {
+    const { service } = setup({ user: deleted, verify: false });
+    expect(await codeOf(service.login(dto))).toBe(IdentityError.INVALID_CREDENTIALS);
+  });
+
+  it('test 34: refresh khi tài khoản đã DELETED → 401, thu hồi họ token vừa xoay', async () => {
+    const { service, store, users } = setup();
+    const first = await service.login({ email: USER.email, password: 'x' });
+    users.findOneBy.mockResolvedValue(deleted);
+
+    expect(await codeOf(service.refresh(first.refreshToken))).toBe(
+      IdentityError.INVALID_REFRESH_TOKEN,
+    );
+    // token mới sinh ra trong lần xoay cũng bị thu hồi: không đổi tiếp được
+    const issued = [...store.tokens.keys()].filter((k) => k !== first.refreshToken);
+    for (const token of issued) {
+      expect(await codeOf(service.refresh(token))).toBe(IdentityError.INVALID_REFRESH_TOKEN);
+    }
+  });
+
+  it('test 34: me của tài khoản đã DELETED → 401 AUTH_TOKEN_INVALID', async () => {
+    const { service } = setup({ user: deleted });
+    expect(await codeOf(service.me(USER.id))).toBe('AUTH_TOKEN_INVALID');
+  });
+});

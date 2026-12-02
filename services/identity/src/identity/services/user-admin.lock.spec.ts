@@ -1,4 +1,4 @@
-import { Not } from 'typeorm';
+import { In, Not } from 'typeorm';
 import { UserAdminService } from './user-admin.service';
 import { IdentityError } from '../errors/identity.errors';
 import type { User } from '../entities/user.entity';
@@ -21,7 +21,12 @@ function setup(opts: { affected?: number; row?: User | null } = {}) {
     findOneBy: jest.fn().mockResolvedValue('row' in opts ? opts.row : ROW),
   };
   const refreshTokens = { revokeAllForUser: jest.fn().mockResolvedValue(1) };
-  const service = new UserAdminService(users as never, refreshTokens as never);
+  const service = new UserAdminService(
+    users as never,
+    refreshTokens as never,
+    {} as never,
+    { setContext: jest.fn(), info: jest.fn(), warn: jest.fn() } as never,
+  );
   return { service, users, refreshTokens };
 }
 
@@ -38,7 +43,8 @@ describe('UserAdminService.lock (test 22)', () => {
 
     expect(users.update).toHaveBeenCalledTimes(1);
     const [where, set] = users.update.mock.calls[0];
-    expect(where).toEqual({ id: TARGET, status: Not('LOCKED') });
+    // v2.9: không khóa tài khoản đã xóa (test 35)
+    expect(where).toEqual({ id: TARGET, status: Not(In(['LOCKED', 'DELETED'])) });
     expect(set).toMatchObject({
       status: 'LOCKED',
       lockedBy: ADMIN,
@@ -126,5 +132,21 @@ describe('UserAdminService.unlock (test 22a)', () => {
     const { service, refreshTokens } = setup({ row: { ...ROW, status: 'ACTIVE' } as User });
     await service.unlock(TARGET);
     expect(refreshTokens.revokeAllForUser).not.toHaveBeenCalled();
+  });
+});
+
+describe('Tài khoản DELETED ở khóa, mở khóa (v2.9, test 35)', () => {
+  const deleted = { ...ROW, role: 'ADMIN', status: 'DELETED' } as User;
+
+  it('khóa tài khoản đã xóa → 404 IDENTITY_USER_NOT_FOUND, không thu hồi phiên', async () => {
+    const { service, refreshTokens } = setup({ affected: 0, row: deleted });
+    expect(await codeOf(service.lock(ADMIN, TARGET, 'x'))).toBe(IdentityError.USER_NOT_FOUND);
+    expect(refreshTokens.revokeAllForUser).not.toHaveBeenCalled();
+  });
+
+  it('mở khóa tài khoản đã xóa → 404, UPDATE chỉ nhắm status = LOCKED nên không hồi sinh', async () => {
+    const { service, users } = setup({ affected: 0, row: deleted });
+    expect(await codeOf(service.unlock(TARGET))).toBe(IdentityError.USER_NOT_FOUND);
+    expect(users.update.mock.calls[0][0]).toEqual({ id: TARGET, status: 'LOCKED' });
   });
 });

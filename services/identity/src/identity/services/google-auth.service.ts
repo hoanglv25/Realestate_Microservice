@@ -10,7 +10,12 @@ import { AuthTokensDto } from '../dto/auth-tokens.dto';
 import { SELF_REGISTER_ROLES, User } from '../entities/user.entity';
 import type { UserRole } from '../entities/user.entity';
 import { UserIdentity } from '../entities/user-identity.entity';
-import { accountLocked, googleTokenInvalid, roleRequired } from '../errors/identity.errors';
+import {
+  accountDeleted,
+  accountLocked,
+  googleTokenInvalid,
+  roleRequired,
+} from '../errors/identity.errors';
 import { AuthService } from './auth.service';
 import { GOOGLE_ID_TOKEN_VERIFIER } from './google-id-token.verifier';
 import type { GoogleIdentity, GoogleIdTokenVerifier } from './google-id-token.verifier';
@@ -71,6 +76,7 @@ export class GoogleAuthService implements OnModuleInit {
 
     const user = await this.resolveUser(google, role);
     if (user.status === 'LOCKED') throw accountLocked(); // dòng 7
+    if (user.status === 'DELETED') throw accountDeleted(); // dòng 7a (v2.9, C49)
     return this.auth.issueSession(user); // dòng 8
   }
 
@@ -117,7 +123,7 @@ export class GoogleAuthService implements OnModuleInit {
    * đặt lại qua route 12. Tài khoản bị khóa thì không liên kết gì (dòng 7).
    */
   private async linkExisting(user: User, google: GoogleIdentity): Promise<User> {
-    if (user.status === 'LOCKED') return user;
+    if (user.status === 'LOCKED' || user.status === 'DELETED') return user; // dòng 7, 7a: không liên kết
     await this.dataSource.transaction(async (manager) => {
       await manager.save(UserIdentity, {
         userId: user.id,

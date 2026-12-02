@@ -54,7 +54,7 @@ export class PasswordResetService {
    */
   async request(email: string): Promise<void> {
     const user = await findUserByEmail(this.users, email);
-    if (!user || user.status === 'LOCKED') return;
+    if (!user || user.status === 'LOCKED' || user.status === 'DELETED') return; // v2.9: không gửi cho tài khoản đã xóa
 
     const token = randomBytes(32).toString('base64url');
     await this.redis.set(this.key(token), user.id, 'EX', this.config.ttlSeconds);

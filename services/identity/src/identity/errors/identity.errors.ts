@@ -16,6 +16,10 @@ export const IdentityError = {
   GOOGLE_TOKEN_INVALID: 'IDENTITY_GOOGLE_TOKEN_INVALID', // 401
   ROLE_REQUIRED: 'IDENTITY_ROLE_REQUIRED', // 400
   CANNOT_LOCK_SELF: 'IDENTITY_CANNOT_LOCK_SELF', // 409
+  ACCOUNT_DELETED: 'IDENTITY_ACCOUNT_DELETED', // 403 (v2.9)
+  NOT_ADMIN_ACCOUNT: 'IDENTITY_NOT_ADMIN_ACCOUNT', // 409 (v2.9)
+  CANNOT_DELETE_SELF: 'IDENTITY_CANNOT_DELETE_SELF', // 409 (v2.9)
+  LAST_ADMIN: 'IDENTITY_LAST_ADMIN', // 409 (v2.9)
 } as const;
 
 export const bankAccountNotFound = (): AppException =>
@@ -75,3 +79,26 @@ export const roleRequired = (): AppException =>
 
 export const cannotLockSelf = (): AppException =>
   new AppException(IdentityError.CANNOT_LOCK_SELF, 'Không thể khóa tài khoản của chính mình', 409);
+
+/** v2.9 (C49): tài khoản đã bị quản trị viên xóa mềm. Login chỉ báo SAU khi đúng mật khẩu (như khóa). */
+export const accountDeleted = (): AppException =>
+  new AppException(IdentityError.ACCOUNT_DELETED, 'Tài khoản đã bị xóa', 403);
+
+/** v2.9: route 18, 19 chỉ áp cho tài khoản ADMIN. */
+export const notAdminAccount = (): AppException =>
+  new AppException(
+    IdentityError.NOT_ADMIN_ACCOUNT,
+    'Chỉ quản lý được tài khoản quản trị viên',
+    409,
+  );
+
+export const cannotDeleteSelf = (): AppException =>
+  new AppException(IdentityError.CANNOT_DELETE_SELF, 'Không thể xóa tài khoản của chính mình', 409);
+
+/** v2.9: xóa sẽ không còn quản trị viên ACTIVE nào. */
+export const lastAdmin = (): AppException =>
+  new AppException(
+    IdentityError.LAST_ADMIN,
+    'Phải còn ít nhất một quản trị viên đang hoạt động',
+    409,
+  );
