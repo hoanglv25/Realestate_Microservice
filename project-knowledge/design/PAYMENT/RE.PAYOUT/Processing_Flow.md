@@ -4,7 +4,7 @@
 |---|---|
 | **Chức năng** | Rút tiền, hoàn tiền, chứng từ, bất biến ví |
 | **Tham chiếu** | `API_Spec.md`, `Component_Class_Design.md`, Báo cáo v2 §3.2.3–3.2.4, Hình 3.5 |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.4 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v1.5 |
 
 ## 1. Rút tiền
 
@@ -30,9 +30,14 @@ sequenceDiagram
     P->>P: BEGIN, receipt (sha256 duy nhất), COMPLETED, WITHDRAW_OUT, balance −=, audit, outbox withdrawal-completed, COMMIT
     P-->>A: 200
     P--)R: payment.withdrawal-completed → đơn WITHDRAWN
+    O->>P: GET /withdrawals/mine
+    P-->>O: lệnh COMPLETED kèm receiptUrl (xem chứng từ)
+    O->>P: POST /withdrawals/:id/confirm-received
+    P->>P: UPDATE owner_confirmed_at (có điều kiện)
+    P-->>O: 200
 ```
 
-Đơn `REFUNDED` (người thuê tự hủy): cùng luồng, rental trả `eligible = true` không cần hai mốc; payment rút phần còn lại sau hoàn 70%; rental chỉ ghi `withdrawn_at`, đơn giữ `REFUNDED`.
+Đơn `REFUNDED` (người thuê tự hủy): cùng luồng, rental trả `eligible = true` không cần bàn giao; payment rút phần còn lại sau hoàn 70%; rental chỉ ghi `withdrawn_at`, đơn giữ `REFUNDED`.
 
 ## 2. Hoàn tiền
 

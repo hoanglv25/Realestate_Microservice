@@ -2,6 +2,38 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v1.5] — 2026-12-02
+
+- **type:** MINOR
+- **author:** Claude (A duyệt kế hoạch 2026-12-02; ghi lại phần payout của PR #53 đã merge)
+- **summary:** Chủ trọ xem chứng từ chuyển khoản (`receiptUrl`) và xác nhận đã nhận tiền của lệnh rút (route 15, cột `owner_confirmed_at`). Chỉ thêm, không đổi route, mã lỗi cũ.
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §1 route 15 `POST /api/v1/withdrawals/:id/confirm-received`, §1.6 | Thêm |
+| 2 | `API_Spec.md` §1.4 route 3, 4: trường `receiptUrl`, `ownerConfirmedAt` | Thêm |
+| 3 | `API_Spec.md` §7 DDL `withdrawal_requests.owner_confirmed_at` | Thêm |
+| 4 | `Component_Class_Design.md` §2 `confirmReceived()`, §4 test 18, 19 | Thêm |
+| 5 | `Processing_Flow.md` §1 bước chủ trọ xem chứng từ, xác nhận | Thêm |
+
+- **Cũ:** chủ trọ không xem được chứng từ quản trị viên tải lên khi hoàn tất lệnh rút; không có mốc chủ trọ nhận tiền.
+- **Mới:** danh sách lệnh rút (route 3, 4) kèm link presigned GET tới chứng từ và `ownerConfirmedAt`; chủ trọ xác nhận đã nhận tiền bằng route 15 (chỉ ghi mốc, không đổi trạng thái, ví, sự kiện). Migration `1765000000000-add-withdrawal-owner-confirmed`.
+- **Lý do:** FE (B) cần cho chủ trọ xem chứng từ (minh bạch BR-17) và nút "đã nhận tiền" để đối soát; code đã merge ở PR #53 trước khi có thiết kế — mục này ghi lại cho khớp (A duyệt 2026-12-02). Nhánh "chưa nhận được" là khiếu nại, ngoài phạm vi (B7).
+
+### File design đã sửa
+
+- `API_Spec.md` §1, §1.4, §1.6, §7
+- `Component_Class_Design.md` §2, §4
+- `Processing_Flow.md` §1
+- Header 3 file: v1.4 → v1.5
+
+### Ảnh hưởng
+
+- payment: `withdrawals.controller.ts`, `withdrawal.service.ts`, `payout-query.service.ts`, `dto/payout.dto.ts`, entity, migration `1765000000000` (đã merge ở PR #53; task này bỏ các `[cần xác nhận]`).
+- Gateway: không đổi (`/api/v1/withdrawals/*` đã định tuyến tới payment, quyền landlord).
+
 ## [v1.4] — 2026-11-28
 
 - **type:** PATCH

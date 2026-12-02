@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/payment/src/payment/` (cấu trúc chung ở `RE.PAYMENT/Component_Class_Design.md §1`) |
 | **Quy ước** | `standards/coding-convention.md §4`, `standards/security-policy.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.4 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v1.5 |
 
 ## 1. Thành phần
 
@@ -35,6 +35,7 @@ classDiagram
       +create(ownerId, depositId) Withdrawal
       +complete(adminId, id, file) Withdrawal
       +fail(adminId, id, reason) Withdrawal
+      +confirmReceived(ownerId, id) Withdrawal
     }
     class RefundService {
       +createForTenant(depositId) Refund
@@ -100,6 +101,8 @@ async complete(adminId: string, id: string, file: Express.Multer.File) {
 | 15 | Route 13, 14: người nhận đã khai / chưa khai | `bankAccount` đầy đủ / `null` |
 | 16 | Chứng từ đổi đuôi (byte đầu không khớp loại), quá cỡ | `400 PAYMENT_RECEIPT_INVALID`, không gọi S3 |
 | 17 | Yêu cầu hoàn cũ `REJECTED`, rental gọi lại | Tạo yêu cầu mới `201` |
+| 18 | Route 3, 4: lệnh có chứng từ / chưa có / không bật S3 | `receiptUrl` là presigned GET / `null` / `null`; vẫn 2 truy vấn mỗi trang |
+| 19 | Route 15: lệnh `COMPLETED` của mình; gọi lại; lệnh `PENDING`; lệnh của người khác | `200` có `ownerConfirmedAt`; `200` mốc không đổi; `409 PAYMENT_PAYOUT_INVALID_STATUS`; `404 PAYMENT_PAYOUT_NOT_FOUND` |
 
 ## 5. Đã chốt
 

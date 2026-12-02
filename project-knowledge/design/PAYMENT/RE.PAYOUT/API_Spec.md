@@ -7,7 +7,7 @@
 | **Quy tắc** | BR-10, BR-12, BR-15, BR-16, BR-17, BR-19 |
 | **Quyết định** | ADR-0009 |
 | **CSDL** | `payment_db`: `admin_wallet`, `wallet_transactions`, `refund_requests`, `withdrawal_requests`, `transfer_receipts`, `audit_log`; S3 bucket `payment-proofs`. `Idempotency-Key` lưu Redis bằng `@Idempotent()` của template, không có bảng `idempotency_keys` (B11) |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.4 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v1.5 |
 
 > Thao tác theo Báo cáo v2 Bảng 3.10. Đường dẫn chốt 2026-11-12 (A6).
 
@@ -29,6 +29,7 @@
 | 12 | `GET /api/v1/admin/audit-logs` | admin | Nhật ký thao tác, phân trang |
 | 13 | `GET /api/v1/admin/withdrawals/:id` | admin | Chi tiết lệnh rút kèm `bankAccount` đầy đủ (§1.5) |
 | 14 | `GET /api/v1/admin/refund-requests/:id` | admin | Chi tiết yêu cầu hoàn kèm `bankAccount` đầy đủ (§1.5) |
+| 15 | `POST /api/v1/withdrawals/:id/confirm-received` | landlord chủ lệnh | Chủ trọ xác nhận đã nhận tiền của lệnh `COMPLETED` (§1.6) |
 
 ### 1.1 Tạo lệnh rút (route 2) — BR-15
 
@@ -78,14 +79,29 @@ Yêu cầu hoàn `FAILED` được hoàn tất lại (Báo cáo: "đơn giữ `R
 | Route | Kết quả |
 |---|---|
 | 1 | `wallet_transactions` có `tenant_id = sub` **hoặc** `owner_id = sub` (BR-19); `{ id, type, amountVnd, depositId, createdAt }`; phân trang `created_at DESC, id DESC` |
-| 3 | Lệnh rút có `owner_id = sub`, mới nhất trước, phân trang |
-| 4, 5 | Lọc `status` tùy chọn, mới nhất trước, phân trang; **không** gọi identity (cấm gọi service trong vòng lặp) |
+| 3 | Lệnh rút có `owner_id = sub`, mới nhất trước, phân trang; mỗi lệnh kèm `receiptUrl`, `ownerConfirmedAt` (§1.6) |
+| 4, 5 | Lọc `status` tùy chọn, mới nhất trước, phân trang; **không** gọi identity (cấm gọi service trong vòng lặp). Route 4 kèm `receiptUrl`, `ownerConfirmedAt` như route 3 |
 | 11 | Một truy vấn: số dư + tổng lệnh rút `PENDING` + tổng yêu cầu hoàn `PENDING_ADMIN`/`FAILED` |
 | 12 | Phân trang, lọc `targetType`, `targetId` tùy chọn, mới nhất trước |
 
 ### 1.5 Chi tiết cho quản trị viên (route 13, 14) — chốt 2026-11-25
 
 Trả chi tiết lệnh kèm `bankAccount: { bankName, accountHolder, accountNumber }` của người nhận (chủ trọ với lệnh rút, người thuê với yêu cầu hoàn), lấy từ `IdentityClient.getBankAccount` **ngay lúc xem**: payment không lưu, không log số đầy đủ. Identity `404` → `bankAccount: null` (người nhận chưa khai; tiền đến muộn thường rơi vào đây: người thuê nhắn quản trị viên qua chat `SUPPORT`). Identity `503`/`504` → chuyển nguyên. Không có lệnh → `404 PAYMENT_PAYOUT_NOT_FOUND`.
+
+### 1.6 Chứng từ và chủ trọ xác nhận đã nhận tiền (route 3, 4, 15) — 2026-12-02, PR #53
+
+- **`receiptUrl`** (route 3, 4): link presigned GET tới tệp chứng từ trong bucket `payment-proofs`, hết hạn theo `S3_PRESIGN_TTL_SECONDS`. Khóa S3 lấy bằng subquery `transfer_receipts.object_key` theo `receipt_id` trong cùng câu đọc trang → mỗi trang vẫn 2 truy vấn; ký URL tại chỗ, không gọi mạng. Lệnh chưa có chứng từ hoặc service không bật S3 → `null`. Chỉ có ở danh sách; route 2, 6, 7, 13, 15 không trả trường này.
+- **`ownerConfirmedAt`**: mốc chủ trọ xác nhận đã nhận tiền (cột `owner_confirmed_at`), `null` khi chưa xác nhận. Chỉ là mốc, không đổi `status`, không đổi ví, không phát sự kiện, không ghi `audit_log` (không phải thao tác quản trị).
+- **Route 15** — thứ tự kiểm tra:
+
+| # | Điều kiện | Kết quả |
+|---|---|---|
+| 1 | Không có lệnh `id` của người gọi (`owner_id = sub`) | `404 PAYMENT_PAYOUT_NOT_FOUND` |
+| 2 | `status ≠ COMPLETED` | `409 PAYMENT_PAYOUT_INVALID_STATUS` |
+| 3 | Đã xác nhận | `200`, mốc không đổi |
+| 4 | Hợp lệ | `UPDATE ... SET owner_confirmed_at = now() WHERE id, owner_id, status = 'COMPLETED', owner_confirmed_at IS NULL RETURNING *` → `200` |
+
+Một truy vấn khi hợp lệ; `UPDATE` 0 dòng thì đọc lại một lần để phân biệt 404/409/200 (tối đa 2 truy vấn). Không cần `Idempotency-Key`: gọi lại cho cùng kết quả.
 
 ## 2. API nội bộ
 
@@ -203,6 +219,7 @@ CREATE TABLE withdrawal_requests (
   reason varchar(500),
   receipt_id uuid,
   processed_by uuid, processed_at timestamptz,
+  owner_confirmed_at timestamptz,                         -- v1.5: chủ trọ xác nhận đã nhận tiền (route 15)
   created_at timestamptz NOT NULL DEFAULT now()
 );
 -- Mỗi đơn chỉ rút một lần (BR-16)
