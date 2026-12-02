@@ -30,7 +30,7 @@ Nhóm chốt 2026-11-12. Điểm lệch chủ ý so với Báo cáo v2 được 
 | # | Báo cáo v2 | Nguồn khác đang ghi | Ảnh hưởng | Quyết định |
 |---|---|---|---|---|
 | B1 | Không bắt buộc xem nhà trước khi cọc | `nghiep-vu-dat-coc-payos.md`: bắt buộc viewing `VERIFIED` | `RE.DEPOSIT_SAGA` || Giữ Báo cáo |
-| B2 | Có bước quản trị viên bàn giao + chủ trọ xác nhận (BR-11) | `nghiep-vu`: bỏ bước này | `RE.DEPOSIT_LIFECYCLE` || Giữ Báo cáo |
+| B2 | Có bước quản trị viên bàn giao + chủ trọ xác nhận (BR-11) | `nghiep-vu`: bỏ bước này | `RE.DEPOSIT_LIFECYCLE` || ~~Giữ Báo cáo~~ **Đổi 2026-12-02 (A): bỏ bước chủ trọ xác nhận, giữ bước quản trị viên bàn giao; sửa báo cáo cuối kỳ** (mục D) |
 | B3 | Hoàn 70% trong 48 giờ, quản trị viên chuyển khoản tay | `nghiep-vu`: hoàn vào ví người thuê ngay; chủ trọ hủy hoàn 100%; hồ sơ + duyệt 48 giờ | `RE.PAYOUT` || Giữ Báo cáo |
 | B4 | Tự giải ngân 3 ngày sau thanh toán | `nghiep-vu`: `move_in_date + 3 ngày` | `RE.DEPOSIT_LIFECYCLE` || Giữ Báo cáo |
 | B5 | Ví trung gian một tài khoản + `wallet_transactions` | `nghiep-vu`, `erd-he-thong.md`: sổ kép, ví từng người dùng | `RE.PAYOUT` DDL || Giữ Báo cáo |
@@ -210,3 +210,4 @@ Mỗi mục có chi tiết ở mục "Điểm [cần xác nhận]" cuối tài l
 | 2026-11-30 | C38: vhost RabbitMQ cho test (A chốt) | Phương án (i): `rabbitmq-init` tạo vhost `RABBITMQ_TEST_VHOST` (mặc định `realestate_test`), cấp quyền `RABBITMQ_USER`, nạp `definitions.json`; `setup-infra-env.ts` của template + 6 service dùng vhost này; `check-infra` kiểm vhost. Đóng tech-debt #30 |
 | 2026-12-01 | C39: WebSocket thông báo (A chốt) | Server và client chỉ transport `websocket`; không CORS (trình duyệt không áp CORS cho WebSocket, token trong `auth.token` không phải cookie); `socket.io-client@4.8.4` devDependency notification cho test thật và trang test local. Đẩy sau commit qua `AfterCommit` (`RE.MESSAGING` v1.3) |
 | 2026-12-01 | C41: tài khoản người thuê cho đo tải và kết quả đo (A chốt) | `seed:users` nhận `SEED_LOAD_TENANTS` (0–200) tạo `k6-tenant-NNN@seed.realestate.local`, id `b1000000-0000-4000-8000-…`; kết quả thô k6 + ảnh chụp dữ liệu commit vào `infra/k6/results/` | `RE.IDENTITY` v2.8, T6.1 |
+| 2026-12-02 | B2: bỏ bước chủ trọ xác nhận đơn (A chốt, sau PR #53) | Đơn hiện ở phía chủ trọ ngay khi quản trị viên bàn giao; rút đơn `RELEASED` chỉ cần đã bàn giao. Xóa route `POST /deposits/:id/acknowledge`, cột `deposits.seller_acknowledged_at`, lý do `NOT_ACKNOWLEDGED`, mã `RENTAL_NOT_HANDED_OVER`. `RE.DEPOSIT_LIFECYCLE` v2.0, `RE.DEPOSIT_SAGA` v2.0; báo cáo cuối kỳ sửa BR-11, BR-15, Bảng 3.5, Bảng 3.9 |
