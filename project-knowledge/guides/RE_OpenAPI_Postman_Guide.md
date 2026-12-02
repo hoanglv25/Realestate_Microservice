@@ -83,7 +83,7 @@ pnpm contracts:check
 | 17 | Webhook hợp lệ lần hai | `200` | Ví không đổi | T10 |
 | 18 | Chủ trọ xóa tin `DEPOSITED` | `409` | `LISTING_HAS_ACTIVE_DEPOSIT` | T18 |
 | | **04 Vòng đời** | | | |
-| 19 | Admin bàn giao, chủ trọ xác nhận | `200` | | |
+| 19 | Admin bàn giao; chủ trọ thấy đơn trong `GET /deposits/mine` | `200` | | |
 | 20 | Chủ trọ rút khi chưa `RELEASED` | `409` | `PAYMENT_WITHDRAWAL_NOT_ELIGIBLE` | T13 |
 | 21 | Người thuê nhận phòng | `200` | `RELEASED` | |
 | 22 | Yêu cầu hoàn sau khi nhận phòng | `409` | `RENTAL_INVALID_TRANSITION` | T11 |

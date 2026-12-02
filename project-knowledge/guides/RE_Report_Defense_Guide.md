@@ -84,7 +84,7 @@ Theo Báo cáo v2 Bảng 6.2. Mở sẵn: terminal, Postman, RabbitMQ UI, psql, 
 | 1 | `infra:up`, `infra:check`, khởi động service và đường hầm | Một lệnh; thời gian sẵn sàng |
 | 2 | Người thuê đăng nhập, tìm tin theo bán kính, đặt lịch xem | `correlationId` |
 | 3 | Đặt cọc, thanh toán payOS thử nghiệm | Đơn `PAID`, BĐS `DEPOSITED`, `DEPOSIT_IN`, thông báo |
-| 4 | Admin bàn giao, chủ trọ xác nhận, người thuê nhận phòng | `RELEASED`, `RENTED` |
+| 4 | Admin bàn giao (chủ trọ thấy đơn ngay), người thuê nhận phòng | `RELEASED`, `RENTED` |
 | 5 | Chủ trọ rút, admin tải chứng từ | `WITHDRAWN`, `WITHDRAW_OUT`, số dư ví |
 | 6 | Đơn khác: không thanh toán, `HOLD_TTL_SECONDS=60` | Link hủy; `EXPIRED`; `AVAILABLE` |
 | 7 | Đơn khác: yêu cầu hoàn trong 48 giờ | 70%; `REFUNDED` sau chứng từ |
