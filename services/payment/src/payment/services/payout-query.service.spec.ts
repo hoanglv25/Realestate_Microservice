@@ -196,7 +196,7 @@ describe('PayoutQueryService (RE.PAYOUT §1.4, §1.5)', () => {
   });
 });
 
-describe('Lệnh rút kèm chứng từ [cần xác nhận]', () => {
+describe('Lệnh rút kèm chứng từ — route 3, 4, test 18 (RE.PAYOUT v1.5)', () => {
   it('có chứng từ và bật S3 → receiptUrl ký từ bucket payment-proofs; không có → null', async () => {
     const db = fakeDb([
       [
@@ -223,6 +223,21 @@ describe('Lệnh rút kèm chứng từ [cần xác nhận]', () => {
       ownerConfirmedAt: null,
     });
     expect(r.items[1].receiptUrl).toBeNull();
+    expect(db.calls).toHaveLength(2);
+  });
+
+  it('không bật S3 (StorageService không có) → route 4 vẫn trả lệnh, receiptUrl null; 2 truy vấn', async () => {
+    const db = fakeDb([
+      [
+        /^SELECT \*, \(SELECT object_key/,
+        () => [{ ...wRow, status: 'COMPLETED', receipt_id: 'R1', receipt_key: 'receipts/abc.png' }],
+      ],
+      [/^SELECT count\(\*\)/, () => [{ total: '1' }]],
+    ]);
+    const svc = new PayoutQueryService(db.dataSource as never, {} as never);
+    const r = await svc.adminWithdrawals(page(ListWithdrawalsQuery));
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0].receiptUrl).toBeNull();
     expect(db.calls).toHaveLength(2);
   });
 });

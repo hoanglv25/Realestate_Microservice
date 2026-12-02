@@ -69,7 +69,7 @@ export class WithdrawalsController {
   @Roles('LANDLORD')
   @ApiOperation({
     summary:
-      'Chủ trọ xác nhận đã nhận tiền của lệnh rút đã hoàn tất (gọi lại vẫn 200) [cần xác nhận]',
+      'Route 15 — Chủ trọ xác nhận đã nhận tiền của lệnh rút đã hoàn tất (gọi lại vẫn 200; RE.PAYOUT §1.6)',
   })
   @ApiEnvelope(WithdrawalDto)
   @ApiNotFoundResponse({

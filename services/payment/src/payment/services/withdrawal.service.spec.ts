@@ -322,7 +322,7 @@ describe('WithdrawalService.fail (route 7, §1.3)', () => {
   });
 });
 
-describe('WithdrawalService.confirmReceived (chủ trọ xác nhận đã nhận tiền) [cần xác nhận]', () => {
+describe('WithdrawalService.confirmReceived — route 15, test 19 (RE.PAYOUT v1.5)', () => {
   it('lệnh COMPLETED của mình → một câu UPDATE có điều kiện, trả mốc owner_confirmed_at', async () => {
     const at = new Date('2026-12-02T03:00:00Z');
     const a = setup([

@@ -41,7 +41,7 @@ export const providerUnavailable = (): AppException =>
 
 // --- Payout (`RE.PAYOUT/API_Spec.md §5`) ---
 
-/** `missing`: lý do rental trả (`NOT_RELEASED`, `NOT_HANDED_OVER`, `NOT_ACKNOWLEDGED`); rỗng khi số tiền rút bằng 0. */
+/** `missing`: lý do rental trả (`NOT_RELEASED`, `NOT_HANDED_OVER`); rỗng khi số tiền rút bằng 0. */
 export const withdrawalNotEligible = (missing: string[] = []): AppException =>
   new AppException(PaymentError.WITHDRAWAL_NOT_ELIGIBLE, 'Đơn chưa đủ điều kiện rút tiền', 409, {
     missing,

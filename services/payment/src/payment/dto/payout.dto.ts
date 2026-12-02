@@ -88,7 +88,7 @@ export class WithdrawalDto {
     type: String,
     format: 'date-time',
     nullable: true,
-    description: 'Chủ trọ xác nhận đã nhận tiền [cần xác nhận]',
+    description: 'Chủ trọ xác nhận đã nhận tiền (route 15, RE.PAYOUT §1.6)',
   })
   ownerConfirmedAt!: string | null;
   @ApiPropertyOptional({

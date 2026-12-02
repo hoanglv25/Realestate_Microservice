@@ -203,7 +203,7 @@ export class WithdrawalService {
   /**
    * Chủ trọ xác nhận đã nhận tiền của lệnh rút đã hoàn tất (quản trị viên đã chuyển khoản kèm chứng từ).
    * Một câu UPDATE có điều kiện; gọi lại vẫn trả lệnh, mốc không đổi. Lệnh không có / không thuộc người gọi → 404;
-   * chưa COMPLETED → 409. [cần xác nhận] chưa có trong RE.PAYOUT, thêm theo yêu cầu FE (B).
+   * chưa COMPLETED → 409. Route 15, `RE.PAYOUT` v1.5 §1.6: chỉ ghi mốc, không đổi ví, không sự kiện, không `audit_log`.
    */
   async confirmReceived(ownerId: string, id: string): Promise<WithdrawalDto> {
     const rows = updatedRows<WithdrawalRow>(
