@@ -134,7 +134,7 @@ Route 10 (hoàn `FAILED`) không phát sự kiện.
 | `PAYMENT_PAYOUT_NOT_FOUND` | 404 | Không tìm thấy lệnh chi | | Đề xuất |
 | `PAYMENT_PAYOUT_INVALID_STATUS` | 409 | Lệnh chi không ở trạng thái xử lý được | | Đề xuất |
 | `PAYMENT_RECEIPT_INVALID` | 400 | Chứng từ không hợp lệ | BR-17 | Đề xuất |
-| `PAYMENT_RECEIPT_ALREADY_USED` | 409 | Chứng từ đã được dùng cho lệnh khác | BR-17 | Đề xuất |
+| `PAYMENT_RECEIPT_ALREADY_USED` | 409 | Không được dùng lại ảnh bill của lệnh chuyển khác — tải bill của chính lần chuyển này | BR-17 | Đề xuất |
 | `PAYMENT_WALLET_INSUFFICIENT` | 409 | Số dư ví trung gian không đủ | NFR01 | Đề xuất |
 | `PAYMENT_ORDER_NOT_PAID` | 409 | Đơn chưa được thanh toán | | Đề xuất |
 
