@@ -2,6 +2,29 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v1.5] — 2026-12-02
+
+- **type:** PATCH
+- **author:** hoang.lv (A), sửa lỗi B1, B2 phát hiện khi review PR #54
+- **summary:** Id không phân biệt hoa thường; kiểm quyền `typing` có nhớ và có giới hạn.
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §1 route 1; §3 dòng "Sự kiện client → server" | Sửa |
+| 2 | `Component_Class_Design.md` §2 `ChatGateway`; §3 test 9, 10 | Sửa, Thêm |
+| 3 | `Processing_Flow.md` §5 số truy vấn `typing` | Sửa |
+
+- **Cũ:** `participantId` so chuỗi nguyên văn: id của chính mình viết hoa lọt kiểm "tự nhắn" → trả nhầm hội thoại khác hoặc `500` (trùng khóa chính người tham gia). `typing` ghi mốc chặn spam trước khi kiểm quyền, theo từng `conversationId`: gửi UUID ngẫu nhiên liên tục thì mỗi gói một truy vấn và bộ nhớ socket phình không giới hạn.
+- **Mới:** `participantId`, `listingId`, `conversationId` của `typing` đưa về chữ thường. `typing`: nhớ tối đa 100 hội thoại đã kiểm mỗi socket; chưa nhớ thì tra DB tối đa 5 lần/giây mỗi socket; mốc chặn spam chỉ ghi sau khi qua kiểm quyền.
+- **Lý do:** đúng hành vi đã thiết kế (không tự nhắn cho mình, chặn spam); chặn một đường tốn DB không giới hạn.
+
+### Ảnh hưởng
+
+- notification: `chat.dto.ts`, `chat-rules.ts`, `chat.gateway.ts`. Không đổi route, mã lỗi, contracts, migration.
+- Web: không đổi.
+
 ## [v1.4] — 2026-12-02
 
 - **type:** PATCH

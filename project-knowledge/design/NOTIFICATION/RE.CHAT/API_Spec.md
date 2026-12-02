@@ -6,7 +6,7 @@
 | **Service** | `notification` (cổng 3005) |
 | **Quy tắc** | BR-19; FR07 |
 | **CSDL** | `notification_db`: `conversations`, `conversation_participants`, `messages` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v1.4 (Đỗ Trung Thông: v1.3 đang nhập, đã xem, online; v1.4 admin mở hội thoại hỗ trợ là tham gia) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v1.5 (Đỗ Trung Thông: v1.3 đang nhập, đã xem, online; v1.4 admin mở hội thoại hỗ trợ là tham gia; v1.5 id không phân biệt hoa thường, giới hạn tra quyền `typing`) |
 
 > Báo cáo v2 Bảng 3.11 nêu bốn thao tác: xem hội thoại và tin nhắn, gửi tin nhắn (đẩy qua WebSocket), `403` nếu không tham gia. Đường dẫn chốt 2026-11-12 (A6); loại hội thoại chốt 2026-11-16.
 
@@ -14,7 +14,7 @@
 
 | # | Method, đường dẫn | Quyền | Kết quả |
 |---|---|---|---|
-| 1 | `POST /api/v1/conversations` | user | Mở hội thoại. Body `{ type: 'TENANT_LANDLORD', participantId, listingId? }` hoặc `{ type: 'SUPPORT' }`. Đã có cùng cặp + tin → `200` hội thoại cũ |
+| 1 | `POST /api/v1/conversations` | user | Mở hội thoại. Body `{ type: 'TENANT_LANDLORD', participantId, listingId? }` hoặc `{ type: 'SUPPORT' }`. Đã có cùng cặp + tin → `200` hội thoại cũ. `participantId`, `listingId` không phân biệt hoa thường (đưa về chữ thường trước khi kiểm, v1.5): id của chính mình viết hoa vẫn → `400 NOTIFICATION_SELF_CONVERSATION` |
 | 2 | `GET /api/v1/conversations` | user | Hội thoại của tôi, sắp theo tin nhắn mới nhất; admin thấy thêm mọi `SUPPORT`; kèm `participants[{ userId, fullName, lastReadAt, online }]` (tên từ `user_snapshots`, thiếu → `"Người dùng"`; `online` từ kết nối socket hiện có) và `unreadCount` (tin của người khác sau `lastReadAt` của tôi; admin chưa tham gia `SUPPORT` → đếm mọi tin của người khác) (v1.3) |
 | 3 | `GET /api/v1/conversations/:id/messages` | người tham gia | Phân trang, mới nhất trước; không tham gia → `403 NOTIFICATION_CONVERSATION_FORBIDDEN` |
 | 4 | `POST /api/v1/conversations/:id/messages` | người tham gia | `201`; body `{ text }` 1–2000 ký tự; đẩy WebSocket tới người còn lại. Hội thoại `SUPPORT`: admin gửi tin đầu tiên được thêm vào `conversation_participants`. Người gửi coi như đã đọc tới tin của mình (`last_read_at` = giờ tin) |
@@ -36,7 +36,7 @@
 | Xác thực | `auth.token` = access token khi kết nối; sai → ngắt. Kiểm ở bước bắt tay (middleware `server.use`, T4.4a): thiếu/sai/hết hạn → client nhận `connect_error`, `err.data.code` = `AUTH_TOKEN_MISSING` / `AUTH_TOKEN_INVALID` / `AUTH_TOKEN_EXPIRED` (mã có sẵn, không thêm mã mới) |
 | Phòng | `user:<userId>` (thông báo, và mọi sự kiện chat tới từng người tham gia — C40 phương án (a), chốt 2026-12-02), `role:ADMIN` (thông báo theo vai trò; sự kiện chat của hội thoại `SUPPORT` để admin chưa tham gia cũng thấy) |
 | Sự kiện server → client | `notification`; chat: `message` (`MessageDto`), `typing` `{ conversationId, userId, isTyping }`, `read` `{ conversationId, userId, lastReadAt }`, `presence` `{ userId, online, lastSeenAt }` (v1.3) |
-| Sự kiện client → server (v1.3) | Chỉ `typing` `{ conversationId: uuid, isTyping: boolean }`: chuyển tiếp cho người còn lại, **không ghi DB**. Bỏ qua lặng lẽ khi dữ liệu sai hoặc người gửi không đọc được hội thoại. Chặn spam: `isTyping = true` tối đa 1 lần/giây mỗi socket mỗi hội thoại; `false` luôn đi qua |
+| Sự kiện client → server (v1.3) | Chỉ `typing` `{ conversationId: uuid, isTyping: boolean }`: chuyển tiếp cho người còn lại, **không ghi DB**. Bỏ qua lặng lẽ khi dữ liệu sai hoặc người gửi không đọc được hội thoại. Chặn spam: `isTyping = true` tối đa 1 lần/giây mỗi socket mỗi hội thoại (mốc chỉ ghi khi đã qua kiểm quyền); `false` luôn đi qua. Kiểm quyền (v1.5): mỗi socket nhớ tối đa 100 hội thoại đã kiểm được đọc, hội thoại đã nhớ không tra DB lại; hội thoại chưa nhớ tra DB tối đa 5 lần/giây mỗi socket, quá thì bỏ qua lặng lẽ. `conversationId` đưa về chữ thường |
 | Gửi tin | Qua REST route 4, không nhận tin qua socket (một đường ghi). Socket chỉ nhận tín hiệu tạm `typing` |
 | Trạng thái online (v1.3) | Online = người dùng có ≥ 1 socket đang mở (đếm trong bộ nhớ, một instance). Socket đầu tiên mở / socket cuối cùng đóng → đẩy `presence` tới `user:<id>` của những người cùng hội thoại (1 truy vấn). `lastSeenAt` chỉ giữ trong bộ nhớ, mất khi khởi động lại |
 | Thành phần chat (v1.3) | `src/chat/realtime/chat.gateway.ts`: `@WebSocketGateway` cùng `path: '/ws'`, cùng cổng → NestJS dùng chung server Socket.IO với `RealtimeGateway` (một kết nối, middleware kiểm token của T4.4a áp cho cả hai). Không sửa `RealtimeGateway` |

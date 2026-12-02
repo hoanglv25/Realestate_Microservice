@@ -4,7 +4,7 @@
 |---|---|
 | **Chức năng** | Mở hội thoại, gửi và nhận tin, kênh hỗ trợ |
 | **Tham chiếu** | `API_Spec.md`, `Component_Class_Design.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v1.4 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v1.5 |
 
 ## 1. Gửi tin
 
@@ -65,4 +65,4 @@ Người dùng mở hội thoại `SUPPORT` để hỏi quản trị viên, ví 
 
 ## 5. Số truy vấn
 
-Gửi tin: kiểm người tham gia (1) + insert + update tin cuối + update đã đọc của người gửi (3) = 4 (ngưỡng ghi 6). Danh sách tin: 2. Danh sách hội thoại: 3 (`unreadCount` tính trong truy vấn trang). Đánh dấu đã đọc: kiểm (1) + update (1) = 2. `typing`: 1 (kiểm quyền), không ghi. Online/offline: 1 (người cùng hội thoại), chỉ khi chuyển 0 ↔ 1 socket.
+Gửi tin: kiểm người tham gia (1) + insert + update tin cuối + update đã đọc của người gửi (3) = 4 (ngưỡng ghi 6). Danh sách tin: 2. Danh sách hội thoại: 3 (`unreadCount` tính trong truy vấn trang). Đánh dấu đã đọc: kiểm (1) + update (1) = 2. `typing`: 1 (kiểm quyền) ở lần đầu mỗi hội thoại mỗi socket, sau đó 0 (nhớ trong `socket.data`, v1.5); hội thoại chưa nhớ tối đa 5 truy vấn/giây mỗi socket; không ghi. Online/offline: 1 (người cùng hội thoại), chỉ khi chuyển 0 ↔ 1 socket.
