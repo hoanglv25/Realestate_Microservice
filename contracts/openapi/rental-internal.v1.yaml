@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: rental-service, API nội bộ
-  version: 2.1.0
+  version: 2.2.0
   description: |
     API chỉ dành cho service khác gọi (không qua api-gateway, không có prefix /api/v1).
     Response theo khung chung của template: thành công `{ data, meta }`, lỗi `{ error, meta }`.
@@ -11,9 +11,11 @@ info:
     Thay `GET /internal/reservations/{id}` của luồng reservation cũ (chưa service nào gọi,
     xóa theo quyết định A7, B8 ngày 2026-11-12).
 
-    Điều kiện rút (BR-15, sửa 2026-11-12):
-    - `RELEASED`: đủ được khi có cả mốc bàn giao và mốc chủ trọ xác nhận.
-    - `REFUNDED` (người thuê tự hủy): luôn đủ, không cần hai mốc; chủ trọ rút phần còn lại sau hoàn 70%.
+    Điều kiện rút (BR-15, sửa 2026-11-12 và 2026-12-02):
+    - `RELEASED`: đủ khi đã có mốc bàn giao (`NOT_HANDED_OVER` nếu chưa).
+    - `REFUNDED` (người thuê tự hủy): luôn đủ, không cần bàn giao; chủ trọ rút phần còn lại sau hoàn 70%.
+    v2.2.0 (2026-12-02, B2): bỏ giá trị `NOT_ACKNOWLEDGED` khỏi `missing` vì bỏ bước chủ trọ xác nhận đơn.
+    Thu hẹp giá trị trả về, không đổi trường; rental đã ngừng trả giá trị này từ PR #53, payment chỉ chuyển tiếp chuỗi.
     - Trạng thái khác: không đủ, `missing = [NOT_RELEASED]`.
     Payment tự tính số tiền rút và tự kiểm "không có lệnh rút hay hoàn đang mở" (RE.PAYOUT §1.1).
 servers:
@@ -185,7 +187,7 @@ components:
           type: array
           uniqueItems: true
           items:
-            enum: [NOT_RELEASED, NOT_HANDED_OVER, NOT_ACKNOWLEDGED]
+            enum: [NOT_RELEASED, NOT_HANDED_OVER]
           description: Điều kiện còn thiếu; rỗng khi `eligible = true`
     WithdrawalEligibilityResponse:
       type: object
