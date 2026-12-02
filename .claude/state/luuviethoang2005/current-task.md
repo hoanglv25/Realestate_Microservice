@@ -70,3 +70,7 @@ Bám `RE.IDENTITY` v2.9. Playbook TDD bật: unit RED → GREEN cho từng hành
 **Số truy vấn** (ghi ≤ 6): tạo 1; sửa ≤ 3; xóa 3 trong transaction. Danh sách giữ ≤ 2.
 
 **Kiểm chứng:** lệnh ở `PHASE-2.md` T2.12. Không cần `pnpm add`.
+
+## Blockers / Ghi chú
+- Kiểm chứng compose qua gateway 2026-12-02 (người dùng đưa tài khoản ADMIN dev): migration `1732000000003` chạy trên DB dev bằng `migration:run`; build lại `re-identity`, `re-listing` từ nhánh này; script `verify-gateway.mjs` (scratchpad) 29/29 PASS: T2.11 (lọc 3 trạng thái, thứ tự, 400, 401) và T2.12 (tạo 201 + gọi lại cùng khóa, thiếu khóa 400, `role` 400, trùng email 409, đăng nhập được, sửa 200, TENANT 409, tự xóa 409, xóa 204, đăng nhập lại 403, refresh 401, danh sách không còn, sửa 404, xóa lại 204, không token 401). Chưa thử token LANDLORD qua gateway (không có mật khẩu chủ trọ; đã có ở test 36). DB dev còn tài khoản `t212-verify-4112fd3c@example.com` trạng thái `DELETED`.
+- Log identity có cảnh báo `query failed` kèm email + hash khi `INSERT` trùng email: hành vi có từ trước, ghi tech-debt #32.

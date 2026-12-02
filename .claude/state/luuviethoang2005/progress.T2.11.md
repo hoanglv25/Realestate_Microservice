@@ -20,3 +20,6 @@ percent: 75
 
 ## Blockers
 - Cần mật khẩu tài khoản ADMIN và một LANDLORD seed (hoặc người dùng tự chạy lệnh kiểm chứng)
+
+## Kiểm chứng compose (2026-12-02, làm trong phiên T2.12)
+- Qua gateway, token ADMIN: `?approvalStatus=PENDING_REVIEW` 200, 7 tin đều chờ duyệt, cũ nhất trước; không lọc 200 (34 tin, 3 trạng thái), mới nhất trước; `APPROVED` 26, `REJECTED` 1; `FOO` 400; không token, token giả 401. Token LANDLORD → 403 chưa thử qua gateway (không có mật khẩu chủ trọ; đã có ở test 58).
