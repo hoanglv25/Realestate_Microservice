@@ -11,11 +11,25 @@ import { PinoLogger } from 'nestjs-pino';
 import type { Server, Socket } from 'socket.io';
 import type { AuthUser } from '../../common/auth/authenticated-user';
 import { userRoom } from '../../notification/realtime/realtime.gateway';
-import { allowTyping, messageRooms, parseTyping } from '../domain/chat-rules';
+import {
+  allowLookup,
+  allowTyping,
+  messageRooms,
+  parseTyping,
+  rememberReadable,
+} from '../domain/chat-rules';
 import { ConversationService } from '../services/conversation.service';
 import { PresenceService } from '../services/presence.service';
 
-type ChatSocketData = { user?: AuthUser; typingAt?: Map<string, number> };
+type ChatSocketData = {
+  user?: AuthUser;
+  /** Mốc `typing = true` gần nhất theo hội thoại; chỉ có hội thoại đã qua kiểm quyền (v1.5). */
+  typingAt?: Map<string, number>;
+  /** Hội thoại đã kiểm được đọc → phòng nhận `typing`, tối đa `TYPING_READABLE_CACHE_MAX` (v1.5). */
+  readable?: Map<string, string[]>;
+  /** Mốc các lần tra DB kiểm quyền trong 1 giây gần nhất (v1.5). */
+  lookups?: number[];
+};
 
 /**
  * Phần socket của chat (`RE.CHAT/API_Spec.md §3`, v1.3): đang nhập và online/offline.
@@ -66,26 +80,43 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   /**
    * `typing` `{ conversationId, isTyping }` → `{ conversationId, userId, isTyping }` tới người còn lại.
-   * Dữ liệu sai, bị chặn spam, hội thoại không có hoặc không đọc được → bỏ qua lặng lẽ (không trả lỗi cho client).
+   * Dữ liệu sai, hết lượt tra quyền, bị chặn spam, hội thoại không có hoặc không đọc được → bỏ qua lặng lẽ.
+   *
+   * v1.5 (B2): kiểm quyền TRƯỚC khi ghi mốc chặn spam. Hội thoại đã kiểm được nhớ kèm phòng nhận trong
+   * `socket.data.readable` (không tra DB lại; người tham gia không bị xóa, admin mới tham gia `SUPPORT` đã ở
+   * `role:ADMIN`, nên phòng nhớ không lỗi thời); hội thoại chưa nhớ chỉ được tra tối đa `TYPING_LOOKUPS_PER_SECOND`
+   * lần/giây mỗi socket, nên gửi UUID ngẫu nhiên liên tục không thành một truy vấn mỗi gói, và `typingAt` không phình
+   * theo id rác.
    */
   @SubscribeMessage('typing')
   async onTyping(@ConnectedSocket() socket: Socket, @MessageBody() body: unknown): Promise<void> {
     const data = socket.data as ChatSocketData;
     const input = parseTyping(body);
-    if (!data.user || !input) return;
+    const user = data.user;
+    if (!user || !input) return;
+    const { conversationId, isTyping } = input;
     data.typingAt ??= new Map();
-    if (!allowTyping(data.typingAt, input.conversationId, input.isTyping, Date.now())) return;
-    try {
-      const c = await this.conversations.assertCanRead(data.user, input.conversationId);
-      const others = c.participantIds.filter((id) => id !== data.user!.sub);
-      const rooms = messageRooms(c.type, others);
-      // socket.to: không gửi lại socket đang gõ (tab khác của chính người gõ trong role:ADMIN tự bỏ qua theo userId)
-      if (rooms.length > 0) {
-        socket.to(rooms).emit('typing', { ...input, userId: data.user.sub });
+    data.readable ??= new Map();
+    data.lookups ??= [];
+
+    let rooms = data.readable.get(conversationId);
+    if (rooms === undefined) {
+      if (!allowLookup(data.lookups, Date.now())) return;
+      try {
+        const c = await this.conversations.assertCanRead(user, conversationId);
+        rooms = messageRooms(
+          c.type,
+          c.participantIds.filter((id) => id !== user.sub),
+        );
+      } catch {
+        return; // 404/403: người gửi không có quyền với hội thoại này → bỏ qua
       }
-    } catch {
-      // 404/403: người gửi không có quyền với hội thoại này → bỏ qua
+      const evicted = rememberReadable(data.readable, conversationId, rooms);
+      if (evicted !== undefined) data.typingAt.delete(evicted);
     }
+    if (!allowTyping(data.typingAt, conversationId, isTyping, Date.now())) return;
+    // socket.to: không gửi lại socket đang gõ (tab khác của chính người gõ trong role:ADMIN tự bỏ qua theo userId)
+    if (rooms.length > 0) socket.to(rooms).emit('typing', { ...input, userId: user.sub });
   }
 
   /** Báo online/offline cho người cùng hội thoại (1 truy vấn, chỉ khi chuyển 0 ↔ 1 socket). Lỗi chỉ log. */

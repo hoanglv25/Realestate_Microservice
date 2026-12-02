@@ -13,6 +13,10 @@ export const UNKNOWN_USER_NAME = 'Người dùng';
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 
+/** v1.5 (B1): UUID không phân biệt hoa thường; đưa về chữ thường để so được với `sub` của JWT và khóa mở hội thoại. */
+const lower = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string' ? value.toLowerCase() : value;
+
 /**
  * Body `POST /conversations` (route 1): `{ type: 'TENANT_LANDLORD', participantId, listingId? }` hoặc
  * `{ type: 'SUPPORT' }`.
@@ -24,11 +28,13 @@ export class OpenConversationDto {
 
   @ApiPropertyOptional({ format: 'uuid', description: 'Bắt buộc với TENANT_LANDLORD' })
   @ValidateIf((o: OpenConversationDto) => o.type === 'TENANT_LANDLORD')
+  @Transform(lower)
   @IsUUID(undefined, { message: 'participantId phải là UUID' })
   participantId?: string;
 
   @ApiPropertyOptional({ format: 'uuid', description: 'Tin đăng đang hỏi (TENANT_LANDLORD)' })
   @IsOptional()
+  @Transform(lower)
   @IsUUID(undefined, { message: 'listingId phải là UUID' })
   listingId?: string;
 }

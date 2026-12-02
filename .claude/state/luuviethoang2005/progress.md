@@ -22,3 +22,10 @@ percent: 90
 
 ## Blockers
 _không có_
+
+## Sửa B1, B2 chat (2026-12-02)
+- [x] RE.CHAT v1.5 (thiết kế trước code, CHANGELOG)
+- [x] B1: `participantId`, `listingId` về chữ thường (`chat.dto.ts`) — unit `chat.dto.spec.ts` 2/2
+- [x] B2: `typing` kiểm quyền có nhớ + giới hạn tra (`chat-rules.ts`, `chat.gateway.ts`) — unit `chat-rules.spec.ts` 12/12, `chat.gateway.spec.ts` 4/4
+- [x] notification `test` 272/272, `test:e2e` 116/116
+- [x] `test:infra` 62/62 (chat 17/17, test 9, 10)

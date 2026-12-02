@@ -195,6 +195,33 @@ describe('T4.4 chat (Postgres + Socket.IO thật)', () => {
       expect(missing.body.error.code).toBe('VALIDATION_FAILED');
     });
 
+    it('test 9 (v1.5, B1): id viết hoa -> chính mình vẫn 400 SELF; người khác ra cùng hội thoại', async () => {
+      const tenant = user('TENANT');
+      const owner = user('LANDLORD');
+      const self = await open(tenant, {
+        type: 'TENANT_LANDLORD',
+        participantId: tenant.id.toUpperCase(),
+      });
+      expect(self.status).toBe(400);
+      expect(self.body.error.code).toBe('NOTIFICATION_SELF_CONVERSATION');
+
+      const listingId = randomUUID();
+      const first = await open(tenant, {
+        type: 'TENANT_LANDLORD',
+        participantId: owner.id,
+        listingId,
+      });
+      expect(first.status).toBe(201);
+      const upper = await open(tenant, {
+        type: 'TENANT_LANDLORD',
+        participantId: owner.id.toUpperCase(),
+        listingId: listingId.toUpperCase(),
+      });
+      expect(upper.status).toBe(200);
+      expect(upper.body.data.id).toBe(first.body.data.id);
+      expect(upper.body.data.listingId).toBe(listingId);
+    });
+
     it('không có token -> 401', async () => {
       const res = await t.http().post('/api/v1/conversations').send({ type: 'SUPPORT' });
       expect(res.status).toBe(401);
@@ -329,6 +356,38 @@ describe('T4.4 chat (Postgres + Socket.IO thật)', () => {
       expect(got.owner.map((e) => e.isTyping)).toEqual([true, false]);
       expect(got.tenant).toHaveLength(0); // không gửi lại cho người gõ
       expect(got.outsider).toHaveLength(0);
+    });
+
+    it('test 10 (v1.5, B2): UUID ngẫu nhiên dồn dập -> tối đa 5 truy vấn; hội thoại thật chỉ tra DB lần đầu', async () => {
+      const tenant = user('TENANT');
+      const owner = user('LANDLORD');
+      const c = (await open(tenant, { type: 'TENANT_LANDLORD', participantId: owner.id })).body
+        .data;
+      const [ts, os] = [connect(tenant.token), connect(owner.token)];
+      await Promise.all([connected(ts), connected(os)]);
+      await quiet(); // để truy vấn báo online (`partnersOf`) lúc nối xong trước khi đếm
+      const got = collect(os, 'typing');
+
+      const spam = await countQueries(async () => {
+        for (let i = 0; i < 20; i++) {
+          ts.emit('typing', { conversationId: randomUUID(), isTyping: true });
+        }
+        await quiet();
+      });
+      expect(spam.n).toBeLessThanOrEqual(5);
+
+      await new Promise((r) => setTimeout(r, 1000)); // qua cửa sổ 1 giây của lượt tra
+      const real = await countQueries(async () => {
+        ts.emit('typing', { conversationId: c.id.toUpperCase(), isTyping: true });
+        await waitFor(() => got.length > 0, 'chủ trọ nhận typing');
+        ts.emit('typing', { conversationId: c.id, isTyping: false });
+        await waitFor(() => got.length > 1, 'chủ trọ nhận typing=false');
+      });
+      expect(real.n).toBe(1); // lần đầu kiểm quyền; lần sau dùng hội thoại đã nhớ
+      expect(got).toEqual([
+        { conversationId: c.id, userId: tenant.id, isTyping: true },
+        { conversationId: c.id, userId: tenant.id, isTyping: false },
+      ]);
     });
 
     it('test 7 (v1.3): đã xem — route 5 đẩy read; danh sách trả lastReadAt, unreadCount', async () => {
