@@ -7,7 +7,7 @@
 | **Quy tắc** | BR-04, BR-05, BR-06, BR-07, BR-09, BR-18 |
 | **Quyết định** | ADR-0004 (saga tại rental), ADR-0005 (bản chụp), ADR-0009 (payOS) |
 | **CSDL** | `rental_db`: `deposits`, `saga_log`, `outbox_events`, `processed_events`; Redis (khóa theo tin, idempotency) |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-29 — v1.5 (phần v1.5 chờ A duyệt: `implementation/van-de-can-quyet-dinh.md` C31) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v2.0 |
 
 ## 1. `POST /api/v1/deposits`
 
@@ -123,8 +123,7 @@ CREATE TABLE deposits (
   refund_deadline_at timestamptz,                  -- paid_at + REFUND_WINDOW_SECONDS
   auto_release_at timestamptz,                     -- paid_at + AUTO_RELEASE_SECONDS
   release_reminded_at timestamptz,                 -- ngoài Bảng 3.5 (A8)
-  admin_confirmed_at timestamptz, admin_confirmed_by uuid,
-  seller_acknowledged_at timestamptz,
+  admin_confirmed_at timestamptz, admin_confirmed_by uuid,  -- bàn giao (BR-11); seller_acknowledged_at của Bảng 3.5 đã xóa ở v2.0
   released_at timestamptz, release_trigger varchar(10),   -- TENANT | AUTO
   refunded_at timestamptz, withdrawn_at timestamptz,
   refund_synced_at timestamptz,                    -- A8: payment đã nhận yêu cầu hoàn (RE.DEPOSIT_LIFECYCLE)

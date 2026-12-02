@@ -55,7 +55,7 @@ src/<miền>/
 | Client | `<đích>.client.ts` | `listing.client.ts` |
 | Job | `<việc>.job.ts` | `hold-expiry.job.ts` |
 | Biến môi trường | UPPER_SNAKE_CASE | `INTERNAL_LISTING_URL` |
-| Cột, bảng | snake_case | `seller_acknowledged_at` |
+| Cột, bảng | snake_case | `admin_confirmed_at` |
 | Package | `@realestate/<service>` | `@realestate/rental` |
 | Routing key sự kiện | `<miền>.<sự kiện>` chữ thường | `payment.deposited` |
 | Mã lỗi | `<MIỀN>_<LÝ_DO>` | `RENTAL_REFUND_WINDOW_CLOSED` |

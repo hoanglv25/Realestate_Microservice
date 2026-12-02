@@ -28,7 +28,7 @@
 | Giá trị | Nghĩa |
 |---|---|
 | `TENANT` | Người thuê |
-| `LANDLORD` | Chủ trọ. Tên lấy từ Báo cáo có tiền tố `seller` (`seller_acknowledged_at`, `AdminConfirmedToSeller`) cũng chỉ chủ trọ |
+| `LANDLORD` | Chủ trọ. Tên lấy từ Báo cáo có tiền tố `seller` (`AdminConfirmedToSeller`) cũng chỉ chủ trọ |
 | `ADMIN` | Quản trị viên, tạo bằng script seed |
 
 ## Từ chuẩn

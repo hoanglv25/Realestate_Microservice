@@ -5,7 +5,7 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-16 |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-02 |
 
 ## 1. Yêu cầu bắt buộc
 
@@ -59,8 +59,8 @@ Số route công khai theo thiết kế (đường dẫn listing, rental, paymen
 |---|---|---|---|
 | identity | 5 có + 12 đề xuất (gồm OTP, quên mật khẩu, Google, khóa tài khoản) | 1 | `409 IDENTITY_EMAIL_TAKEN`, `401 IDENTITY_INVALID_CREDENTIALS` |
 | listing | 12 | 3 | `403 LISTING_NOT_OWNER`, `409 LISTING_NOT_AVAILABLE`, `409 LISTING_HAS_ACTIVE_DEPOSIT` |
-| rental | 5 (lịch xem) + 1 (đặt cọc) + 7 (vòng đời) | 1 | `409 RENTAL_REFUND_WINDOW_CLOSED`, `409 RENTAL_NOT_HANDED_OVER`, `409 LISTING_NOT_AVAILABLE` |
-| payment | 1 (webhook) + 12 (payout) | 4 | `409 PAYMENT_WITHDRAWAL_NOT_ELIGIBLE`, `409 PAYMENT_RECEIPT_ALREADY_USED` |
+| rental | 5 (lịch xem) + 1 (đặt cọc) + 6 (vòng đời; route `acknowledge` bỏ 2026-12-02) | 1 | `409 RENTAL_REFUND_WINDOW_CLOSED`, `409 RENTAL_REFUND_PENDING`, `409 LISTING_NOT_AVAILABLE` |
+| payment | 1 (webhook) + 15 (payout, `RE.PAYOUT` v1.5) | 4 | `409 PAYMENT_WITHDRAWAL_NOT_ELIGIBLE`, `409 PAYMENT_RECEIPT_ALREADY_USED` |
 | notification | 2 (thông báo) + 4 (chat) | 0 | `404 NOTIFICATION_NOT_FOUND`, `403 NOTIFICATION_CONVERSATION_FORBIDDEN` |
 
 ## 5. Việc còn cần nhóm chốt

@@ -2,6 +2,43 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v2.0] — 2026-12-02
+
+- **type:** MAJOR
+- **author:** Claude (A duyệt kế hoạch 2026-12-02; chốt lại B2 sau PR #53)
+- **summary:** Bỏ bước chủ trọ xác nhận đơn (BR-11 sửa): đơn hiện ở phía chủ trọ ngay khi quản trị viên bàn giao, rút tiền không cần mốc xác nhận; xóa route 7, mã `RENTAL_NOT_HANDED_OVER`, lý do `NOT_ACKNOWLEDGED`, trường `sellerAcknowledgedAt`.
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §1 route 1, route 2, "Chốt khi làm T3.5" | Sửa |
+| 2 | `API_Spec.md` §1 route 7 `POST /api/v1/deposits/:id/acknowledge` + 2 dòng "Thứ tự kiểm tra" | Xóa |
+| 3 | `API_Spec.md` §1 `allowedActions` bỏ `ACKNOWLEDGE`; `DepositDto` bỏ `sellerAcknowledgedAt` | Xóa |
+| 4 | `API_Spec.md` §2 bảng BR-15: `RELEASED` chỉ cần bàn giao; bỏ `NOT_ACKNOWLEDGED` | Sửa |
+| 5 | `API_Spec.md` §5 catalog bỏ `RENTAL_NOT_HANDED_OVER` | Xóa |
+| 6 | `Processing_Flow.md` §1 bỏ bước `acknowledge` | Sửa |
+| 7 | `Component_Class_Design.md` §2 bỏ `acknowledge()`; §8 test 11 bỏ, test 12 sửa | Sửa |
+
+- **Cũ:** quản trị viên bàn giao (`admin_confirmed_at`) → chủ trọ mở đơn bấm xác nhận (`seller_acknowledged_at`) → đơn mới vào danh sách của chủ trọ; đơn `RELEASED` rút được khi đủ hai mốc (`NOT_HANDED_OVER`, `NOT_ACKNOWLEDGED`).
+- **Mới:** bàn giao = quản trị viên xác nhận đã nhận đủ tiền cọc; từ đó đơn có trong danh sách và chi tiết của chủ trọ (cùng điều kiện với `canView`); đơn `RELEASED` rút được khi đã bàn giao (`NOT_HANDED_OVER`). Đơn `REFUNDED` giữ nguyên (không cần bàn giao). Cột `deposits.seller_acknowledged_at` bị xóa (`RE.DEPOSIT_SAGA` v2.0).
+- **Lý do:** mốc xác nhận chỉ chặn chính chủ trọ (không có sự kiện, thông báo, `audit_log`, hạn hay hậu quả cho người thuê); giữ phòng đã do tin `DEPOSITED` đảm bảo; bằng chứng chủ trọ biết đơn đã có ở `notifications.read_at` và lệnh rút. FE đã bỏ nút xác nhận; PR #53 đã đổi route 1 và điều kiện rút. A chốt lại B2: bỏ bước này, sửa báo cáo cuối kỳ (`implementation/van-de-can-quyet-dinh.md` B2).
+
+### File design đã sửa
+
+- `API_Spec.md` §1, §2, §5
+- `Processing_Flow.md` §1
+- `Component_Class_Design.md` §2, §8
+- Header 3 file: v1.3 → v2.0
+
+### Ảnh hưởng
+
+- rental: `deposits.controller.ts` (xóa route 7), `deposit-lifecycle.service.ts`, `deposit-query.service.ts`, `domain/deposit-state.ts`, `dto/deposit.dto.ts`, `errors/rental.errors.ts`, entity + migration xóa cột, test unit và `deposit-lifecycle.infra-spec.ts`.
+- `contracts/openapi/rental-internal.v1.yaml`: enum `missing` bỏ `NOT_ACKNOWLEDGED` (thu hẹp giá trị trả về; bên gọi duy nhất là payment, chỉ chuyển tiếp chuỗi).
+- payment: type `EligibilityMissing`, tài liệu `PAYMENT_WITHDRAWAL_NOT_ELIGIBLE`.
+- FE: không gọi route 7, không đọc `sellerAcknowledgedAt`, `ACKNOWLEDGE`.
+- Báo cáo cuối kỳ: BR-11, BR-15, Bảng 3.5 (cột `seller_acknowledged_at`), Bảng 3.9 (thao tác chủ trọ xác nhận).
+
 ## [v1.3] — 2026-11-28
 
 - **type:** PATCH

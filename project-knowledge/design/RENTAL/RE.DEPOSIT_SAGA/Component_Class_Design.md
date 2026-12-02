@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/rental/src/rental/` |
 | **Quy ước** | `standards/coding-convention.md §4`, `standards/reliability-standard.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-29 — v1.5 (phần v1.5 chờ A duyệt: `implementation/van-de-can-quyet-dinh.md` C31) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v2.0 |
 
 ## 1. Cấu trúc
 

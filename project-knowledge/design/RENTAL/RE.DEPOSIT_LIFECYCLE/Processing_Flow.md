@@ -4,9 +4,9 @@
 |---|---|
 | **Chức năng** | Bàn giao, nhận phòng hoặc hoàn tiền, tự giải ngân, điều kiện rút |
 | **Tham chiếu** | `API_Spec.md`, `Component_Class_Design.md`, Báo cáo v2 Hình 3.3–3.5, 3.10–3.11 |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v2.0 |
 
-## 1. Bàn giao và chủ trọ xác nhận (BR-11)
+## 1. Bàn giao (BR-11)
 
 ```mermaid
 sequenceDiagram
@@ -20,11 +20,11 @@ sequenceDiagram
     R-->>A: 200
     R--)N: rental.deposit-handed-over
     N--)O: thông báo
-    O->>R: POST /deposits/:id/acknowledge
-    R-->>O: 200, đơn vào danh sách của chủ trọ, nút Rút tiền khóa tới khi RELEASED
+    O->>R: GET /deposits/mine
+    R-->>O: 200, đơn đã có trong danh sách của chủ trọ, nút Rút tiền khóa tới khi RELEASED
 ```
 
-Bàn giao không đổi trạng thái: tiền vẫn nằm ở ví trung gian, chỉ quyết định đơn đã hiện ở phía chủ trọ chưa.
+Bàn giao là quản trị viên xác nhận đã nhận đủ tiền cọc. Bàn giao không đổi trạng thái: tiền vẫn nằm ở ví trung gian, chỉ quyết định đơn đã hiện ở phía chủ trọ chưa. Chủ trọ không phải xác nhận đơn (v2.0, B2).
 
 ## 2. Nhận phòng, hoàn tiền hoặc chờ (BR-12, BR-13)
 

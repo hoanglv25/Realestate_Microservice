@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-16 — v1.0 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v1.0 |
 | **Nguồn** | DDL trong 10 file `design/*/*/API_Spec.md`; Báo cáo v2 Bảng 3.5, Hình 3.7–3.8 |
 
 ## 1. Quy ước
@@ -107,8 +107,7 @@ erDiagram
         timestamptz expires_at
         timestamptz refund_deadline_at
         timestamptz auto_release_at
-        timestamptz admin_confirmed_at
-        timestamptz seller_acknowledged_at
+        timestamptz admin_confirmed_at "bàn giao (BR-11)"
     }
     saga_log {
         uuid id PK

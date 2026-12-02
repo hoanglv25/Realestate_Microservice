@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-30 |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-02 |
 | **Phạm vi** | Toàn hệ thống |
 | **Nguồn** | Báo cáo giữa kỳ `Bao_cao_Real-estate_hoan_chinh_v2.docx` (Nhóm 5, 11-2026) — **nguồn chuẩn**. Khi tài liệu khác lệch (`nghiep-vu-dat-coc-payos.md`, `docs/architecture/service-boundaries.md`, `contracts/`, kế hoạch sprint xlsx) → ghi vào `implementation/van-de-can-quyet-dinh.md`, không tự sửa |
 | **Phiên bản** | v1.0 — 2026-11-10 |
@@ -27,12 +27,12 @@ Real-estate là nền tảng tìm kiếm, thuê và đặt cọc nhà ở, căn 
 |---|---|---|---|
 | Khách | Xem, tìm tin đăng | không đăng nhập | Không đặt lịch, không đặt cọc |
 | Người thuê | Đặt lịch xem, đặt cọc, xác nhận nhận phòng, yêu cầu hoàn, xem ví, thông báo | `TENANT` | Chỉ thao tác trên đơn, giao dịch của mình; hoàn chỉ trong 48 giờ kể từ lúc thanh toán |
-| Chủ trọ | Quản lý sản phẩm của mình, xem danh sách người đăng ký xem và từ chối, xác nhận đơn được bàn giao, rút tiền | `LANDLORD` | Chỉ trên sản phẩm, đơn của mình; chỉ rút khi đơn `RELEASED`; không nhận cọc ngoài hệ thống |
+| Chủ trọ | Quản lý sản phẩm của mình, xem danh sách người đăng ký xem và từ chối, xem đơn được bàn giao, rút tiền | `LANDLORD` | Chỉ trên sản phẩm, đơn của mình; chỉ rút khi đơn `RELEASED`; không nhận cọc ngoài hệ thống |
 | Quản trị viên | Duyệt tin, bàn giao đơn, xử lý hoàn và rút, quản lý vai trò | `ADMIN` | Không tự đăng ký; mọi khoản chi ra phải có chứng từ |
 | payOS | Tạo link/QR, gửi webhook kết quả | hệ thống ngoài | Chỉ webhook đúng chữ ký, mã đơn, số tiền được chấp nhận |
 | Công việc nền | Hết hạn giữ chỗ, nhắc và tự giải ngân, đối soát saga | hệ thống | Chỉ chuyển trạng thái theo bảng §5 |
 
-Trong mô hình dữ liệu và tên sự kiện, một số tên lấy từ Báo cáo mang tiền tố `seller` (`seller_acknowledged_at`, `AdminConfirmedToSeller`) cũng chỉ chủ trọ (`domain-glossary.md`).
+Trong mô hình dữ liệu và tên sự kiện, một số tên lấy từ Báo cáo mang tiền tố `seller` (`AdminConfirmedToSeller`) cũng chỉ chủ trọ (`domain-glossary.md`).
 
 ## 3. Use case
 
@@ -49,7 +49,7 @@ Báo cáo v2 đặt 7 mã UC; các mã còn lại do nhóm đặt để truy v�
 | UC-VIE-01 | Đặt lịch xem (chốt giờ qua chat), từ chối, hủy, xác nhận đã xem | Người thuê, chủ trọ | rental | FR04 | Đề xuất |
 | UC-DEP-01 | **Đặt cọc qua payOS** (luồng chính) | Người thuê, payOS | rental + listing + payment | FR05, US02, US03 | Báo cáo §3.2.1 |
 | UC-DEP-02 | Giữ chỗ tin đăng (bao gồm trong UC-DEP-01) | Hệ thống | listing | BR-06 | Báo cáo §3.2.1 |
-| UC-DEP-03 | Bàn giao đơn cho chủ trọ, chủ trọ xác nhận | Quản trị viên, chủ trọ | rental | BR-11 | Đề xuất |
+| UC-DEP-03 | Bàn giao đơn cho chủ trọ | Quản trị viên | rental | BR-11 | Đề xuất |
 | UC-DEP-04 | Xác nhận đã nhận phòng, tự giải ngân | Người thuê, công việc nền | rental + listing | BR-13 | Đề xuất |
 | UC-DEP-05 | Hết hạn giữ chỗ | Công việc nền | rental + payment + listing | BR-09 | Báo cáo §3.2.2 |
 | UC-DEP-06 | Ghi nhận tiền đến muộn | payOS, quản trị viên | payment | BR-10 | Báo cáo §3.2.2 |
@@ -76,11 +76,11 @@ Lấy nguyên Bảng 2.5 của báo cáo. Cột "Kiểm tra ở" trỏ tới thi
 | **BR-08** | Chỉ webhook đúng chữ ký, đúng mã đơn, đúng số tiền, mã giao dịch chưa ghi nhận mới chuyển đơn sang `PAID` | bỏ qua, ghi log | payment | `RE.PAYMENT` |
 | **BR-09** | Hết 10 phút chưa có tiền: hủy link payOS **trước**, rồi đơn `EXPIRED` và bất động sản về `AVAILABLE` | — | rental, payment, listing | `RE.DEPOSIT_SAGA` |
 | **BR-10** | Tiền đến sau khi đơn `EXPIRED` không phải đặt cọc: ghi `LatePayment`, tạo yêu cầu hoàn 100% | — | payment | `RE.PAYMENT`, `RE.PAYOUT` |
-| **BR-11** | Quản trị viên bàn giao đơn `PAID` cho chủ trọ; đơn chỉ vào danh sách của chủ trọ sau khi chủ trọ xác nhận | `409` | rental | `RE.DEPOSIT_LIFECYCLE` |
+| **BR-11** | Quản trị viên bàn giao đơn `PAID` cho chủ trọ (xác nhận đã nhận đủ tiền cọc); đơn chỉ hiện ở phía chủ trọ sau khi bàn giao. **Sửa 2026-12-02 (B2):** bỏ bước chủ trọ xác nhận đơn | `409` | rental | `RE.DEPOSIT_LIFECYCLE` |
 | **BR-12** | Người thuê yêu cầu hoàn trong 48 giờ kể từ lúc thanh toán khi chưa nhận phòng; hoàn 70%, 30% thuộc chủ trọ | `409` | rental, payment | `RE.DEPOSIT_LIFECYCLE`, `RE.PAYOUT` |
 | **BR-13** | Người thuê bấm Đã nhận phòng, hoặc đủ 3 ngày kể từ lúc thanh toán mà không có yêu cầu hoàn đang xử lý → `RELEASED`; nhắc trước 24 giờ | `409` | rental | `RE.DEPOSIT_LIFECYCLE` |
 | **BR-14** | Mọi khoản cọc phải qua hệ thống, kể cả người xem trực tiếp; nếu đã có người đặt trên web, chủ trọ báo lại người xem trực tiếp và giới thiệu sản phẩm khác | `409` | listing; xử lý tay của chủ trọ | `RE.LISTING` |
-| **BR-15** | Chỉ rút khi đơn `RELEASED`, đã có hai mốc xác nhận, không có lệnh rút hay hoàn đang mở. **Sửa 2026-11-12:** đơn `REFUNDED` (người thuê tự hủy) được một lệnh rút phần còn lại sau hoàn 70%, không cần hai mốc; Báo cáo §3.2.3 | `409` kèm điều kiện thiếu | payment hỏi rental | `RE.PAYOUT`, `RE.DEPOSIT_LIFECYCLE` |
+| **BR-15** | Chỉ rút khi đơn `RELEASED`, đã bàn giao (sửa 2026-12-02: bỏ mốc chủ trọ xác nhận), không có lệnh rút hay hoàn đang mở. **Sửa 2026-11-12:** đơn `REFUNDED` (người thuê tự hủy) được một lệnh rút phần còn lại sau hoàn 70%, không cần bàn giao; Báo cáo §3.2.3 | `409` kèm điều kiện thiếu | payment hỏi rental | `RE.PAYOUT`, `RE.DEPOSIT_LIFECYCLE` |
 | **BR-16** | Mỗi đơn chỉ tới một kết cục: tiền về chủ trọ (`WITHDRAWN`) hoặc về người thuê (`REFUNDED`). Đơn `REFUNDED` rút phần 30% vẫn giữ `REFUNDED` | `409` | rental, payment | `RE.DEPOSIT_LIFECYCLE`, `RE.PAYOUT` |
 | **BR-17** | Tiền thật hoàn hoặc chi bằng chuyển khoản tay của quản trị viên; ví chỉ bị trừ khi có chứng từ; chứng từ đã dùng bị từ chối | `409` | payment | `RE.PAYOUT` |
 | **BR-18** | Mọi hạn thời gian của đơn do rental giữ; chuyển trạng thái bằng `UPDATE` có điều kiện, bên được 0 dòng là bên thua | `409` | rental | `RE.DEPOSIT_SAGA`, `RE.DEPOSIT_LIFECYCLE` |
@@ -128,7 +128,7 @@ stateDiagram-v2
 | `REFUND_REQUESTED` | `REFUNDED` | Quản trị viên | Chuyển khoản hoàn xong, tải chứng từ |
 | `RELEASED` | `WITHDRAWN` | Quản trị viên | Chuyển tiền cho chủ trọ xong, tải chứng từ |
 
-- Bàn giao (`admin_confirmed_at`) và chủ trọ xác nhận (`seller_acknowledged_at`) là **mốc thời gian**, không phải trạng thái.
+- Bàn giao (`admin_confirmed_at`) là **mốc thời gian**, không phải trạng thái. Bước chủ trọ xác nhận (`seller_acknowledged_at`) đã bỏ 2026-12-02 (B2).
 - Lệnh rút hoặc hoàn `FAILED`: đơn giữ nguyên trạng thái để xử lý lại.
 - Đơn saga thất bại (giữ chỗ được nhưng không tạo được link): `PENDING_PAYMENT → CANCELLED` do hệ thống (`CompensationService`), phát `DepositCancelled`. Bảng 3.4 không có dòng này; nhóm chốt tên `CANCELLED` 2026-11-12 (A1). `CANCELLED` là trạng thái kết thúc.
 - Đơn `REFUNDED` do người thuê tự hủy: chủ trọ rút phần còn lại (BR-15 sửa); đơn giữ `REFUNDED`, ghi `withdrawn_at`.

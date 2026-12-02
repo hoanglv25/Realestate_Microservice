@@ -5,7 +5,7 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-16 — v1.0 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v1.0 |
 | **Nguồn** | Báo cáo v2 Chương 1–3 (Bảng 2.1, 2.4, 3.1–3.3, 4.3, 5.2) |
 
 ## 1. Mục đích và phạm vi
@@ -95,7 +95,7 @@ Phần 30% của chủ trọ khi người thuê hủy: chủ trọ rút bằng m
 | Thuộc tính | Nội dung |
 |---|---|
 | Tác nhân | Chủ trọ tạo lệnh rút; quản trị viên xử lý |
-| Tiền điều kiện | Đơn `RELEASED`, đã có mốc bàn giao và chủ trọ xác nhận; hoặc đơn `REFUNDED` do người thuê tự hủy (phần còn lại, không cần hai mốc). Không có lệnh rút hay yêu cầu hoàn đang mở; chủ trọ đã khai tài khoản ngân hàng |
+| Tiền điều kiện | Đơn `RELEASED`, đã có mốc bàn giao (bỏ mốc chủ trọ xác nhận 2026-12-02, B2); hoặc đơn `REFUNDED` do người thuê tự hủy (phần còn lại, không cần bàn giao). Không có lệnh rút hay yêu cầu hoàn đang mở; chủ trọ đã khai tài khoản ngân hàng |
 | Luồng chính | Payment hỏi rental điều kiện rút, hỏi identity tài khoản nhận, tạo lệnh `PENDING`. Quản trị viên chuyển khoản ngoài hệ thống, tải chứng từ; payment chuyển `COMPLETED`, ghi `WITHDRAW_OUT`, phát `WithdrawalCompleted`; rental chuyển đơn `WITHDRAWN` |
 | Ngoại lệ | Thiếu điều kiện: `409` kèm điều kiện còn thiếu. Chuyển khoản thất bại: lệnh `FAILED`, ví không bị trừ, chủ trọ sửa tài khoản rồi tạo lệnh mới |
 | Hậu điều kiện | Đơn `WITHDRAWN` (đơn `REFUNDED` giữ nguyên); ví giảm đúng số tiền đã chi |

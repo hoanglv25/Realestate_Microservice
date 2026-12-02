@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/rental/src/rental/` (cấu trúc chung ở `RE.DEPOSIT_SAGA/Component_Class_Design.md §1`) |
 | **Quy ước** | `standards/coding-convention.md §4` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v2.0 |
 
 ## 1. Thành phần
 
@@ -29,7 +29,6 @@ classDiagram
       +confirmMoveIn(tenantId, id) Deposit
       +requestRefund(tenantId, id) Deposit
       +handOver(adminId, id) Deposit
-      +acknowledge(ownerId, id) Deposit
       +withdrawalEligibility(id) Eligibility
     }
     class AutoReleaseJob { +tick() }
@@ -95,8 +94,8 @@ Kèm outbox `rental.deposit-released` trong cùng transaction; sau commit đẩy
 | 8 | `payment.refund-rejected` | Về `PAID`; nếu đã quá 72 giờ thì lượt job sau `RELEASED` |
 | 9 | Nhận phòng | `RELEASED`, trigger `TENANT`, đích `RENTED` |
 | 10 | Bàn giao khi `REFUND_REQUESTED` | `409 RENTAL_REFUND_PENDING` |
-| 11 | Chủ trọ xác nhận trước bàn giao | `409 RENTAL_NOT_HANDED_OVER` |
-| 12 | Chủ trọ xem danh sách trước khi xác nhận | Không thấy đơn (BR-11) |
+| 11 | _(bỏ ở v2.0 — không còn bước chủ trọ xác nhận)_ | — |
+| 12 | Chủ trọ xem danh sách trước và sau bàn giao | Trước: không thấy đơn; sau: thấy đơn, `allowedActions` rỗng (BR-11, v2.0) |
 | 13 | `withdrawal-eligibility` mỗi trường hợp thiếu | `missing` đúng (Báo cáo T13) |
 | 13a | `withdrawal-eligibility` đơn `REFUNDED` chưa bàn giao | `eligible = true` (BR-15 sửa 2026-11-12) |
 | 14 | `payment.withdrawal-completed` | `RELEASED` → `WITHDRAWN`; đơn `REFUNDED` giữ nguyên, có `withdrawn_at` |

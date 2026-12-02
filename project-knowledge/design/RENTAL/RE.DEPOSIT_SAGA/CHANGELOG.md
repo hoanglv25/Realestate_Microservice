@@ -2,6 +2,32 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v2.0] — 2026-12-02
+
+- **type:** MAJOR
+- **author:** Claude (A duyệt kế hoạch 2026-12-02; chốt lại B2 sau PR #53)
+- **summary:** DDL `deposits` bỏ cột `seller_acknowledged_at` vì bước chủ trọ xác nhận đơn đã bỏ (`RE.DEPOSIT_LIFECYCLE` v2.0). Không đổi route, sự kiện, mã lỗi của saga.
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §6 DDL `deposits`: cột `seller_acknowledged_at` | Xóa |
+
+- **Cũ:** `seller_acknowledged_at timestamptz` (Báo cáo Bảng 3.5), mốc chủ trọ xác nhận đơn.
+- **Mới:** không có cột; migration rental `1766000000000-drop-seller-acknowledged-at` xóa cột (down thêm lại `NULL`).
+- **Lý do:** cột chỉ phục vụ route `acknowledge` (đã xóa). Kiểm trên Postgres 16 sau `migration:run`: không index, ràng buộc, view nào phụ thuộc; ngoài bước xác nhận không service, `contracts/`, sự kiện, job, script đo nào dùng. A yêu cầu xóa hẳn (2026-12-02). Header bỏ ghi chú "phần v1.5 chờ A duyệt" vì C31 đã chốt 2026-11-30.
+
+### File design đã sửa
+
+- `API_Spec.md` §6
+- Header 3 file: v1.5 → v2.0
+
+### Ảnh hưởng
+
+- rental: `entities/deposit.entity.ts`, migration mới, `deposit-lifecycle.infra-spec.ts` (câu `INSERT` tạo đơn mẫu).
+- `data-model.md` (ERD `deposits`). Báo cáo cuối kỳ sửa Bảng 3.5.
+
 ## [v1.5] — 2026-11-29
 
 - **type:** MINOR

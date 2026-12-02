@@ -6,21 +6,24 @@
 | **Service** | `rental` (cổng 3003) |
 | **Quy tắc** | BR-11, BR-12, BR-13, BR-15, BR-16, BR-18, BR-19 |
 | **CSDL** | `rental_db`: `deposits` (DDL ở `RE.DEPOSIT_SAGA/API_Spec.md §6`), `audit_log` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v2.0 |
 
 > Đường dẫn chốt 2026-11-12 (A6). Thao tác lấy theo Báo cáo v2 Bảng 3.9. Hồ sơ người thuê đã cắt (`implementation/van-de-can-quyet-dinh.md` D).
+>
+> **v2.0 (2026-12-02, B2):** bỏ bước chủ trọ xác nhận đơn. Bàn giao (route 6) là quản trị viên xác nhận đã nhận đủ tiền cọc; từ đó đơn hiện ở phía chủ trọ. Không còn route `acknowledge`, cột `seller_acknowledged_at`, lý do `NOT_ACKNOWLEDGED`, mã `RENTAL_NOT_HANDED_OVER` (`CHANGELOG.md`).
 
 ## 1. API công khai
 
 | # | Method, đường dẫn | Quyền | Chuyển | Quy tắc |
 |---|---|---|---|---|
-| 1 | `GET /api/v1/deposits/mine` | tenant, landlord | — | Người thuê: đơn của mình. Chủ trọ: đơn có `seller_acknowledged_at` (BR-11) và đơn `REFUNDED` của tin mình (phần còn lại, BR-15). Kèm `allowedActions` |
-| 2 | `GET /api/v1/deposits/:id` | tenant chủ đơn; landlord chủ tin sau khi xác nhận bàn giao hoặc khi đơn `REFUNDED`; admin | — | BR-19 |
+| 1 | `GET /api/v1/deposits/mine` | tenant, landlord | — | Người thuê: đơn của mình. Chủ trọ: đơn đã bàn giao (`admin_confirmed_at`, BR-11) và đơn `REFUNDED` của tin mình (phần còn lại, BR-15). Kèm `allowedActions` |
+| 2 | `GET /api/v1/deposits/:id` | tenant chủ đơn; landlord chủ tin khi đơn đã bàn giao hoặc `REFUNDED`; admin | — | BR-19 |
 | 3 | `POST /api/v1/deposits/:id/confirm-move-in` | tenant | `PAID → RELEASED` | BR-13, trigger `TENANT` |
 | 4 | `POST /api/v1/deposits/:id/refund-request` | tenant, `Idempotency-Key` | `PAID → REFUND_REQUESTED` | BR-12 |
 | 5 | `GET /api/v1/admin/deposits` | admin | — | Lọc `status`, mặc định `PAID` chưa bàn giao |
 | 6 | `POST /api/v1/admin/deposits/:id/hand-over` | admin | mốc `admin_confirmed_at`; ghi `audit_log` | BR-11 |
-| 7 | `POST /api/v1/deposits/:id/acknowledge` | landlord chủ tin | mốc `seller_acknowledged_at` | BR-11 |
+
+Route 7 (`POST /api/v1/deposits/:id/acknowledge`) đã xóa ở v2.0.
 
 ### Thứ tự kiểm tra
 
@@ -34,16 +37,14 @@
 | 6 | 3 | `status = REFUND_REQUESTED` | `409 RENTAL_REFUND_PENDING` |
 | 6 | 4 | `status ∉ {PAID, RELEASED}` (đơn đã tự giải ngân vẫn bàn giao được: chỉ ghi `admin_confirmed_at`, giữ `RELEASED`) | `409 RENTAL_INVALID_TRANSITION` |
 | 6 | 5 | Đã bàn giao | `200`, không đổi (idempotent) |
-| 7 | 3 | `admin_confirmed_at IS NULL` | `409 RENTAL_NOT_HANDED_OVER` |
-| 7 | 4 | Đã xác nhận | `200`, không đổi |
 
 Mọi chuyển là `UPDATE ... WHERE status = <từ>` (BR-18); 0 dòng sau khi qua kiểm tra → đọc lại, trả `409`.
 
 ### Chốt khi làm T3.5 (2026-11-25, A duyệt)
 
-- **Ai xem được đơn (route 2, BR-19):** người thuê chủ đơn; chủ tin khi quản trị viên **đã bàn giao** (`admin_confirmed_at`) hoặc đơn `REFUNDED` — chủ trọ cần mở đơn để xác nhận (route 7); admin. Còn lại `403`. **Danh sách** của chủ trọ (route 1) chỉ có đơn đã xác nhận (`seller_acknowledged_at`) hoặc `REFUNDED` (BR-11).
-- **`allowedActions`:** `CONFIRM_MOVE_IN` (người thuê, `PAID`), `REQUEST_REFUND` (người thuê, `PAID`, `now() <= refund_deadline_at`), `ACKNOWLEDGE` (chủ tin, đã bàn giao, chưa xác nhận), `HAND_OVER` (admin, `PAID`/`RELEASED`, chưa bàn giao).
-- **Đơn trả về (`DepositDto`):** `id, listingId, listingTitle, tenantId, ownerId, amountVnd, status, paidAt, refundDeadlineAt, autoReleaseAt, adminConfirmedAt, sellerAcknowledgedAt, releasedAt, releaseTrigger, refundedAt, withdrawnAt, createdAt, allowedActions`; `checkoutUrl, qrCode, expiresAt` chỉ khi người gọi là người thuê và đơn `PENDING_PAYMENT`.
+- **Ai xem được đơn (route 2, BR-19):** người thuê chủ đơn; chủ tin khi quản trị viên **đã bàn giao** (`admin_confirmed_at`) hoặc đơn `REFUNDED`; admin. Còn lại `403`. **Danh sách** của chủ trọ (route 1) cùng điều kiện: đơn đã bàn giao hoặc `REFUNDED` (BR-11, v2.0).
+- **`allowedActions`:** `CONFIRM_MOVE_IN` (người thuê, `PAID`), `REQUEST_REFUND` (người thuê, `PAID`, `now() <= refund_deadline_at`), `HAND_OVER` (admin, `PAID`/`RELEASED`, chưa bàn giao).
+- **Đơn trả về (`DepositDto`):** `id, listingId, listingTitle, tenantId, ownerId, amountVnd, status, paidAt, refundDeadlineAt, autoReleaseAt, adminConfirmedAt, releasedAt, releaseTrigger, refundedAt, withdrawnAt, createdAt, allowedActions`; `checkoutUrl, qrCode, expiresAt` chỉ khi người gọi là người thuê và đơn `PENDING_PAYMENT`.
 - **Route 1, 5:** phân trang `page/pageSize` (`api-convention §4`), `ORDER BY created_at DESC, id DESC`; lọc `status` tùy chọn. Route 5 không truyền `status` → `PAID` chưa bàn giao.
 - **Route 4 gửi payment lỗi** (mọi loại, kể cả 4xx): đơn vẫn `REFUND_REQUESTED`, trả `200`; `SagaReconcileJob` (c) gửi lại mỗi lượt tới khi thành công (`refund_synced_at`), log `warn`. Không có kết cục cuối: yêu cầu hoàn phải tới quản trị viên (BR-12).
 - **Đồng bộ tin:** route 3 và `AutoReleaseJob` đẩy `RENTED` ngay sau commit (lỗi → `SagaReconcileJob` (b)); `payment.refunded` chỉ đặt đích `AVAILABLE`, job (b) đẩy (handler không gọi HTTP).
@@ -59,12 +60,12 @@ Viết lại `contracts/openapi/rental-internal.v1.yaml` ở T0.3 (A7; file hi�
 |---|---|---|
 | `GET /internal/deposits/:id/withdrawal-eligibility` | payment (S4) | `200 { depositId, ownerId, amountVnd, status, eligible, missing[] }`; `404 RENTAL_DEPOSIT_NOT_FOUND` |
 
-BR-15 (sửa 2026-11-12):
+BR-15 (sửa 2026-11-12; v2.0 bỏ mốc chủ trọ xác nhận):
 
 | `status` | `eligible` khi | `missing` có thể có |
 |---|---|---|
-| `RELEASED` | Đủ hai mốc bàn giao và xác nhận | `NOT_HANDED_OVER`, `NOT_ACKNOWLEDGED` |
-| `REFUNDED` | Luôn (phần còn lại sau hoàn 70%), không cần hai mốc | — |
+| `RELEASED` | Đã bàn giao (`admin_confirmed_at`) | `NOT_HANDED_OVER` |
+| `REFUNDED` | Luôn (phần còn lại sau hoàn 70%), không cần bàn giao | — |
 | Khác | Không | `NOT_RELEASED` |
 
 `amountVnd` là tiền cọc của đơn (bản chụp). Payment tự tính số được rút (`RE.PAYOUT §1`) và tự kiểm "không có lệnh rút hay hoàn đang mở, mỗi đơn một lệnh rút".
@@ -99,7 +100,6 @@ BR-15 (sửa 2026-11-12):
 | `RENTAL_INVALID_TRANSITION` | 409 | Không thể thực hiện ở trạng thái hiện tại của đơn | BR-18 | Đề xuất |
 | `RENTAL_REFUND_WINDOW_CLOSED` | 409 | Đã quá 48 giờ kể từ lúc thanh toán, không thể yêu cầu hoàn | BR-12 | Đề xuất |
 | `RENTAL_REFUND_PENDING` | 409 | Đơn đang có yêu cầu hoàn tiền | BR-11 | Đề xuất |
-| `RENTAL_NOT_HANDED_OVER` | 409 | Quản trị viên chưa bàn giao đơn | BR-11 | Đề xuất |
 
 ## 6. Biến môi trường
 
