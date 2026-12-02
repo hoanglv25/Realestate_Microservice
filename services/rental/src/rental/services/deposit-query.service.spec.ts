@@ -24,7 +24,6 @@ const deposit = (over: Partial<Deposit> = {}): Deposit =>
     autoReleaseAt: new Date(NOW.getTime() + 7200_000),
     adminConfirmedAt: null,
     adminConfirmedBy: null,
-    sellerAcknowledgedAt: null,
     releasedAt: null,
     releaseTrigger: null,
     refundedAt: null,
@@ -134,11 +133,11 @@ describe('DepositQueryService (RE.DEPOSIT_LIFECYCLE route 1, 2, 5)', () => {
       ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
     });
 
-    it('chủ tin: chưa bàn giao -> 403; đã bàn giao (chưa xác nhận) -> xem được, có ACKNOWLEDGE; REFUNDED -> xem được', async () => {
+    it('chủ tin: chưa bàn giao -> 403; đã bàn giao -> xem được, không có nút, không có sellerAcknowledgedAt; REFUNDED -> xem được', async () => {
       await expect(setup().service.findOne(OWNER, 'x')).rejects.toMatchObject({ status: 403 });
-      await expect(
-        setup(deposit({ adminConfirmedAt: NOW })).service.findOne(OWNER, 'x'),
-      ).resolves.toMatchObject({ allowedActions: ['ACKNOWLEDGE'] });
+      const handed = await setup(deposit({ adminConfirmedAt: NOW })).service.findOne(OWNER, 'x');
+      expect(handed.allowedActions).toEqual([]);
+      expect(handed).not.toHaveProperty('sellerAcknowledgedAt');
       await expect(
         setup(deposit({ status: 'REFUNDED' })).service.findOne(OWNER, 'x'),
       ).resolves.toMatchObject({ status: 'REFUNDED' });

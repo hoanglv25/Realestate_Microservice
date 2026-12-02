@@ -17,7 +17,6 @@ export const RentalError = {
   INVALID_TRANSITION: 'RENTAL_INVALID_TRANSITION', // 409 (BR-18)
   REFUND_WINDOW_CLOSED: 'RENTAL_REFUND_WINDOW_CLOSED', // 409 (BR-12)
   REFUND_PENDING: 'RENTAL_REFUND_PENDING', // 409 (BR-11)
-  NOT_HANDED_OVER: 'RENTAL_NOT_HANDED_OVER', // 409 (BR-11)
   LISTING_NOT_AVAILABLE: 'LISTING_NOT_AVAILABLE', // 409 (BR-05)
   LISTING_NOT_FOUND: 'LISTING_NOT_FOUND', // 404
 } as const;
@@ -69,9 +68,6 @@ export const refundWindowClosed = (): AppException =>
 
 export const refundPending = (): AppException =>
   new AppException(RentalError.REFUND_PENDING, 'Đơn đang có yêu cầu hoàn tiền', 409);
-
-export const notHandedOver = (): AppException =>
-  new AppException(RentalError.NOT_HANDED_OVER, 'Quản trị viên chưa bàn giao đơn', 409);
 
 export const depositForbidden = (): AppException =>
   new AppException(ErrorCode.FORBIDDEN, 'Bạn không có quyền với đơn đặt cọc này', 403);

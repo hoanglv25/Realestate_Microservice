@@ -2,8 +2,8 @@ import type { Deposit, DepositStatus } from '../entities/deposit.entity';
 
 /**
  * Máy trạng thái đơn đặt cọc — hàm thuần (`RE.DEPOSIT_LIFECYCLE/Component_Class_Design.md §1`), đúng bảng
- * `RE.BUSINESS_RULES.md §5`. Bàn giao (`admin_confirmed_at`) và chủ trọ xác nhận (`seller_acknowledged_at`) là mốc,
- * không phải trạng thái. Code đổi trạng thái vẫn là `UPDATE ... WHERE status = <từ>` (BR-18): bảng này chỉ quyết định
+ * `RE.BUSINESS_RULES.md §5`. Bàn giao (`admin_confirmed_at`) là mốc, không phải trạng thái (bước chủ trọ xác nhận đã
+ * bỏ ở `RE.DEPOSIT_LIFECYCLE` v2.0). Code đổi trạng thái vẫn là `UPDATE ... WHERE status = <từ>` (BR-18): bảng này chỉ quyết định
  * chuyển nào hợp lệ, không thay chống đua.
  */
 export const DEPOSIT_ACTORS = ['TENANT', 'LANDLORD', 'ADMIN', 'SYSTEM', 'PAYOS'] as const;
@@ -33,16 +33,11 @@ export function canTransition(
 }
 
 /** Nút người gọi được bấm trên đơn (chốt T3.5 B1, `API_Spec §1`). Rút tiền thuộc payment. */
-export type DepositAction = 'CONFIRM_MOVE_IN' | 'REQUEST_REFUND' | 'ACKNOWLEDGE' | 'HAND_OVER';
+export type DepositAction = 'CONFIRM_MOVE_IN' | 'REQUEST_REFUND' | 'HAND_OVER';
 
 export type DepositView = Pick<
   Deposit,
-  | 'tenantId'
-  | 'ownerId'
-  | 'status'
-  | 'refundDeadlineAt'
-  | 'adminConfirmedAt'
-  | 'sellerAcknowledgedAt'
+  'tenantId' | 'ownerId' | 'status' | 'refundDeadlineAt' | 'adminConfirmedAt'
 >;
 export interface Caller {
   sub: string;
@@ -56,14 +51,6 @@ export function allowedActions(d: DepositView, user: Caller, now: Date): Deposit
     if (d.refundDeadlineAt && now.getTime() <= d.refundDeadlineAt.getTime()) {
       actions.push('REQUEST_REFUND');
     }
-  }
-  if (
-    user.roles.includes('LANDLORD') &&
-    d.ownerId === user.sub &&
-    d.adminConfirmedAt &&
-    !d.sellerAcknowledgedAt
-  ) {
-    actions.push('ACKNOWLEDGE');
   }
   if (
     user.roles.includes('ADMIN') &&

@@ -70,16 +70,12 @@ export class Deposit {
   @Column({ name: 'release_reminded_at', type: 'timestamptz', nullable: true })
   releaseRemindedAt!: Date | null;
 
-  /** Quản trị viên bàn giao (BR-11): mốc, không phải trạng thái. */
+  /** Quản trị viên bàn giao (BR-11, xác nhận đã nhận đủ tiền cọc): mốc, không phải trạng thái; từ đây đơn hiện ở phía chủ trọ. */
   @Column({ name: 'admin_confirmed_at', type: 'timestamptz', nullable: true })
   adminConfirmedAt!: Date | null;
 
   @Column({ name: 'admin_confirmed_by', type: 'uuid', nullable: true })
   adminConfirmedBy!: string | null;
-
-  /** Chủ trọ xác nhận (BR-11): từ đây đơn vào danh sách của chủ trọ. */
-  @Column({ name: 'seller_acknowledged_at', type: 'timestamptz', nullable: true })
-  sellerAcknowledgedAt!: Date | null;
 
   @Column({ name: 'released_at', type: 'timestamptz', nullable: true })
   releasedAt!: Date | null;

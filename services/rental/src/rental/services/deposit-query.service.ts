@@ -16,9 +16,8 @@ export class DepositQueryService {
   constructor(@InjectRepository(Deposit) private readonly deposits: Repository<Deposit>) {}
 
   /**
-   * Route 1. Người thuê: đơn của mình. Chủ trọ: đơn quản trị viên đã bàn giao (xác nhận đã nhận tiền) hoặc đơn
-   * `REFUNDED` của tin mình (phần còn lại, BR-15 sửa). [cần xác nhận] bỏ bước chủ trọ xác nhận đơn (BR-11) — FE không còn
-   * nút xác nhận; khớp `canView`. `ix_deposits_tenant`, `ix_deposits_owner`.
+   * Route 1. Người thuê: đơn của mình. Chủ trọ: đơn quản trị viên đã bàn giao (BR-11 sửa 2026-12-02, cùng điều kiện với
+   * `canView`) hoặc đơn `REFUNDED` của tin mình (phần còn lại, BR-15 sửa). `ix_deposits_tenant`, `ix_deposits_owner`.
    */
   async findMine(caller: Caller, query: ListDepositsQuery): Promise<Paginated<DepositDto>> {
     const status = query.status ? { status: query.status } : {};

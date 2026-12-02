@@ -56,7 +56,6 @@ describe('allowedActions (RE.DEPOSIT_LIFECYCLE API_Spec §1, chốt T3.5 B1)', (
     status: 'PAID',
     refundDeadlineAt: new Date(NOW.getTime() + 3600_000),
     adminConfirmedAt: null,
-    sellerAcknowledgedAt: null,
   };
   const d = (over: Partial<DepositView>): DepositView => ({ ...base, ...over });
 
@@ -85,12 +84,12 @@ describe('allowedActions (RE.DEPOSIT_LIFECYCLE API_Spec §1, chốt T3.5 B1)', (
     expect(allowedActions(base, { sub: 'tenant-2', roles: ['TENANT'] }, NOW)).toEqual([]);
   });
 
-  it('chủ tin: chưa bàn giao -> không; đã bàn giao chưa xác nhận -> ACKNOWLEDGE; đã xác nhận -> không', () => {
+  it('chủ tin: không có nút nào, trước hay sau bàn giao (bỏ bước xác nhận, RE.DEPOSIT_LIFECYCLE v2.0)', () => {
     expect(allowedActions(base, OWNER, NOW)).toEqual([]);
-    expect(allowedActions(d({ adminConfirmedAt: NOW }), OWNER, NOW)).toEqual(['ACKNOWLEDGE']);
-    expect(
-      allowedActions(d({ adminConfirmedAt: NOW, sellerAcknowledgedAt: NOW }), OWNER, NOW),
-    ).toEqual([]);
+    expect(allowedActions(d({ adminConfirmedAt: NOW }), OWNER, NOW)).toEqual([]);
+    expect(allowedActions(d({ status: 'RELEASED', adminConfirmedAt: NOW }), OWNER, NOW)).toEqual(
+      [],
+    );
   });
 
   it('chủ trọ KHÁC -> không có nút', () => {

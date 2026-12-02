@@ -146,7 +146,6 @@ describe('T3.5 vòng đời đơn (hạ tầng thật, listing/payment giả)', 
       refundDeadlineAt: Date;
       autoReleaseAt: Date;
       adminConfirmedAt: Date | null;
-      sellerAcknowledgedAt: Date | null;
       createdAt: Date;
     }> = {},
   ): Promise<{ id: string; listingId: string }> {
@@ -155,8 +154,8 @@ describe('T3.5 vòng đời đơn (hạ tầng thật, listing/payment giả)', 
     const listingId = randomUUID();
     await pg.query(
       `INSERT INTO deposits (id, listing_id, tenant_id, owner_id, listing_title, amount_vnd, status, expires_at,
-         paid_at, refund_deadline_at, auto_release_at, admin_confirmed_at, seller_acknowledged_at, created_at)
-       VALUES ($1, $2, $3, $4, 'Phòng test T3.5', 3000000, $5, $6, $7, $8, $9, $10, $11, $12)`,
+         paid_at, refund_deadline_at, auto_release_at, admin_confirmed_at, created_at)
+       VALUES ($1, $2, $3, $4, 'Phòng test T3.5', 3000000, $5, $6, $7, $8, $9, $10, $11)`,
       [
         id,
         listingId,
@@ -168,7 +167,6 @@ describe('T3.5 vòng đời đơn (hạ tầng thật, listing/payment giả)', 
         over.refundDeadlineAt ?? new Date(now + 47 * HOUR),
         over.autoReleaseAt ?? new Date(now + 71 * HOUR),
         over.adminConfirmedAt ?? null,
-        over.sellerAcknowledgedAt ?? null,
         over.createdAt ?? new Date(),
       ],
     );
@@ -308,11 +306,22 @@ describe('T3.5 vòng đời đơn (hạ tầng thật, listing/payment giả)', 
     });
   });
 
-  describe('bàn giao và chủ trọ xác nhận (BR-11, B12)', () => {
-    it('test 12, 14a: admin bàn giao -> audit_log 1 dòng + deposit-handed-over; gọi lại không thêm; chủ trọ mở được đơn nhưng danh sách chưa có tới khi xác nhận', async () => {
+  describe('bàn giao (BR-11 sửa 2026-12-02, B12)', () => {
+    it('migration 1766000000000: bảng deposits không còn cột seller_acknowledged_at (RE.DEPOSIT_SAGA v2.0)', async () => {
+      const cols = await pg.query(
+        `SELECT column_name FROM information_schema.columns
+         WHERE table_schema = current_schema() AND table_name = 'deposits' AND column_name = 'seller_acknowledged_at'`,
+      );
+      expect(cols.rows).toEqual([]);
+    });
+
+    it('test 12, 14a: admin bàn giao -> audit_log 1 dòng + deposit-handed-over; gọi lại không thêm; chủ trọ thấy đơn ngay trong danh sách, không có nút xác nhận', async () => {
       const owner = { id: randomUUID(), role: 'LANDLORD', token: '' };
       owner.token = sign(owner.id, 'LANDLORD');
       const d = await insertDeposit({ ownerId: owner.id });
+
+      // Trước bàn giao: chủ trọ chưa thấy đơn (BR-11)
+      expect((await as(owner).get('/api/v1/deposits/mine')).body.data).toEqual([]);
 
       // Admin thấy đơn ở danh sách mặc định (PAID chưa bàn giao)
       const list = await as(users.admin).get('/api/v1/admin/deposits?pageSize=50');
@@ -350,19 +359,15 @@ describe('T3.5 vòng đời đơn (hạ tầng thật, listing/payment giả)', 
       expect(await audit(d.id)).toHaveLength(1);
       expect(await outbox('rental.deposit-handed-over', d.id)).toHaveLength(1);
 
-      // Chủ trọ: mở được chi tiết (có ACKNOWLEDGE) nhưng danh sách chưa có (test 12)
+      // Sau bàn giao: chủ trọ mở được chi tiết, không có nút nào, không còn trường sellerAcknowledgedAt (test 12)
       const detail = await as(owner).get(`/api/v1/deposits/${d.id}`);
       expect(detail.status).toBe(200);
-      expect(detail.body.data.allowedActions).toEqual(['ACKNOWLEDGE']);
-      // Đã bàn giao, chưa xác nhận: đã có trong danh sách
-      expect(
-        (await as(owner).get('/api/v1/deposits/mine')).body.data.map((x: { id: string }) => x.id),
-      ).toEqual([d.id]);
+      expect(detail.body.data.allowedActions).toEqual([]);
+      expect(detail.body.data).not.toHaveProperty('sellerAcknowledgedAt');
+      // Route 7 đã xóa (RE.DEPOSIT_LIFECYCLE v2.0)
+      expect((await as(owner).post(`/api/v1/deposits/${d.id}/acknowledge`)).status).toBe(404);
 
-      // Xác nhận: 2 truy vấn; vẫn trong danh sách
-      const ack = await countQueries(() => as(owner).post(`/api/v1/deposits/${d.id}/acknowledge`));
-      expect(ack.result.status).toBe(200);
-      expect(ack.n).toBe(2);
+      // Đơn có ngay trong danh sách của chủ trọ
       const mine = await countQueries(() => as(owner).get('/api/v1/deposits/mine'));
       expect(mine.result.body.data.map((x: { id: string }) => x.id)).toEqual([d.id]);
       expect(mine.result.body.meta).toMatchObject({ page: 1, total: 1 });
@@ -391,14 +396,6 @@ describe('T3.5 vòng đời đơn (hạ tầng thật, listing/payment giả)', 
         filtered.result.body.data.every((x: { status: string }) => x.status === 'REFUNDED'),
       ).toBe(true);
       expect(filtered.n).toBeLessThanOrEqual(2);
-    });
-
-    it('test 11: chủ trọ xác nhận trước bàn giao -> 409 RENTAL_NOT_HANDED_OVER', async () => {
-      const d = await insertDeposit();
-      const res = await as(users.owner).post(`/api/v1/deposits/${d.id}/acknowledge`);
-      expect(res.status).toBe(409);
-      expect(res.body.error.code).toBe('RENTAL_NOT_HANDED_OVER');
-      expect((await row(d.id)).seller_acknowledged_at).toBeNull();
     });
 
     it('test 10: bàn giao khi REFUND_REQUESTED -> 409 RENTAL_REFUND_PENDING, không audit_log', async () => {
@@ -685,14 +682,9 @@ describe('T3.5 vòng đời đơn (hạ tầng thật, listing/payment giả)', 
       t.http().get(`/internal/deposits/${id}/withdrawal-eligibility`).set(internalAuth());
     const PATH = '/internal/deposits/{id}/withdrawal-eligibility';
 
-    it('test 13: RELEASED thiếu từng mốc -> missing đúng; đủ hai mốc -> eligible; khớp rental-internal.v1.yaml; 1 truy vấn', async () => {
+    it('test 13: RELEASED chưa bàn giao -> NOT_HANDED_OVER; đã bàn giao -> eligible; khớp rental-internal.v1.yaml; 1 truy vấn', async () => {
       const none = await insertDeposit({ status: 'RELEASED' });
       const handed = await insertDeposit({ status: 'RELEASED', adminConfirmedAt: new Date() });
-      const both = await insertDeposit({
-        status: 'RELEASED',
-        adminConfirmedAt: new Date(),
-        sellerAcknowledgedAt: new Date(),
-      });
       const paid = await insertDeposit();
 
       const { n, result: r1 } = await countQueries(() => get(none.id));
@@ -704,11 +696,7 @@ describe('T3.5 vòng đời đơn (hạ tầng thật, listing/payment giả)', 
         missing: ['NOT_HANDED_OVER'],
       });
       expect((await get(handed.id)).body.data).toMatchObject({
-        eligible: true,
-        missing: [],
-      });
-      expect((await get(both.id)).body.data).toMatchObject({
-        depositId: both.id,
+        depositId: handed.id,
         ownerId: users.owner.id,
         amountVnd: 3_000_000,
         status: 'RELEASED',

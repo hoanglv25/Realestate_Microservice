@@ -55,8 +55,6 @@ export class DepositDto {
   autoReleaseAt!: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   adminConfirmedAt!: string | null;
-  @ApiProperty({ type: String, format: 'date-time', nullable: true })
-  sellerAcknowledgedAt!: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) releasedAt!: string | null;
   @ApiProperty({ type: String, enum: ['TENANT', 'AUTO'], nullable: true })
   releaseTrigger!: ReleaseTrigger | null;
@@ -64,7 +62,7 @@ export class DepositDto {
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) withdrawnAt!: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiProperty({
-    enum: ['CONFIRM_MOVE_IN', 'REQUEST_REFUND', 'ACKNOWLEDGE', 'HAND_OVER'],
+    enum: ['CONFIRM_MOVE_IN', 'REQUEST_REFUND', 'HAND_OVER'],
     isArray: true,
   })
   allowedActions!: DepositAction[];
@@ -86,7 +84,6 @@ export class DepositDto {
       refundDeadlineAt: iso(d.refundDeadlineAt),
       autoReleaseAt: iso(d.autoReleaseAt),
       adminConfirmedAt: iso(d.adminConfirmedAt),
-      sellerAcknowledgedAt: iso(d.sellerAcknowledgedAt),
       releasedAt: iso(d.releasedAt),
       releaseTrigger: d.releaseTrigger,
       refundedAt: iso(d.refundedAt),
@@ -110,7 +107,7 @@ export class WithdrawalEligibilityDto {
   @ApiProperty() amountVnd!: number;
   @ApiProperty({ enum: DEPOSIT_STATUSES }) status!: DepositStatus;
   @ApiProperty() eligible!: boolean;
-  @ApiProperty({ enum: ['NOT_RELEASED', 'NOT_HANDED_OVER', 'NOT_ACKNOWLEDGED'], isArray: true })
+  @ApiProperty({ enum: ['NOT_RELEASED', 'NOT_HANDED_OVER'], isArray: true })
   missing!: WithdrawalMissing[];
 }
-export type WithdrawalMissing = 'NOT_RELEASED' | 'NOT_HANDED_OVER' | 'NOT_ACKNOWLEDGED';
+export type WithdrawalMissing = 'NOT_RELEASED' | 'NOT_HANDED_OVER';

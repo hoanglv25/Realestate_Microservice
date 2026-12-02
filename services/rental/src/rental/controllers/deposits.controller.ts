@@ -122,16 +122,4 @@ export class DepositsController {
   ): Promise<DepositDto> {
     return this.lifecycle.requestRefund(user, id);
   }
-
-  @Post(':id/acknowledge')
-  @HttpCode(200)
-  @Roles('LANDLORD')
-  @ApiOperation({ summary: 'Route 7 — Chủ trọ xác nhận đơn đã bàn giao (BR-11)' })
-  @ApiEnvelope(DepositDto)
-  @ApiNotFoundResponse({ type: ErrorResponseDto, description: 'RENTAL_DEPOSIT_NOT_FOUND' })
-  @ApiForbiddenResponse({ type: ErrorResponseDto, description: 'FORBIDDEN' })
-  @ApiConflictResponse({ type: ErrorResponseDto, description: 'RENTAL_NOT_HANDED_OVER' })
-  acknowledge(@CurrentUser() user: AuthUser, @Param('id', idPipe) id: string): Promise<DepositDto> {
-    return this.lifecycle.acknowledge(user, id);
-  }
 }

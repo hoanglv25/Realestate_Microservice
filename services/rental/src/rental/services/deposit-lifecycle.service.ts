@@ -15,7 +15,6 @@ import {
   depositForbidden,
   depositInvalidTransition,
   depositNotFound,
-  notHandedOver,
   refundPending,
   refundWindowClosed,
 } from '../errors/rental.errors';
@@ -128,8 +127,8 @@ export class DepositLifecycleService {
   }
 
   /**
-   * Route 6 — quản trị viên bàn giao (BR-11): mốc `admin_confirmed_at`, không đổi trạng thái (đơn đã `RELEASED` vẫn
-   * bàn giao được). Một transaction: mốc + `audit_log HAND_OVER` (B12) + outbox `rental.deposit-handed-over`. Đã bàn
+   * Route 6 — quản trị viên bàn giao (BR-11, xác nhận đã nhận đủ tiền cọc): mốc `admin_confirmed_at`, từ đây đơn hiện ở
+   * phía chủ trọ; không đổi trạng thái (đơn đã `RELEASED` vẫn bàn giao được). Một transaction: mốc + `audit_log HAND_OVER` (B12) + outbox `rental.deposit-handed-over`. Đã bàn
    * giao → `200` không đổi, không ghi thêm. 4 truy vấn.
    */
   async handOver(admin: Caller, id: string): Promise<DepositDto> {
@@ -183,29 +182,8 @@ export class DepositLifecycleService {
   }
 
   /**
-   * Route 7 — chủ trọ xác nhận (BR-11): mốc `seller_acknowledged_at`; từ đây đơn vào danh sách của chủ trọ. Chưa bàn
-   * giao → `409 RENTAL_NOT_HANDED_OVER`; đã xác nhận → `200` không đổi. 2 truy vấn.
-   */
-  async acknowledge(owner: Caller, id: string): Promise<DepositDto> {
-    const d = await this.deposits.findOneBy({ id });
-    if (!d) throw depositNotFound();
-    if (d.ownerId !== owner.sub) throw depositForbidden();
-    if (!d.adminConfirmedAt) throw notHandedOver();
-    if (d.sellerAcknowledgedAt) return DepositDto.from(d, owner, new Date());
-
-    const sellerAcknowledgedAt = new Date();
-    const { affected } = await this.deposits.update(
-      { id, sellerAcknowledgedAt: IsNull() },
-      { sellerAcknowledgedAt },
-    );
-    const result = affected
-      ? ({ ...d, sellerAcknowledgedAt } as Deposit)
-      : ((await this.deposits.findOneBy({ id })) ?? d); // xác nhận đồng thời: trả bản đã ghi
-    return DepositDto.from(result, owner, new Date());
-  }
-
-  /**
-   * `GET /internal/deposits/:id/withdrawal-eligibility` (payment hỏi, BR-15 sửa 2026-11-12): `RELEASED` cần hai mốc;
+   * `GET /internal/deposits/:id/withdrawal-eligibility` (payment hỏi, BR-15 sửa 2026-11-12 và 2026-12-02): `RELEASED` cần
+   * đã bàn giao;
    * `REFUNDED` luôn được (phần còn lại sau hoàn 70%); còn lại `NOT_RELEASED`. Payment tự kiểm "không có lệnh rút hay
    * hoàn đang mở, mỗi đơn một lệnh rút". 1 truy vấn.
    */
@@ -215,7 +193,6 @@ export class DepositLifecycleService {
     const missing: WithdrawalMissing[] = [];
     if (d.status === 'RELEASED') {
       if (!d.adminConfirmedAt) missing.push('NOT_HANDED_OVER');
-      // [cần xác nhận] bỏ điều kiện chủ trọ xác nhận đơn (NOT_ACKNOWLEDGED) — rút chỉ cần đã giải ngân + đã bàn giao
     } else if (d.status !== 'REFUNDED') {
       missing.push('NOT_RELEASED');
     }

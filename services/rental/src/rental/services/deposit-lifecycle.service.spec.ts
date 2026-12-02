@@ -29,7 +29,6 @@ const deposit = (over: Partial<Deposit> = {}): Deposit =>
     autoReleaseAt: new Date(NOW.getTime() + 7200_000),
     adminConfirmedAt: null,
     adminConfirmedBy: null,
-    sellerAcknowledgedAt: null,
     releasedAt: null,
     releaseTrigger: null,
     refundedAt: null,
@@ -350,48 +349,10 @@ describe('DepositLifecycleService (RE.DEPOSIT_LIFECYCLE)', () => {
     });
   });
 
-  describe('route 7 acknowledge (BR-11)', () => {
-    it('đã bàn giao -> đặt seller_acknowledged_at (chỉ khi còn trống)', async () => {
-      const { service, repo } = setup(deposit({ adminConfirmedAt: NOW }));
-      const res = await service.acknowledge(OWNER, ID);
-      expect(repo.update).toHaveBeenCalledWith(
-        { id: ID, sellerAcknowledgedAt: IsNull() },
-        { sellerAcknowledgedAt: NOW },
-      );
-      expect(res).toMatchObject({ sellerAcknowledgedAt: NOW.toISOString(), allowedActions: [] });
-    });
-
-    it('test 11: chủ trọ xác nhận trước bàn giao -> 409 RENTAL_NOT_HANDED_OVER', async () => {
-      const { service, repo } = setup();
-      await expect(service.acknowledge(OWNER, ID)).rejects.toMatchObject({
-        code: 'RENTAL_NOT_HANDED_OVER',
-        status: 409,
-      });
-      expect(repo.update).not.toHaveBeenCalled();
-    });
-
-    it('đã xác nhận -> 200 không đổi', async () => {
-      const { service, repo } = setup(
-        deposit({ adminConfirmedAt: NOW, sellerAcknowledgedAt: NOW }),
-      );
-      await expect(service.acknowledge(OWNER, ID)).resolves.toMatchObject({
-        sellerAcknowledgedAt: NOW.toISOString(),
-      });
-      expect(repo.update).not.toHaveBeenCalled();
-    });
-
-    it('chủ trọ khác -> 403 (trước 409)', async () => {
-      await expect(
-        setup().service.acknowledge({ sub: 'other', roles: ['LANDLORD'] }, ID),
-      ).rejects.toMatchObject({ status: 403 });
-    });
-  });
-
-  describe('withdrawal-eligibility (BR-15 sửa 2026-11-12)', () => {
+  describe('withdrawal-eligibility (BR-15 sửa 2026-11-12, 2026-12-02)', () => {
     it.each([
-      [{ adminConfirmedAt: NOW, sellerAcknowledgedAt: NOW }, true, []],
-      [{ adminConfirmedAt: null, sellerAcknowledgedAt: null }, false, ['NOT_HANDED_OVER']],
-      [{ adminConfirmedAt: NOW, sellerAcknowledgedAt: null }, true, []],
+      [{ adminConfirmedAt: null }, false, ['NOT_HANDED_OVER']],
+      [{ adminConfirmedAt: NOW }, true, []],
     ])('test 13: RELEASED %j -> eligible %s, missing %j', async (marks, eligible, missing) => {
       const { service } = setup(deposit({ status: 'RELEASED', ...marks }));
       await expect(service.withdrawalEligibility(ID)).resolves.toEqual({
@@ -420,9 +381,7 @@ describe('DepositLifecycleService (RE.DEPOSIT_LIFECYCLE)', () => {
       'EXPIRED',
       'CANCELLED',
     ] as const)('%s -> không đủ, missing NOT_RELEASED', async (status) => {
-      const { service } = setup(
-        deposit({ status, adminConfirmedAt: NOW, sellerAcknowledgedAt: NOW }),
-      );
+      const { service } = setup(deposit({ status, adminConfirmedAt: NOW }));
       await expect(service.withdrawalEligibility(ID)).resolves.toMatchObject({
         eligible: false,
         missing: ['NOT_RELEASED'],
