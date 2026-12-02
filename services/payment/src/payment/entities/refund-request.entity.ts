@@ -45,6 +45,10 @@ export class RefundRequest {
   @Column({ name: 'processed_at', type: 'timestamptz', nullable: true })
   processedAt!: Date | null;
 
+  /** Người thuê xác nhận đã nhận tiền (sau khi quản trị viên hoàn tất kèm chứng từ). [cần xác nhận] */
+  @Column({ name: 'tenant_confirmed_at', type: 'timestamptz', nullable: true })
+  tenantConfirmedAt!: Date | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 }

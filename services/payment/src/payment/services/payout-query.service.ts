@@ -32,6 +32,8 @@ const WALLET = `
 /** Lệnh rút + khóa S3 chứng từ (subquery theo PK, vẫn 2 truy vấn mỗi trang) */
 const WITHDRAWAL_SELECT =
   '*, (SELECT object_key FROM transfer_receipts tr WHERE tr.id = withdrawal_requests.receipt_id) AS receipt_key';
+const REFUND_SELECT =
+  '*, (SELECT object_key FROM transfer_receipts tr WHERE tr.id = refund_requests.receipt_id) AS receipt_key';
 
 /** Một trang của bảng `table`: dòng (`ORDER BY created_at DESC, id DESC`) + tổng. Hai truy vấn. */
 interface PageSpec {
@@ -84,17 +86,43 @@ export class PayoutQueryService {
     @Optional() private readonly storage?: StorageService,
   ) {}
 
-  /** Lệnh rút kèm link xem chứng từ (ký tại chỗ, không gọi mạng; không bật S3 thì null) */
+  /** Link xem chứng từ (ký tại chỗ, không gọi mạng; không bật S3 hoặc chưa có chứng từ thì null) */
+  private async receiptUrl(key: string | null | undefined): Promise<string | null> {
+    return key && this.storage ? this.storage.presignGet(PAYMENT_PROOFS_BUCKET, key) : null;
+  }
+
+  /** Lệnh rút kèm link xem chứng từ */
   private async withReceiptUrls(rows: WithdrawalRow[]): Promise<WithdrawalDto[]> {
     return Promise.all(
       rows.map(async (r) => ({
         ...toWithdrawalDto(r),
-        receiptUrl:
-          r.receipt_key && this.storage
-            ? await this.storage.presignGet(PAYMENT_PROOFS_BUCKET, r.receipt_key)
-            : null,
+        receiptUrl: await this.receiptUrl(r.receipt_key),
       })),
     );
+  }
+
+  /** Yêu cầu hoàn kèm link xem chứng từ */
+  private async refundsWithReceiptUrls(rows: RefundRow[]): Promise<RefundDto[]> {
+    return Promise.all(
+      rows.map(async (r) => ({
+        ...toRefundDto(r),
+        receiptUrl: await this.receiptUrl(r.receipt_key),
+      })),
+    );
+  }
+
+  /** Yêu cầu hoàn của người thuê (trạng thái, lý do từ chối, bill). [cần xác nhận] */
+  async myRefunds(tenantId: string, q: PageQueryDto): Promise<Paginated<RefundDto>> {
+    const { rows, total } = await this.page<RefundRow>(
+      {
+        select: REFUND_SELECT,
+        table: 'refund_requests',
+        where: 'tenant_id = $1',
+        params: [tenantId],
+      },
+      q,
+    );
+    return new Paginated(await this.refundsWithReceiptUrls(rows), q.page, q.pageSize, total);
   }
 
   /** Route 1 (BR-19): giao dịch ví mà người gọi là người thuê HOẶC chủ trọ. */
@@ -154,14 +182,14 @@ export class PayoutQueryService {
   async adminRefunds(q: ListRefundsQuery): Promise<Paginated<RefundDto>> {
     const { rows, total } = await this.page<RefundRow>(
       {
-        select: '*',
+        select: REFUND_SELECT,
         table: 'refund_requests',
         where: '($1::text IS NULL OR status = $1)',
         params: [q.status ?? null],
       },
       q,
     );
-    return new Paginated(rows.map(toRefundDto), q.page, q.pageSize, total);
+    return new Paginated(await this.refundsWithReceiptUrls(rows), q.page, q.pageSize, total);
   }
 
   /** Route 11: một truy vấn. */

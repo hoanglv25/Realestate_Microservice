@@ -67,7 +67,11 @@ export const receiptInvalid = (reason: string): AppException =>
   new AppException(PaymentError.RECEIPT_INVALID, 'Chứng từ không hợp lệ', 400, { reason });
 
 export const receiptAlreadyUsed = (): AppException =>
-  new AppException(PaymentError.RECEIPT_ALREADY_USED, 'Chứng từ đã được dùng cho lệnh khác', 409);
+  new AppException(
+    PaymentError.RECEIPT_ALREADY_USED,
+    'Không được dùng lại ảnh bill của lệnh chuyển khác — tải bill của chính lần chuyển này',
+    409,
+  );
 
 export const walletInsufficient = (): AppException =>
   new AppException(PaymentError.WALLET_INSUFFICIENT, 'Số dư ví trung gian không đủ', 409);

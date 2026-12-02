@@ -112,6 +112,20 @@ export class RefundDto {
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) receiptId!: string | null;
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) processedBy!: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) processedAt!: string | null;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Người thuê xác nhận đã nhận tiền [cần xác nhận]',
+  })
+  tenantConfirmedAt!: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'Link xem ảnh chứng từ (presigned GET, hết hạn theo S3_PRESIGN_TTL_SECONDS); chỉ ở danh sách',
+  })
+  receiptUrl?: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
 }
 
@@ -211,6 +225,9 @@ export interface RefundRow {
   receipt_id: string | null;
   processed_by: string | null;
   processed_at: Date | null;
+  tenant_confirmed_at?: Date | null;
+  /** Khóa S3 của chứng từ (truy vấn danh sách lấy kèm bằng subquery) */
+  receipt_key?: string | null;
   created_at: Date;
 }
 
@@ -245,6 +262,7 @@ export function toRefundDto(r: RefundRow): RefundDto {
     receiptId: r.receipt_id,
     processedBy: r.processed_by,
     processedAt: iso(r.processed_at),
+    tenantConfirmedAt: iso(r.tenant_confirmed_at ?? null),
     createdAt: new Date(r.created_at).toISOString(),
   };
 }

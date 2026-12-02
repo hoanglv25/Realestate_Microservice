@@ -28,6 +28,7 @@ import { PayoutsAdminController } from './controllers/payouts.admin.controller';
 import { PaymentOrdersInternalController } from './controllers/payment-orders.internal.controller';
 import { PayosWebhookController } from './controllers/payos-webhook.controller';
 import { RefundRequestsInternalController } from './controllers/refund-requests.internal.controller';
+import { RefundsController } from './controllers/refunds.controller';
 import { TransactionsController } from './controllers/transactions.controller';
 import { WithdrawalsController } from './controllers/withdrawals.controller';
 import { AuditLog } from './entities/audit-log.entity';
@@ -76,6 +77,7 @@ import { WithdrawalService } from './services/withdrawal.service';
     RefundRequestsInternalController,
     TransactionsController,
     WithdrawalsController,
+    RefundsController,
     PayoutsAdminController,
   ],
   providers: [

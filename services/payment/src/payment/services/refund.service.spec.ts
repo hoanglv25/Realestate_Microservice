@@ -337,3 +337,48 @@ describe('RefundService.reject, fail (route 9, 10, §1.3)', () => {
     expect(done.audit.log).not.toHaveBeenCalled();
   });
 });
+
+describe('RefundService.confirmReceived (người thuê xác nhận đã nhận tiền hoàn) [cần xác nhận]', () => {
+  it('yêu cầu COMPLETED của mình → một câu UPDATE có điều kiện, trả mốc tenant_confirmed_at', async () => {
+    const at = new Date('2026-12-02T03:00:00Z');
+    const a = setup([
+      [
+        /^UPDATE refund_requests SET tenant_confirmed_at/,
+        () => [[refundRow({ status: 'COMPLETED', tenant_confirmed_at: at })], 1],
+      ],
+    ]);
+    await expect(a.svc.confirmReceived(IDS.tenant, IDS.payout)).resolves.toMatchObject({
+      tenantConfirmedAt: at.toISOString(),
+    });
+    expect(a.calls).toHaveLength(1);
+    expect(a.calls[0].sql).toContain("status = 'COMPLETED' AND tenant_confirmed_at IS NULL");
+    expect(a.calls[0].params).toEqual([IDS.payout, IDS.tenant]);
+  });
+
+  it('gọi lại (đã xác nhận) → 200, mốc không đổi', async () => {
+    const at = new Date('2026-12-02T03:00:00Z');
+    const a = setup([
+      [/^UPDATE refund_requests/, () => [[], 0]],
+      [
+        /^SELECT \* FROM refund_requests WHERE id = \$1 AND tenant_id = \$2/,
+        () => [refundRow({ status: 'COMPLETED', tenant_confirmed_at: at })],
+      ],
+    ]);
+    await expect(a.svc.confirmReceived(IDS.tenant, IDS.payout)).resolves.toMatchObject({
+      tenantConfirmedAt: at.toISOString(),
+    });
+  });
+
+  it('chưa hoàn tất → 409; không có hoặc không thuộc người gọi → 404', async () => {
+    const pending = setup([
+      [/^UPDATE refund_requests/, () => [[], 0]],
+      [/^SELECT \* FROM refund_requests WHERE id/, () => [refundRow()]],
+    ]);
+    expect((await fails(pending.svc.confirmReceived(IDS.tenant, IDS.payout)))[1]).toBe(409);
+    const none = setup([
+      [/^UPDATE refund_requests/, () => [[], 0]],
+      [/^SELECT \* FROM refund_requests WHERE id/, () => []],
+    ]);
+    expect((await fails(none.svc.confirmReceived(IDS.tenant, IDS.payout)))[1]).toBe(404);
+  });
+});
