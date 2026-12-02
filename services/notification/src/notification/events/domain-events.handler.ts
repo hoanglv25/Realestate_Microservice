@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
+import { upsertUserSnapshot, type UserSnapshotInput } from '../../chat/events/user-snapshots';
 import type { DomainEvent } from '../../messaging/domain-event';
 import { AfterCommit, EventHandlerRegistry } from '../../messaging/event-handler.registry';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
@@ -35,6 +36,10 @@ export class DomainEventsHandler implements OnModuleInit {
     event: DomainEvent<Payload>,
     manager: EntityManager,
   ): Promise<AfterCommit | undefined> {
+    if (event.eventType === 'identity.registered') {
+      // Chat (T4.4b): bản chụp tên cho hội thoại, cùng transaction với thông báo chào mừng (C36)
+      await upsertUserSnapshot(manager, event.payload as unknown as UserSnapshotInput);
+    }
     const created = await this.notifications.createMany(
       manager,
       renderNotifications(event),

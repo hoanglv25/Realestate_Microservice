@@ -2,6 +2,59 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v1.4] — 2026-12-02
+
+- **type:** PATCH
+- **author:** Đỗ Trung Thông (C, T4.4b), người dùng chọn phương án A ngày 2026-12-02
+- **summary:** Admin mở hội thoại hỗ trợ (route 5) là thành người tham gia.
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §1 route 5; §5 mục 2 | Sửa |
+| 2 | `Component_Class_Design.md` §2 `markRead`; §3 test 7b | Sửa, Thêm |
+| 3 | `Processing_Flow.md` §1b | Sửa |
+
+- **Cũ:** admin chỉ thành người tham gia `SUPPORT` khi trả lời lần đầu; route 5 của admin chưa tham gia không ghi gì → mở xem vẫn còn "chưa đọc", nhiều admin thì admin khác thấy "chờ trả lời" mãi dù yêu cầu đã xong.
+- **Mới:** route 5 thêm admin vào người tham gia cùng mốc đã đọc; người dùng thấy "Đã xem" khi admin mở.
+- **Lý do:** admin không phải nhắn thêm chỉ để hết số chưa đọc.
+
+### Ảnh hưởng
+
+- notification: `MessageService.markRead` dùng `INSERT … ON CONFLICT DO UPDATE` (vẫn 2 truy vấn).
+- Web: bỏ phân biệt "chờ trả lời"; "Đánh dấu đã đọc tất cả" áp cho mọi hội thoại.
+
+## [v1.3] — 2026-12-02
+
+- **type:** MINOR
+- **author:** Đỗ Trung Thông (C, T4.4b), A cho phép ngày 2026-12-02 ("làm chat như ứng dụng thường, có đang nhập")
+- **summary:** Thêm đang nhập, đã xem, online/offline; chốt C40 phương án (a).
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §1 route 2, 4; route 5 mới | Sửa, Thêm |
+| 2 | `API_Spec.md` §3 dòng "Phòng", "Sự kiện server → client"; dòng mới "Sự kiện client → server", "Trạng thái online", "Thành phần chat" | Sửa, Thêm |
+| 3 | `API_Spec.md` §4 cột `conversation_participants.last_read_at`; §5 mục 5 | Thêm |
+| 4 | `Component_Class_Design.md` §1, §2, §3 test 6–8 | Thêm |
+| 5 | `Processing_Flow.md` §1 (join phòng), §1b mới, §5 số truy vấn | Sửa, Thêm |
+
+- **Cũ:** server không nhận gì từ client; tin nhắn vào phòng `conversation:<id>` (gateway T4.4a không join phòng này, C40 treo); không có đã xem, online.
+- **Mới:** client gửi được duy nhất `typing` (chỉ chuyển tiếp, không ghi DB, chặn spam). Route 5 đánh dấu đã đọc, sự kiện `read`. `presence` khi người dùng chuyển online/offline. Mọi sự kiện chat tới `user:<id>` của người tham gia (+ `role:ADMIN` với `SUPPORT`). `ChatGateway` riêng dùng chung server `/ws`, không sửa `RealtimeGateway`.
+- **Lý do:** A yêu cầu trải nghiệm chat như ứng dụng thường. "Một đường ghi" vẫn giữ: tin nhắn và trạng thái đã đọc đều ghi qua REST; `typing` là tín hiệu tạm không ghi.
+
+### File design đã sửa
+
+- `API_Spec.md`, `Component_Class_Design.md`, `Processing_Flow.md`; header 3 file v1.2 → v1.3
+
+### Ảnh hưởng
+
+- notification (T4.4b): migration mới `last_read_at`; `ChatGateway`, `PresenceService`; route 5.
+- Web: bật `typing`, hiện "Đã xem", chấm online, số tin chưa đọc.
+- `RealtimeGateway` (T4.4a): không đổi.
+
 ## [v1.2] — 2026-12-01
 
 - **type:** MINOR

@@ -25,7 +25,12 @@ const oneOf = (field: string, values: readonly string[]): PayloadRule => ({
 });
 
 export const PAYLOAD_RULES: Record<string, PayloadRule[]> = {
-  'identity.registered': [...uuid('userId'), text('fullName')],
+  // role: chat (T4.4b) ghi vào user_snapshots
+  'identity.registered': [
+    ...uuid('userId'),
+    text('fullName'),
+    oneOf('role', ['TENANT', 'LANDLORD', 'ADMIN']),
+  ],
   'rental.viewing-requested': uuid('viewingId', 'listingId', 'ownerId'),
   'rental.viewing-responded': uuid('viewingId', 'listingId', 'tenantId'),
   'rental.viewing-confirmed': uuid('viewingId', 'listingId', 'ownerId'),
