@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { ClsModule } from 'nestjs-cls';
+import { ChatModule } from './chat/chat.module';
 import { AllExceptionsFilter } from './common/errors/all-exceptions.filter';
 import { AuthModule } from './common/auth/auth.module';
 import { createValidationPipe } from './common/errors/validation-pipe.factory';
@@ -46,7 +47,7 @@ import { StorageModule } from './storage/storage.module';
     InternalHttpModule,
     HealthModule,
     // Nghiệp vụ thông báo: nạp SAU DatabaseModule, MessagingModule mà nó dùng
-    ...(isNotificationEnabled() ? [NotificationModule] : []),
+    ...(isNotificationEnabled() ? [NotificationModule, ChatModule] : []),
     ...(isDatabaseEnabled() ? [DatabaseModule] : []),
     ...(isRedisEnabled() ? [RedisModule] : []),
     ...(isMessagingEnabled() ? [MessagingModule] : []),
