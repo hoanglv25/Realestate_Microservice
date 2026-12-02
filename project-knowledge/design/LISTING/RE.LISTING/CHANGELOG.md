@@ -2,6 +2,45 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v2.4] — 2026-12-02
+
+- **type:** MINOR
+- **author:** Claude, theo quyết định của A (`implementation/van-de-can-quyet-dinh.md` C48, chốt 2026-12-02)
+- **summary:** Thêm route 13 `GET /api/v1/admin/listings` để quản trị viên xem danh sách tin kèm trạng thái duyệt, lọc `approvalStatus`, phân trang.
+
+### Thay đổi
+
+**1.** Route 13 cho quản trị viên.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md §1` (bảng route), `§1.4` (`ListingDto`, bảng request/response), `§1.5` (mới) | Thêm |
+
+- **Cũ:** quản trị viên chỉ duyệt/từ chối theo `id` (route 9, 10); không có route trả tin chờ duyệt, giao diện không dựng được hàng chờ duyệt.
+- **Mới:** `GET /api/v1/admin/listings?approvalStatus=&page=&pageSize=` trả `ListingDto` của mọi tin chưa xóa; `PENDING_REVIEW` sắp cũ nhất trước, còn lại mới nhất trước.
+- **Lý do:** C48 (rà soát trước demo 2026-12-02), UC-LST-02.
+
+**2.** Thành phần, test 55–58, số truy vấn.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 2 | `Component_Class_Design.md §1` (bảng v2.4), `§3` (test 55–58); `Processing_Flow.md §5` | Thêm |
+
+**3.** Chốt quyết định 34–37.
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 3 | `API_Spec.md §7, §8` | Chốt |
+
+### File design đã sửa
+
+- `API_Spec.md` (§1, §1.4, §1.5, §7, §8), `Component_Class_Design.md` (§1, §3, §4), `Processing_Flow.md` (§5); header 3 file v2.3 → v2.4
+
+### Ảnh hưởng
+
+- Thêm một route công khai mức `admin`; không đổi route cũ, API nội bộ (`listing-internal.v1.yaml`), sự kiện, mã lỗi, DDL. Gateway, rental, payment không sửa.
+- Giao diện (repo `real-estate`) thêm trang hàng chờ duyệt cho quản trị viên.
+
 ## [v2.3] — 2026-11-30
 
 - **type:** MINOR

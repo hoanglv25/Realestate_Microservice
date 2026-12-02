@@ -310,3 +310,36 @@ pnpm lint; pnpm format:check; pnpm build; pnpm contracts:check
 ```
 
 **DoD:** Test 17, 25–27 của `RE.IDENTITY/Component_Class_Design.md §3` pass; mọi test identity pass; walkthrough identity cập nhật.
+
+## T2.11 listing: danh sách tin cho quản trị viên duyệt (C48)
+
+> Task ngoài kế hoạch, thêm 2026-12-02 theo C48 (A chốt 2026-12-02; phát hiện khi rà soát trước demo: quản trị viên không có hàng chờ duyệt, UC-LST-02).
+
+| | |
+|---|---|
+| **Người làm** | A |
+| **Thời lượng** | ~2 giờ (ước 2026-12-02) `[cần xác nhận]` |
+| **Hạn** | Trước T8.6 (kiểm bản deploy demo) — A chốt |
+| **Mã WBS** | Ngoài file xlsx |
+| **Đọc trước** | `van-de-can-quyet-dinh.md` C48 và mục D 2026-12-02; `design/LISTING/RE.LISTING/` v2.4 (`API_Spec.md §1, §1.4, §1.5`; `Component_Class_Design.md` bảng v2.4, test 55–58; `Processing_Flow.md §5`) |
+| **Phụ thuộc** | T2.2 (route 6, 9, 10) — đã merge |
+
+**Các bước:**
+
+1. Tài liệu trước: C48, `RE.LISTING` v2.4 + `CHANGELOG.md`.
+2. listing (TDD): `ListAdminListingsQuery`, `ListingQueryService.findForAdmin`, route `GET /admin/listings` ở `ListingsAdminController`.
+3. Xuất lại `services/listing/openapi.json`; báo repo giao diện: trang hàng chờ duyệt của quản trị viên.
+4. Walkthrough listing.
+
+**Kiểm chứng:**
+
+```powershell
+pnpm --filter @realestate/listing test; pnpm --filter @realestate/listing test:e2e
+pnpm --filter @realestate/listing test:infra
+pnpm --filter @realestate/listing openapi:export
+pnpm lint; pnpm format:check; pnpm build; pnpm contracts:check
+```
+
+Compose profile `apps`: qua gateway `GET /api/v1/admin/listings?approvalStatus=PENDING_REVIEW` bằng token quản trị viên → `200`, tin chờ duyệt cũ nhất trước; token chủ trọ → `403`.
+
+**DoD:** Test 55–58 của `RE.LISTING/Component_Class_Design.md §3` pass; mọi test listing pass; compose kiểm chứng đạt; walkthrough listing cập nhật (CLAUDE.md §8).

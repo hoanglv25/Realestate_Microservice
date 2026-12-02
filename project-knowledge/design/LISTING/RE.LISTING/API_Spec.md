@@ -7,7 +7,7 @@
 | **Quy tắc** | BR-03, BR-04 (v2.2), BR-05, BR-06, BR-09 (v2.3), BR-14 |
 | **Quyết định** | ADR-0010 (gộp sản phẩm vào listing), ADR-0016 (S3 trên Cloudflare R2, thay ADR-0007) |
 | **CSDL** | `listing_db` / `listing_user` (PostGIS, pgcrypto); S3 bucket `listing-images` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.3 (v1.5: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33; v2.3 job nhả giữ chỗ mồ côi: C28 — `implementation/van-de-can-quyet-dinh.md`) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v2.4 (v1.5: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33; v2.3 job nhả giữ chỗ mồ côi: C28; v2.4 danh sách tin cho quản trị viên: C48 — `implementation/van-de-can-quyet-dinh.md`) |
 
 > Báo cáo v2 Bảng 3.8 chỉ liệt kê **thao tác**. Đường dẫn chốt 2026-11-12 (A6); tên trường, giá trị chốt 2026-11-16.
 
@@ -27,6 +27,9 @@
 | 10 | `POST /api/v1/admin/listings/:id/reject` | admin | Từ chối, lý do bắt buộc |
 | 11 | `GET /api/v1/listings` | public | Tìm kiếm, lọc, bán kính, phân trang; chỉ tin `APPROVED`, chưa xóa, không `HIDDEN` |
 | 12 | `GET /api/v1/listings/:id` | public | Chi tiết; `404` nếu không có, chưa duyệt, đã xóa |
+| 13 | `GET /api/v1/admin/listings` | admin | **v2.4 (C48).** Danh sách tin mọi chủ trọ kèm trạng thái duyệt, lọc `approvalStatus`, phân trang (§1.5) |
+
+Route 13 không có trong Báo cáo v2 Bảng 3.8; thêm để quản trị viên có hàng chờ duyệt (UC-LST-02, FR08). Gateway đã định tuyến `/api/v1/admin/listings/*` tới listing với quyền `admin` (`RE.GATEWAY/API_Spec.md §2` dòng 6), không sửa gateway.
 
 ### 1.1 Trường sản phẩm (route 1, 2)
 
@@ -115,7 +118,7 @@ Thứ tự (luôn có khóa phụ ổn định, `non-functional-standards.md §1
 
 ### 1.4 Request và response (T2.2 chốt 2026-11-19; route 11 chốt 2026-11-20)
 
-**`ListingDto`** (response của route 1–4, 6, 9, 10, 12; camelCase):
+**`ListingDto`** (response của route 1–4, 6, 9, 10, 12, 13; camelCase):
 
 | Trường | Ghi chú |
 |---|---|
@@ -142,6 +145,7 @@ Không trả `version`, `held_until`, `held_by_deposit_id`, `reviewed_by`, `revi
 | 9 | Không body | `200 ListingDto`, `approvalStatus = APPROVED`, `reject_reason = NULL` |
 | 10 | Body `{ reason }` 1–500 ký tự | `200 ListingDto`, `approvalStatus = REJECTED` |
 | 12 | Không | `200 ListingDto` của tin `APPROVED`, chưa xóa. **Tin `HIDDEN` vẫn được trả** (chỉ tìm kiếm, route 11, loại tin `HIDDEN`); `404` khi không có, chưa duyệt hoặc đã xóa |
+| 13 | Query `approvalStatus` (tùy chọn), `page`, `pageSize` (§1.5) | `200` danh sách `ListingDto`, `meta` phân trang (v2.4) |
 
 Giới hạn trường theo DDL §6: `address` ≤ 300, `cityId`, `districtId` là UUID, `areaM2` ≤ 999999.99, `bedrooms`, `bathrooms` `0..50` (v2.1), `lat` -90..90, `lng` -180..180.
 
@@ -157,6 +161,22 @@ Giới hạn trường theo DDL §6: `address` ≤ 300, `cityId`, `districtId` l
 | `createdAt` | ISO 8601 UTC |
 
 Không có `description`, `images[]`, `approvalStatus`, `rejectReason`, `updatedAt` (xem chi tiết ở route 12). Route 11: `200` danh sách `ListingSummaryDto`, `meta` phân trang (`api-convention.md §4`).
+
+### 1.5 Danh sách cho quản trị viên (route 13, v2.4, C48)
+
+| Tham số | Kiểu, ràng buộc | Ghi chú |
+|---|---|---|
+| `approvalStatus` | `PENDING_REVIEW`, `APPROVED` hoặc `REJECTED` (`APPROVAL_STATUSES`) | Không có: trả cả ba. Giá trị lạ → `400 VALIDATION_FAILED` |
+| `page`, `pageSize` | `PageQueryDto` | 1 và 20, tối đa 50 |
+
+Tham số lạ → `400 VALIDATION_FAILED` (whitelist của template).
+
+- **Phạm vi:** mọi tin chưa xóa mềm (`deleted_at IS NULL`) của mọi chủ trọ, mọi `status` (kể cả `HIDDEN`, `HELD`), cả `RENT` và `SALE`. Tin đã xóa không trả.
+- **Thứ tự** (khóa phụ ổn định, `non-functional-standards.md §1`): `approvalStatus = PENDING_REVIEW` → `created_at ASC, id ASC` (hàng chờ, tin cũ nhất duyệt trước); còn lại (`APPROVED`, `REJECTED`, không lọc) → `created_at DESC, id DESC` như route 6.
+- **Response:** `ListingDto` đầy đủ (§1.4), có `approvalStatus`, `rejectReason`, `ownerId`, `images` để quản trị viên xem trước khi duyệt; không thêm trường mới.
+- **Lỗi:** `400 VALIDATION_FAILED` (query sai); `401` thiếu/sai token; `403 FORBIDDEN_ROLE` khi không phải `ADMIN` (`@Roles('ADMIN')` của `ListingsAdminController`, gateway cũng chặn). Không thêm mã lỗi.
+- **Số truy vấn:** tối đa 3 (đếm, dữ liệu, ảnh của trang; `Processing_Flow.md §5`); tổng bằng 0 → 1. Không index mới: lọc `approval_status` dùng cột đầu của `ix_listings_search`, sắp xếp dùng `ix_listings_created` (quét xuôi hoặc ngược) — §6.
+- Chỉ đọc: không `Idempotency-Key`, không sự kiện, không đổi API nội bộ.
 
 ## 2. API nội bộ
 
@@ -451,6 +471,13 @@ Seed `seed:listings` (T2.4) giữ tên trong `seed-listings.data.ts` và ghi `ci
 32. Thêm `@nestjs/schedule` 6.1.3 vào listing (cùng bản rental, `architecture.md §5`); partial index `ix_listings_held_until` (§6.5).
 33. Không đổi BR: đây là hiện thực đúng Báo cáo §4.7.2.
 
+### 2026-12-02 (A chốt C48, thiết kế v2.4)
+
+34. Thêm route 13 `GET /api/v1/admin/listings` cho quản trị viên (phương án (a)); không thêm lọc `approvalStatus` vào route 6.
+35. Lọc tùy chọn `approvalStatus`; không lọc thì trả cả ba trạng thái duyệt; gồm mọi `status`, không gồm tin đã xóa.
+36. Lọc `PENDING_REVIEW` sắp tin cũ nhất trước (`created_at ASC, id ASC`); còn lại mới nhất trước như route 6.
+37. Response `ListingDto` như route 6; không mã lỗi mới, không index mới, không sửa gateway, hợp đồng nội bộ, sự kiện.
+
 ## 8. Điểm [cần xác nhận]
 
 v1.5 (người dùng trả lời 2026-11-26, A duyệt 2026-11-30 ở `implementation/van-de-can-quyet-dinh.md` C25):
@@ -471,3 +498,5 @@ v2.1 (`bedrooms`, `bathrooms`, C32):
 v2.2 (tiền cọc tự tính, C33): không còn điểm mở.
 
 v2.3 (job nhả giữ chỗ mồ côi, C28): không còn điểm mở.
+
+v2.4 (danh sách tin cho quản trị viên, C48): không còn điểm mở.

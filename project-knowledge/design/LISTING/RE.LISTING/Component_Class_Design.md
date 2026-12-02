@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/listing/src/listing/` |
 | **Quy ước** | `standards/coding-convention.md`, `standards/non-functional-standards.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.3 (v1.5: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33; v2.3 job nhả giữ chỗ mồ côi: C28 — `implementation/van-de-can-quyet-dinh.md`) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v2.4 (v1.5: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33; v2.3 job nhả giữ chỗ mồ côi: C28; v2.4 danh sách tin cho quản trị viên: C48 — `implementation/van-de-can-quyet-dinh.md`) |
 
 ## 1. Cấu trúc
 
@@ -13,7 +13,7 @@ src/listing/
 ├─ listing.module.ts
 ├─ controllers/
 │  ├─ listings.controller.ts           # route 1–8, 11–12
-│  ├─ listings.admin.controller.ts     # route 9–10
+│  ├─ listings.admin.controller.ts     # route 9–10, 13 (v2.4)
 │  └─ listings.internal.controller.ts  # a, b, c (@Public, @ApiExcludeController)
 ├─ services/
 │  ├─ listing-command.service.ts       # tạo, sửa, ẩn, xóa mềm; kiểm chủ sở hữu
@@ -103,6 +103,18 @@ v2.3 (`HoldReleaseJob`, C28):
 | `test/setup-infra-env.ts`, `test/setup-env.ts` | `LISTING_HOLD_RELEASE_INTERVAL_MS=0`: job không tự chạy trong test (fixture `HELD` quá hạn của `listing-internal` không bị nhả giữa chừng, không làm lệch đếm truy vấn — tech-debt #26) |
 | `test/listing-hold-release.infra-spec.ts` | Mới: test 51–54 |
 | `.env.example` (gốc, listing), `infra/compose/docker-compose.yml` (khối `listing`) | Hai biến |
+
+v2.4 (danh sách tin cho quản trị viên, C48):
+
+| File | Sửa |
+|---|---|
+| `dto/list-admin-listings.query.ts` | Mới: `ListAdminListingsQuery extends PageQueryDto`, `approvalStatus?` (`@IsOptional @IsIn(APPROVAL_STATUSES)`, dùng lại hằng ở `entities/listing.enums.ts`) |
+| `services/listing-query.service.ts` | `findForAdmin(query)`: đếm + dữ liệu theo `API_Spec.md §1.5`, cùng `listingColumns` và `ListingPresenter.present` như `findMine`; tổng bằng 0 thì trả rỗng, không đọc tiếp |
+| `controllers/listings.admin.controller.ts` | `@Get()` route 13; inject thêm `ListingQueryService`; Swagger `@ApiEnvelope` dạng danh sách, `400`, `401`, `403` |
+| `test/listing-crud.infra-spec.ts` (hoặc file infra mới cùng helper) | Test 56–58 |
+| `services/listing/openapi.json` | Xuất lại |
+
+Không đổi: entity, migration, `listing.sql.ts`, gateway, `listing-internal.v1.yaml`. Tên file, hàm xác nhận bằng `reuse-scan` (developer Bước 2a).
 
 ## 2. Sơ đồ lớp
 
@@ -196,7 +208,11 @@ classDiagram
 | 52 | v2.3: tin `HELD` quá hạn dưới đệm; `HELD` còn hạn; `DEPOSITED`; `HIDDEN`; tin `HELD` đã xóa mềm | Không đổi gì (`version` giữ) |
 | 53 | v2.3: sau khi job nhả: đổi trạng thái đích `AVAILABLE` với `depositId` cũ; đích `DEPOSITED`; giữ chỗ đơn mới | `200`; `409 LISTING_INVALID_STATUS`; `200` (`HELD` mới) — C28 không còn kẹt |
 | 54 | v2.3: migration `1733700000000`; số truy vấn mỗi lượt | Index `ix_listings_held_until` có điều kiện `status = 'HELD'`; `down` bỏ index; 1 truy vấn mỗi lượt |
+| 55 | v2.4: `ListAdminListingsQuery` (unit) với `approvalStatus` hợp lệ, giá trị lạ, chữ thường; `pageSize` 51 | Hợp lệ qua; còn lại lỗi trường tương ứng |
+| 56 | v2.4: route 13 không lọc (Postgres thật): tin của hai chủ trọ ở ba trạng thái duyệt, một tin `HIDDEN`, một tin đã xóa mềm | `200`; đủ tin chưa xóa của cả hai chủ trọ (kể cả `HIDDEN`), không có tin đã xóa; thứ tự `created_at DESC, id DESC`; `meta.total` đúng; tin `REJECTED` có `rejectReason` |
+| 57 | v2.4: route 13 lọc `PENDING_REVIEW`, `APPROVED`, `REJECTED`; trang 2 với `pageSize` 1; trang vượt quá dữ liệu; không có tin khớp (unit, `ListingQueryService.findForAdmin`) | Chỉ tin đúng trạng thái; `PENDING_REVIEW` cũ nhất trước (`created_at ASC, id ASC`); phân trang đúng; trang vượt quá → `200`, `data` rỗng; không có tin khớp → `total` 0, 1 truy vấn |
+| 58 | v2.4: route 13 không token; token `LANDLORD`, `TENANT`; `approvalStatus=FOO`, `pageSize=51`, tham số lạ; số truy vấn | `401`; `403 FORBIDDEN_ROLE`; `400 VALIDATION_FAILED`; đúng 3 truy vấn, không tính câu quét `outbox_events` của `OutboxRelay` (tech-debt #26) (`Processing_Flow.md §5`) |
 
 ## 4. Đã chốt
 
-Xem `API_Spec.md §7` (2026-11-16, 2026-11-19, 2026-11-20, 2026-11-29, 2026-11-30 — C33 và C28).
+Xem `API_Spec.md §7` (2026-11-16, 2026-11-19, 2026-11-20, 2026-11-29, 2026-11-30 — C33 và C28, 2026-12-02 — C48).

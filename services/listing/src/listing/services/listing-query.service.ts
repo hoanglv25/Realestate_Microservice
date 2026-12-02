@@ -4,6 +4,7 @@ import { Paginated } from '../../common/response/response-meta';
 import { ListingDto } from '../dto/listing.dto';
 import { ListingSnapshotDto } from '../dto/internal-listing.dto';
 import { ListingSummaryDto } from '../dto/listing-summary.dto';
+import { ListAdminListingsQuery } from '../dto/list-admin-listings.query';
 import { ListMineQuery } from '../dto/list-mine.query';
 import { SearchListingsQuery } from '../dto/search-listings.query';
 import { listingNotFound } from '../errors/listing.errors';
@@ -88,6 +89,34 @@ export class ListingQueryService {
         ORDER BY l.created_at DESC, l.id DESC
         LIMIT $2 OFFSET $3`,
       [ownerId, query.pageSize, query.skip],
+    );
+    return new Paginated(await this.presenter.present(rows), query.page, query.pageSize, total);
+  }
+
+  /**
+   * Route 13 (v2.4, C48): danh sách cho quản trị viên (`API_Spec.md §1.5`). Mọi tin chưa xóa của mọi chủ
+   * trọ, mọi `status`; lọc `approvalStatus` tùy chọn. `PENDING_REVIEW` sắp cũ nhất trước (hàng chờ duyệt),
+   * còn lại mới nhất trước như route 6. Hướng sắp xếp chọn từ hằng, không lấy từ input.
+   * 3 truy vấn (đếm, dữ liệu, ảnh của trang qua presenter); 1 khi tổng bằng 0.
+   */
+  async findForAdmin(query: ListAdminListingsQuery): Promise<Paginated<ListingDto>> {
+    const filter = query.approvalStatus ? ' AND l.approval_status = $1' : '';
+    const params: unknown[] = query.approvalStatus ? [query.approvalStatus] : [];
+    const dir = query.approvalStatus === 'PENDING_REVIEW' ? 'ASC' : 'DESC';
+
+    const [{ total }] = await this.dataSource.query<Array<{ total: number }>>(
+      `SELECT count(*)::int AS total FROM listings l WHERE l.deleted_at IS NULL${filter}`,
+      params,
+    );
+    if (total === 0) return new Paginated([], query.page, query.pageSize, 0);
+
+    const n = params.length;
+    const rows = await this.dataSource.query<ListingRow[]>(
+      `SELECT ${listingColumns('l')} FROM listings l
+        WHERE l.deleted_at IS NULL${filter}
+        ORDER BY l.created_at ${dir}, l.id ${dir}
+        LIMIT $${n + 1} OFFSET $${n + 2}`,
+      [...params, query.pageSize, query.skip],
     );
     return new Paginated(await this.presenter.present(rows), query.page, query.pageSize, total);
   }
