@@ -4,9 +4,9 @@
 |---|---|
 | **Mã chức năng** | `RE.IDENTITY` — tài khoản, xác minh email OTP, quên mật khẩu, đăng nhập Google, phiên, khóa tài khoản, tài khoản nhận tiền, vai trò |
 | **Service** | `identity` (cổng 3001) |
-| **Quy tắc** | BR-01, BR-02; quy tắc phụ Bảng 2.6 |
+| **Quy tắc** | BR-01 (sửa 2026-12-02, C49), BR-02; quy tắc phụ Bảng 2.6 |
 | **CSDL** | `identity_db` / `identity_user`; Redis (refresh token, OTP, token đặt lại mật khẩu); SMTP (dev: Gmail App Password, v2.5) |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-01 — v2.8 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v2.9 (quản lý tài khoản quản trị viên: C49) |
 
 ## 1. API công khai
 
@@ -28,8 +28,11 @@
 | 14 | `POST /api/v1/auth/google` | public | `200` cặp token | Chốt 2026-11-13 (B10) |
 | 15 | `PATCH /api/v1/users/me` | user | `200`; sửa `fullName`, `phone` | Chốt 2026-11-13 (B9) |
 | 16 | `POST /api/v1/admin/users/:id/lock`, `POST /api/v1/admin/users/:id/unlock` | admin | `200` | Chốt 2026-11-13 (C2) |
+| 17 | `POST /api/v1/admin/users` | admin | `201` tài khoản `ADMIN` mới, `ACTIVE`; bắt buộc `Idempotency-Key` (§1.13) | v2.9, C49 |
+| 18 | `PATCH /api/v1/admin/users/:id` | admin | `200`; sửa `fullName`, `phone` của tài khoản `ADMIN` (§1.14) | v2.9, C49 |
+| 19 | `DELETE /api/v1/admin/users/:id` | admin | `204`; xóa mềm tài khoản `ADMIN`, thu hồi mọi phiên (§1.15) | v2.9, C49 |
 
-Mỗi tài khoản đúng một vai trò ở `users.role`, **cố định từ lúc tạo** (đăng ký, Google, `seed:admin`); không có API nào đổi vai trò, kể cả quản trị viên. Muốn vai trò khác thì đăng ký tài khoản mới bằng email khác (B9 2026-11-12; bỏ đổi vai trò 2026-11-18).
+Mỗi tài khoản đúng một vai trò ở `users.role`, **cố định từ lúc tạo** (đăng ký, Google, `seed:admin`, quản trị viên tạo ở route 17 — v2.9); không có API nào đổi vai trò, kể cả quản trị viên. Muốn vai trò khác thì đăng ký tài khoản mới bằng email khác (B9 2026-11-12; bỏ đổi vai trò 2026-11-18).
 
 ### 1.1 `POST /auth/register`
 
@@ -59,6 +62,7 @@ Redis dừng: `503 DEPENDENCY_UNAVAILABLE` trước khi ghi DB. Sau commit, sinh
 | 1 | Sai email hoặc sai mật khẩu, hoặc tài khoản chỉ có Google (không có mật khẩu) | `401 IDENTITY_INVALID_CREDENTIALS` (không lộ email đã đăng ký) |
 | 2 | `status = PENDING_VERIFICATION` | `403 IDENTITY_EMAIL_NOT_VERIFIED` |
 | 3 | `status = LOCKED` | `403 IDENTITY_ACCOUNT_LOCKED` |
+| 3a | `status = DELETED` (v2.9) | `403 IDENTITY_ACCOUNT_DELETED` |
 | 4 | Hợp lệ | `200` cặp token |
 
 Kiểm trạng thái **sau** khi đúng mật khẩu, để người không biết mật khẩu không dò được trạng thái tài khoản. Redis dừng → `503 DEPENDENCY_UNAVAILABLE`.
@@ -106,7 +110,7 @@ Route 11, body `{ email }`: còn trong 60 giây kể từ lần gửi trước �
 
 ### 1.7 Quên mật khẩu (route 12, 13) — Bảng 2.6
 
-Route 12, body `{ email }`: luôn `202`. Có tài khoản không bị khóa → sinh token ngẫu nhiên 32 byte, lưu Redis `sha256(token)` → `userId` TTL `PASSWORD_RESET_TTL_SECONDS`, gửi email link `PASSWORD_RESET_URL?token=<token>` (trang Next.js). Gửi email không chờ, lỗi chỉ ghi log `warn` (chốt 2026-11-20, v2.3), để độ trễ không cho biết email có tài khoản hay không.
+Route 12, body `{ email }`: luôn `202`. Có tài khoản không bị khóa, không bị xóa (v2.9) → sinh token ngẫu nhiên 32 byte, lưu Redis `sha256(token)` → `userId` TTL `PASSWORD_RESET_TTL_SECONDS`, gửi email link `PASSWORD_RESET_URL?token=<token>` (trang Next.js). Gửi email không chờ, lỗi chỉ ghi log `warn` (chốt 2026-11-20, v2.3), để độ trễ không cho biết email có tài khoản hay không.
 
 Route 13, body `{ token, newPassword }`:
 
@@ -131,6 +135,7 @@ Frontend lấy ID token bằng Google Sign-In rồi gọi route 14. Body `{ idTo
 | 5 | Chưa có tài khoản, thiếu `role` hoặc `role` khác `TENANT`/`LANDLORD` | `400 IDENTITY_ROLE_REQUIRED` (client hiện bước chọn vai trò rồi gọi lại) |
 | 6 | Chưa có tài khoản, có `role` | Transaction: `INSERT users` (`password_hash = null`, `status = ACTIVE`, `email_verified_at = now()`) + `user_identities` + outbox `identity.registered` |
 | 7 | `status = LOCKED` | `403 IDENTITY_ACCOUNT_LOCKED` |
+| 7a | `status = DELETED` (v2.9), kể cả khi đã liên kết Google | `403 IDENTITY_ACCOUNT_DELETED`; không liên kết thêm, không tạo tài khoản mới (email vẫn bị giữ) |
 | 8 | Hợp lệ | `200` cặp token |
 
 Thư viện kiểm ID token: `google-auth-library` (`OAuth2Client.verifyIdToken`), chốt 2026-11-13, ghi ở `architecture.md §5`.
@@ -141,7 +146,7 @@ Body route khóa `{ reason }` (bắt buộc). Chỉ thay đổi identity: tin đ
 
 | # | Điều kiện | Kết quả |
 |---|---|---|
-| 1 | Người dùng không tồn tại | `404 IDENTITY_USER_NOT_FOUND` |
+| 1 | Người dùng không tồn tại, hoặc `status = DELETED` (v2.9, cả khóa lẫn mở khóa; không đổi gì) | `404 IDENTITY_USER_NOT_FOUND` |
 | 2 | Khóa chính mình | `409 IDENTITY_CANNOT_LOCK_SELF` |
 | 3 | Khóa: `UPDATE users SET status='LOCKED', locked_at, locked_by, lock_reason WHERE id AND status <> 'LOCKED'`; 0 dòng → đã khóa, vẫn chạy bước 4 (idempotent) | |
 | 4 | Thu hồi mọi họ refresh token của người đó; Redis lỗi | `503 DEPENDENCY_UNAVAILABLE`; trạng thái đã `LOCKED` nên đăng nhập mới bị chặn; quản trị viên gọi lại để thu hồi |
@@ -163,7 +168,7 @@ Chỉ `ADMIN` (`@Roles('ADMIN')`; gateway cũng chặn thô `/api/v1/admin/*`). 
 | `pageSize` | số nguyên | 1–50, mặc định 20; vượt → `400 VALIDATION_FAILED` |
 | `role` | string, không bắt buộc | `TENANT`, `LANDLORD`, `ADMIN`; giá trị khác → `400` |
 
-Sắp theo `created_at DESC, id DESC`. `data` là mảng `UserDto` (§1.12). `meta` có `page`, `pageSize`, `total`, `totalPages` (khung `Paginated` của template). Dùng `findAndCount`: **tối đa 2 truy vấn** (lấy trang + đếm; ngưỡng danh sách là 4, `non-functional-standards.md §1`). TypeORM bỏ truy vấn đếm khi trang đầu chưa đầy (`OFFSET 0`, ít dòng hơn `pageSize`) vì `total` chính là số dòng nhận được, nên trường hợp đó chỉ 1 truy vấn; `total` vẫn đúng. Chỉ chọn bảy cột của `UserDto`, không bao giờ đọc `password_hash`. Trang vượt quá: `data: []`, `total` và `totalPages` vẫn đúng. Lọc `role` thì `total` tính theo role. Index: `IDX_users_created_at_id`, `IDX_users_role_created_at_id` (§6).
+Sắp theo `created_at DESC, id DESC`. `data` là mảng `UserDto` (§1.12). `meta` có `page`, `pageSize`, `total`, `totalPages` (khung `Paginated` của template). Dùng `findAndCount`: **tối đa 2 truy vấn** (lấy trang + đếm; ngưỡng danh sách là 4, `non-functional-standards.md §1`). TypeORM bỏ truy vấn đếm khi trang đầu chưa đầy (`OFFSET 0`, ít dòng hơn `pageSize`) vì `total` chính là số dòng nhận được, nên trường hợp đó chỉ 1 truy vấn; `total` vẫn đúng. Chỉ chọn bảy cột của `UserDto`, không bao giờ đọc `password_hash`. Trang vượt quá: `data: []`, `total` và `totalPages` vẫn đúng. Lọc `role` thì `total` tính theo role. **v2.9:** không trả tài khoản `status = DELETED` (thêm `status <> 'DELETED'` vào `WHERE`; số truy vấn không đổi). Index: `IDX_users_created_at_id`, `IDX_users_role_created_at_id` (§6).
 
 ### 1.12 `UserDto` (chốt 2026-11-20, v2.3)
 
@@ -175,11 +180,67 @@ Dùng chung cho `POST /auth/register` (`data`), `GET /auth/me`, `PATCH /users/me
 | `email` | string | |
 | `fullName` | string | |
 | `role` | `TENANT` / `LANDLORD` / `ADMIN` | |
-| `status` | `PENDING_VERIFICATION` / `ACTIVE` / `LOCKED` | Thêm ở v2.3 |
+| `status` | `PENDING_VERIFICATION` / `ACTIVE` / `LOCKED` | Thêm ở v2.3. `DELETED` (v2.9) chỉ có trong DB: không route nào trả tài khoản đã xóa |
 | `phone` | string hoặc `null` | Thêm ở v2.3; `null` khi chưa khai |
 | `createdAt` | date-time | |
 
 Không có `password_hash`, `email_verified_at`, `locked_*` (danh sách trắng ở `UserDto.from`). Route 10, 14 trả cặp token như route 2, không trả `UserDto`.
+
+**Tài khoản `DELETED` ở các route của chính người đó (v2.9):** route 3 (`refresh`), route 5 (`me`), route 15 (`PATCH /users/me`) coi như người dùng không còn, giống nhánh "user đã bị xóa" đang có: route 3 thu hồi họ token, `401 IDENTITY_INVALID_REFRESH_TOKEN`; route 5, 15 `401 AUTH_TOKEN_INVALID`. Đây là lớp chặn thứ hai: xóa đã thu hồi mọi refresh token (§1.15).
+
+### 1.13 Tạo tài khoản quản trị viên (route 17, v2.9, C49)
+
+Chỉ `ADMIN`. Bắt buộc header `Idempotency-Key` (`@Idempotent()` của template, `api-convention.md §7`): thiếu → `400 IDEMPOTENCY_KEY_REQUIRED`; cùng khóa cùng body → trả lại response cũ; cùng khóa body khác → `422 IDEMPOTENCY_KEY_REUSED`. Body (whitelist; trường lạ, kể cả `role` → `400 VALIDATION_FAILED`):
+
+| Trường | Kiểu | Ràng buộc |
+|---|---|---|
+| `email` | string | email; cắt khoảng trắng, lưu chữ thường (như route 1) |
+| `password` | string | `ADMIN_PASSWORD_MIN_LENGTH` (12) – `PASSWORD_MAX_LENGTH` (128), cùng hằng với `seed:admin` |
+| `fullName` | string | 1–200 sau khi cắt khoảng trắng |
+| `phone` | string, tùy chọn | `^0\d{9}$` |
+
+| # | Điều kiện | Kết quả |
+|---|---|---|
+| 1 | DTO sai | `400 VALIDATION_FAILED` |
+| 2 | Băm mật khẩu (argon2id, `PasswordService`), rồi `INSERT users (email, password_hash, full_name, phone, role='ADMIN', status='ACTIVE', email_verified_at=now(), created_by=sub)` | |
+| 3 | Vi phạm `UQ_users_email_lower` (kể cả email của tài khoản đã `DELETED`) | `409 IDENTITY_EMAIL_TAKEN` (BR-02) |
+| 4 | Vi phạm `UQ_users_phone` | `409 IDENTITY_PHONE_TAKEN` |
+| 5 | Xong | `201 UserDto` (`role = ADMIN`, `status = ACTIVE`) |
+
+Không OTP, không gửi email, không phát `identity.registered` (sự kiện của tự đăng ký). Log `info` `{ adminId, userId, action: 'ADMIN_CREATED' }`, không log email, mật khẩu. 1 truy vấn (`INSERT ... RETURNING`).
+
+### 1.14 Sửa tài khoản quản trị viên (route 18, v2.9, C49)
+
+Chỉ `ADMIN`. Body như route 15 (`UpdateProfileDto`): `{ fullName?, phone? }`, `phone: null` xóa số, không trường nào → `400`. Không sửa `email`, `role`, mật khẩu (người đó tự đổi qua route 12–13).
+
+| # | Điều kiện | Kết quả |
+|---|---|---|
+| 1 | `:id` không phải UUID, DTO sai | `400 VALIDATION_FAILED` |
+| 2 | Không tồn tại hoặc `status = DELETED` | `404 IDENTITY_USER_NOT_FOUND` |
+| 3 | `role ≠ ADMIN` | `409 IDENTITY_NOT_ADMIN_ACCOUNT` |
+| 4 | `UPDATE users SET ... WHERE id = $1 AND role = 'ADMIN' AND status <> 'DELETED'`; trùng `phone` | `409 IDENTITY_PHONE_TAKEN` |
+| 5 | Xong | `200 UserDto` |
+
+Sửa được chính mình và tài khoản đang `LOCKED`. Tối đa 3 truy vấn (đọc, `UPDATE`, đọc lại).
+
+### 1.15 Xóa tài khoản quản trị viên (route 19, v2.9, C49)
+
+Chỉ `ADMIN`. Xóa **mềm**: `status = 'DELETED'`, ghi `deleted_at`, `deleted_by`; giữ dòng vì id quản trị viên nằm trong `audit_log` của rental, payment và `reviewed_by` của listing.
+
+| # | Điều kiện | Kết quả |
+|---|---|---|
+| 1 | `:id` không phải UUID | `400 VALIDATION_FAILED` |
+| 2 | `:id = sub` | `409 IDENTITY_CANNOT_DELETE_SELF` |
+| 3 | Transaction: `SELECT id FROM users WHERE role = 'ADMIN' AND status = 'ACTIVE' ORDER BY id FOR UPDATE` (khóa mọi quản trị viên đang hoạt động, xếp hàng các lời xóa đồng thời), rồi `SELECT role, status FROM users WHERE id = $1` | |
+| 4 | Không tồn tại | `404 IDENTITY_USER_NOT_FOUND` |
+| 5 | `role ≠ ADMIN` | `409 IDENTITY_NOT_ADMIN_ACCOUNT` |
+| 6 | Đã `DELETED` | Bỏ qua bước 7–8, vẫn chạy bước 9 (idempotent: gọi lại để thu hồi nốt phiên khi lần trước Redis lỗi) |
+| 7 | Mục tiêu `ACTIVE` và là quản trị viên `ACTIVE` duy nhất trong tập đã khóa ở bước 3 | `409 IDENTITY_LAST_ADMIN` |
+| 8 | `UPDATE users SET status = 'DELETED', deleted_at = now(), deleted_by = sub WHERE id = $1 AND status <> 'DELETED'`; commit | |
+| 9 | Thu hồi mọi họ refresh token (`revokeAllForUser`), **sau** commit; Redis lỗi | `503 DEPENDENCY_UNAVAILABLE`; trạng thái đã `DELETED` nên đăng nhập mới bị chặn; gọi lại để thu hồi |
+| 10 | Xong | `204`. Access token còn hạn tối đa 15 phút (như khóa, §1.9) |
+
+Không đụng dữ liệu ở service khác, không phát sự kiện. Log `info` `{ adminId, userId, action: 'ADMIN_DELETED' }`. 3 truy vấn trong transaction (`SELECT ... FOR UPDATE`, `SELECT`, `UPDATE`) + Redis. Không khôi phục được qua API; email của tài khoản đã xóa không dùng lại được (`UQ_users_email_lower`).
 
 ## 2. API nội bộ
 
@@ -215,6 +276,10 @@ API nội bộ trả số đầy đủ để quản trị viên chuyển khoản
 | `IDENTITY_GOOGLE_TOKEN_INVALID` | 401 | Không xác thực được tài khoản Google | Bảng 2.6 | Đề xuất |
 | `IDENTITY_ROLE_REQUIRED` | 400 | Hãy chọn vai trò cho tài khoản mới | BR-01 | Đề xuất |
 | `IDENTITY_CANNOT_LOCK_SELF` | 409 | Không thể khóa tài khoản của chính mình | | Đề xuất |
+| `IDENTITY_ACCOUNT_DELETED` | 403 | Tài khoản đã bị xóa | BR-01 (v2.9) | Đề xuất, C49 |
+| `IDENTITY_NOT_ADMIN_ACCOUNT` | 409 | Chỉ quản lý được tài khoản quản trị viên | BR-01 (v2.9) | Đề xuất, C49 |
+| `IDENTITY_CANNOT_DELETE_SELF` | 409 | Không thể xóa tài khoản của chính mình | | Đề xuất, C49 |
+| `IDENTITY_LAST_ADMIN` | 409 | Phải còn ít nhất một quản trị viên đang hoạt động | | Đề xuất, C49 |
 
 ## 5. Biến môi trường
 
@@ -286,6 +351,20 @@ CREATE INDEX "IDX_users_created_at_id" ON users (created_at DESC, id DESC);
 CREATE INDEX "IDX_users_role_created_at_id" ON users (role, created_at DESC, id DESC);
 ```
 
+Migration v2.9 (`1732000000003-admin-account-management.ts`, C49):
+
+```sql
+ALTER TABLE users DROP CONSTRAINT "CK_users_status";
+ALTER TABLE users ADD CONSTRAINT "CK_users_status"
+  CHECK (status IN ('PENDING_VERIFICATION','ACTIVE','LOCKED','DELETED'));
+ALTER TABLE users
+  ADD COLUMN created_by uuid,     -- quản trị viên tạo (route 17); NULL: tự đăng ký, Google, seed
+  ADD COLUMN deleted_at timestamptz,
+  ADD COLUMN deleted_by uuid;
+```
+
+`down`: đưa dòng `DELETED` về `LOCKED` (`locked_at = deleted_at`, `locked_by = deleted_by`, `lock_reason = 'Đã xóa (rollback v2.9)'`), bỏ ba cột, khôi phục CHECK cũ. Kiểm "quản trị viên `ACTIVE` cuối cùng" (§1.15) dùng `IDX_users_role_created_at_id` (cột đầu `role`); không index mới.
+
 Chốt 2026-11-16:
 
 ```sql
@@ -321,3 +400,13 @@ CREATE TABLE bank_accounts (
 1. Thời gian chờ gửi lại OTP theo email chuẩn hóa, không theo `userId`; key Redis `identity:otp-cooldown:<sha256(email)>` (không lưu email trần trong tên key).
 2. Route 11 kiểm thời gian chờ trước khi tra DB, áp cho mọi email; `429 IDENTITY_OTP_RESEND_TOO_SOON` không còn lộ email có tài khoản. Không thêm mã lỗi.
 3. Không đổi route 1: email đã có vẫn `409 IDENTITY_EMAIL_TAKEN` (hành vi Báo cáo, ngoài phạm vi C21).
+
+## 10. Đã chốt 2026-12-02 (v2.9, C49)
+
+1. Quản trị viên tạo, sửa, xóa tài khoản `ADMIN` qua route 17–19; không quản lý tài khoản `TENANT`, `LANDLORD` (đã có khóa ở route 16). Sửa BR-01.
+2. Mật khẩu ban đầu do quản trị viên đặt (≥ 12 ký tự như `seed:admin`); tài khoản `ACTIVE` ngay, không OTP, không email.
+3. Không đổi vai trò, email (giữ quyết định 2026-11-18).
+4. Xóa mềm bằng trạng thái `DELETED` + `deleted_at`, `deleted_by`; thu hồi mọi phiên; không khôi phục qua API.
+5. Không tự xóa mình; luôn còn ít nhất một quản trị viên `ACTIVE` (khóa dòng các quản trị viên `ACTIVE` trong transaction để hai lời xóa đồng thời không xóa hết).
+6. Tài khoản `DELETED`: đăng nhập, Google → `403 IDENTITY_ACCOUNT_DELETED`; quên mật khẩu không gửi; khóa, mở khóa, sửa → `404`; danh sách không trả; `refresh`, `me`, `PATCH /users/me` coi như không còn.
+7. Bốn mã lỗi mới (§4); không sự kiện mới; không đổi API nội bộ, gateway (`/api/v1/admin/users/*` đã định tuyến tới identity mức `admin`).

@@ -111,6 +111,13 @@ describe('PasswordResetService.request', () => {
     expect(mail.sendPasswordReset).not.toHaveBeenCalled();
   });
 
+  it('test 34 (v2.9): tài khoản đã xóa -> xong êm, KHÔNG token, KHÔNG thư', async () => {
+    const { service, redis, mail } = setup({ ...USER, status: 'DELETED' } as User);
+    await expect(service.request('an@example.com')).resolves.toBeUndefined();
+    expect(redis.data.size).toBe(0);
+    expect(mail.sendPasswordReset).not.toHaveBeenCalled();
+  });
+
   it('tài khoản chưa xác minh vẫn được đặt lại mật khẩu (chủ email chứng minh bằng thư)', async () => {
     const { service, mail } = setup({ ...USER, status: 'PENDING_VERIFICATION' } as User);
     await service.request('an@example.com');

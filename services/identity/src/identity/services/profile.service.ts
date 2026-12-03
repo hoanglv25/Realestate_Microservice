@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { AppException } from '../../common/errors/app.exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import { UpdateProfileDto } from '../dto/update-profile.dto';
@@ -33,7 +33,8 @@ export class ProfileService {
 
     let affected: number | undefined;
     try {
-      ({ affected } = await this.users.update({ id: userId }, changes));
+      // v2.9: tài khoản đã xóa mềm không sửa được (0 dòng → 401 như user không còn)
+      ({ affected } = await this.users.update({ id: userId, status: Not('DELETED') }, changes));
     } catch (err) {
       if (uniqueViolationConstraint(err) !== undefined) throw phoneTaken();
       throw err;

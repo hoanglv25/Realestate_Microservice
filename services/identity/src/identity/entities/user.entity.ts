@@ -1,14 +1,14 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
-/** Vai trò trong hệ thống. ADMIN chỉ tạo được bằng script seed, không đăng ký qua API. */
+/** Vai trò trong hệ thống. ADMIN không tự đăng ký: tạo bằng script seed hoặc do quản trị viên khác tạo (v2.9, C49). */
 export const USER_ROLES = ['TENANT', 'LANDLORD', 'ADMIN'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 /**
- * Trạng thái tài khoản: chưa nhập OTP, dùng được, bị quản trị viên khóa.
- * Khớp CHECK `CK_users_status` của migration.
+ * Trạng thái tài khoản: chưa nhập OTP, dùng được, bị quản trị viên khóa, bị quản trị viên xóa mềm (v2.9,
+ * C49: chỉ tài khoản ADMIN; không route nào trả tài khoản đã xóa). Khớp CHECK `CK_users_status` của migration.
  */
-export const USER_STATUSES = ['PENDING_VERIFICATION', 'ACTIVE', 'LOCKED'] as const;
+export const USER_STATUSES = ['PENDING_VERIFICATION', 'ACTIVE', 'LOCKED', 'DELETED'] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
 
 /** Vai trò người dùng được TỰ chọn khi đăng ký. */
@@ -58,6 +58,17 @@ export class User {
 
   @Column({ name: 'lock_reason', type: 'varchar', length: 500, nullable: true })
   lockReason!: string | null;
+
+  /** Quản trị viên tạo tài khoản này (route 17, v2.9). null: tự đăng ký, Google, seed. */
+  @Column({ name: 'created_by', type: 'uuid', nullable: true })
+  createdBy!: string | null;
+
+  /** Xóa mềm (route 19, v2.9): mốc và quản trị viên xóa; đi cùng `status = DELETED`. */
+  @Column({ name: 'deleted_at', type: 'timestamptz', nullable: true })
+  deletedAt!: Date | null;
+
+  @Column({ name: 'deleted_by', type: 'uuid', nullable: true })
+  deletedBy!: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

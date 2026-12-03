@@ -343,3 +343,34 @@ pnpm lint; pnpm format:check; pnpm build; pnpm contracts:check
 Compose profile `apps`: qua gateway `GET /api/v1/admin/listings?approvalStatus=PENDING_REVIEW` bằng token quản trị viên → `200`, tin chờ duyệt cũ nhất trước; token chủ trọ → `403`.
 
 **DoD:** Test 55–58 của `RE.LISTING/Component_Class_Design.md §3` pass; mọi test listing pass; compose kiểm chứng đạt; walkthrough listing cập nhật (CLAUDE.md §8).
+
+## T2.12 identity: quản trị viên tạo, sửa, xóa tài khoản quản trị viên (C49)
+
+> Task ngoài kế hoạch, thêm 2026-12-02 theo C49 (A chốt 2026-12-02). Sửa BR-01: ngoài `seed:admin`, quản trị viên tạo được tài khoản `ADMIN` khác.
+
+| | |
+|---|---|
+| **Người làm** | A |
+| **Thời lượng** | ~4 giờ (ước 2026-12-02) `[cần xác nhận]` |
+| **Hạn** | Trước T8.6 (kiểm bản deploy demo) — A chốt |
+| **Mã WBS** | Ngoài file xlsx |
+| **Đọc trước** | `van-de-can-quyet-dinh.md` C49 và mục D 2026-12-02; `design/IDENTITY/RE.IDENTITY/` v2.9 (`API_Spec.md §1, §1.2, §1.7–1.9, §1.11–1.15, §4, §6, §10`; `Component_Class_Design.md §1`, test 28–38; `Processing_Flow.md §3e`) |
+| **Phụ thuộc** | T2.1 (route 8), T2.5 (khóa, route 16) — đã merge |
+
+**Các bước:**
+
+1. Tài liệu trước: C49, `RE.IDENTITY` v2.9 + `CHANGELOG.md`, BR-01, thuật ngữ trạng thái `DELETED`.
+2. Migration `1732000000003-admin-account-management.ts` (CHECK trạng thái thêm `DELETED`, cột `created_by`, `deleted_at`, `deleted_by`).
+3. identity (TDD, unit trước): DTO tạo; `UserAdminService.createAdmin`, `updateAdmin`, `deleteAdmin`; đăng nhập, Google, quên mật khẩu, khóa, danh sách xử lý `DELETED`; ba route ở `UsersAdminController`.
+4. Test hạ tầng (Postgres, Redis thật); `openapi:export`; walkthrough identity.
+
+**Kiểm chứng:**
+
+```powershell
+pnpm --filter @realestate/identity test; pnpm --filter @realestate/identity test:e2e
+pnpm --filter @realestate/identity test:infra
+pnpm --filter @realestate/identity openapi:export
+pnpm lint; pnpm format:check; pnpm build; pnpm contracts:check
+```
+
+**DoD:** Test 28–38 của `RE.IDENTITY/Component_Class_Design.md §5` pass; mọi test identity pass; walkthrough identity cập nhật (CLAUDE.md §8).

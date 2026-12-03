@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/identity/src/identity/` |
 | **Quy ước** | `standards/coding-convention.md`, `standards/security-policy.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-01 — v2.8 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v2.9 (quản lý tài khoản quản trị viên: C49) |
 
 ## 1. Cấu trúc
 
@@ -17,7 +17,7 @@ src/identity/
 │  ├─ auth.controller.ts                 # register, login, refresh, logout, me, + verify-otp, resend-otp, forgot/reset-password, google
 │  ├─ + profile.controller.ts            # PATCH /users/me
 │  ├─ + bank-account.controller.ts       # /users/me/bank-account
-│  ├─ + users.admin.controller.ts        # /admin/users
+│  ├─ + users.admin.controller.ts        # /admin/users; v2.9: tạo, sửa, xóa tài khoản ADMIN (route 17–19)
 │  └─ + users.internal.controller.ts     # /internal/users/:id/bank-account
 ├─ services/
 │  ├─ auth.service.ts                    # luồng; issueSession(user)
@@ -25,7 +25,7 @@ src/identity/
 │  ├─ token.service.ts                   # ký JWT RS256
 │  ├─ + bank-account.service.ts          # upsert, đọc, lấy số đầy đủ cho payment; che số
 │  ├─ + bank-account.cipher.ts           # AES-256-GCM: encrypt/decrypt, AAD = userId (chỉ identity dùng)
-│  ├─ + user-admin.service.ts            # danh sách (T2.1); khóa/mở khóa + thu hồi phiên (T2.5)
+│  ├─ + user-admin.service.ts            # danh sách (T2.1); khóa/mở khóa + thu hồi phiên (T2.5); v2.9: createAdmin, updateAdmin, deleteAdmin
 │  ├─ + email-verification.service.ts    # sinh, kiểm OTP (Redis)
 │  ├─ + password-reset.service.ts        # token đặt lại (Redis)
 │  ├─ + google-auth.service.ts           # tìm/tạo/liên kết user theo ID token đã kiểm
@@ -37,6 +37,25 @@ src/identity/
 │  └─ redis-refresh-token.store.ts       # Lua script xoay vòng nguyên tử
 ├─ dto/ (+ bank-account.dto, upsert-bank-account.dto, list-users.query) entities/ (user, user-identity, + bank-account) errors/ config/ seed/ (+ seed-users.ts, seed-users.data.ts)
 ```
+
+v2.9 (C49, quản lý tài khoản quản trị viên):
+
+| File | Sửa |
+|---|---|
+| `src/database/migrations/1732000000003-admin-account-management.ts` | Mới (`API_Spec.md §6` v2.9) |
+| `entities/user.entity.ts` | `USER_STATUSES` thêm `DELETED`; cột `createdBy`, `deletedAt`, `deletedBy` |
+| `dto/create-admin.dto.ts` (+ spec) | Mới: `email`, `password` (12–128, hằng của `seed/seed-admin.ts`), `fullName`, `phone?`; chuẩn hóa như `register.dto.ts` |
+| `dto/update-profile.dto.ts` | Dùng lại cho route 18, không sửa |
+| `errors/identity.errors.ts` | 4 mã: `ACCOUNT_DELETED`, `NOT_ADMIN_ACCOUNT`, `CANNOT_DELETE_SELF`, `LAST_ADMIN` |
+| `services/user-admin.service.ts` (+ spec) | `createAdmin`, `updateAdmin`, `deleteAdmin` (`API_Spec.md §1.13–1.15`); `list` loại `DELETED`; `lock`, `unlock` trả `404` khi `DELETED` |
+| `services/auth.service.ts` (+ spec) | `login`: `DELETED` → `403 IDENTITY_ACCOUNT_DELETED` sau khi đúng mật khẩu; `refresh`, `me`: `DELETED` như không còn |
+| `services/google-auth.service.ts` (+ spec) | `DELETED` → `403 IDENTITY_ACCOUNT_DELETED` (dòng 7a) |
+| `services/password-reset.service.ts` (+ spec) | `DELETED` không gửi link |
+| `services/profile.service.ts` (+ spec) | `UPDATE ... WHERE status <> 'DELETED'`; 0 dòng → `401` như đang có |
+| `controllers/users.admin.controller.ts` | Route 17 (`@Idempotent()`, `201`), 18, 19 (`204`) |
+| `test/admin-accounts.infra-spec.ts` | Mới: test 36–38 (Postgres, Redis thật) |
+
+Tên file, hàm xác nhận bằng `reuse-scan` (developer Bước 2a).
 
 `list-users.query.ts` kế thừa `PageQueryDto` (`src/common/response/page-query.dto.ts`, sửa ở `_template-nest` rồi chép sang, ADR-0014).
 
@@ -172,6 +191,17 @@ OTP băm bằng SHA-256 kèm `userId` trước khi lưu; so sánh hằng thời 
 | 25 | v2.7 (C21): email **không tồn tại** gửi lại hai lần trong 60 giây | Lần đầu `202`, lần hai `429 IDENTITY_OTP_RESEND_TOO_SOON` — giống hệt email có tài khoản; không gửi thư | Mới (`test`, `test:infra`) |
 | 26 | v2.7 (C21): email **đã xác minh** gửi lại hai lần; email viết hoa/khoảng trắng khác nhau | Như 25; `A@x.com ` và `a@x.com` chung một thời gian chờ | Mới (`test`, `test:infra`) |
 | 27 | v2.7 (C21): key Redis | `identity:otp-cooldown:<sha256(email)>`, không chứa email trần; đăng ký đặt thời gian chờ theo email (gửi lại ngay sau đăng ký → `429`) | Mới (`test:infra`) |
+| 28 | v2.9: `CreateAdminDto` (unit): hợp lệ; email sai, viết hoa/khoảng trắng; mật khẩu 11 và 129 ký tự; `fullName` rỗng sau cắt; `phone` sai; trường lạ `role` | Hợp lệ qua, email chữ thường; còn lại lỗi đúng trường | Mới (`test`) |
+| 29 | v2.9: `createAdmin` (unit): băm mật khẩu, ghi `role ADMIN`, `ACTIVE`, `email_verified_at`, `created_by`; trùng email; trùng số | `UserDto` đúng, không trả hash; `409 IDENTITY_EMAIL_TAKEN`; `409 IDENTITY_PHONE_TAKEN` | Mới (`test`) |
+| 30 | v2.9: `updateAdmin` (unit): sửa `fullName`, `phone: null`; không tồn tại hoặc `DELETED`; không phải `ADMIN`; trùng số | `200 UserDto`; `404`; `409 IDENTITY_NOT_ADMIN_ACCOUNT`; `409 IDENTITY_PHONE_TAKEN` | Mới (`test`) |
+| 31 | v2.9: `deleteAdmin` (unit): xóa chính mình; không tồn tại; không phải `ADMIN`; quản trị viên `ACTIVE` cuối; đã `DELETED`; hợp lệ | `409 CANNOT_DELETE_SELF` trước mọi truy vấn; `404`; `409 NOT_ADMIN_ACCOUNT`; `409 LAST_ADMIN`; không `UPDATE` nhưng vẫn thu hồi phiên; `UPDATE` rồi thu hồi phiên sau commit | Mới (`test`) |
+| 32 | v2.9: `deleteAdmin` (unit): Redis lỗi khi thu hồi | `503`; `UPDATE` đã commit | Mới (`test`) |
+| 33 | v2.9: `login`, `google` (unit) với tài khoản `DELETED` | `403 IDENTITY_ACCOUNT_DELETED` (login: chỉ sau khi đúng mật khẩu; sai mật khẩu vẫn `401`) | Mới (`test`) |
+| 34 | v2.9: `refresh`, `me`, `PATCH /users/me`, quên mật khẩu (unit) với tài khoản `DELETED` | `401 IDENTITY_INVALID_REFRESH_TOKEN` + thu hồi họ; `401 AUTH_TOKEN_INVALID`; `401`; không gửi email | Mới (`test`) |
+| 35 | v2.9: `list` loại `DELETED`; `lock`, `unlock` tài khoản `DELETED` (unit) | `WHERE` có `status <> 'DELETED'`; `404`, không đổi | Mới (`test`) |
+| 36 | v2.9: route 17–19 qua HTTP (Postgres, Redis thật): tạo → đăng nhập được; sửa; xóa → đăng nhập `403`, refresh `401`, danh sách không còn; không token `401`; `LANDLORD` `403` | Như mô tả | Mới (`test:infra`) |
+| 37 | v2.9: hai quản trị viên `ACTIVE` xóa lẫn nhau đồng thời (Postgres thật) | Đúng một `204`, một `409 IDENTITY_LAST_ADMIN`; còn đúng một ADMIN `ACTIVE` | Mới (`test:infra`) |
+| 38 | v2.9: migration `1732000000003` (`up`, `down`); số truy vấn route 17, 18, 19 | CHECK nhận `DELETED`; `down` đưa `DELETED` về `LOCKED`; 1, ≤ 3, 3 truy vấn | Mới (`test:infra`) |
 
 ## 6. Đã chốt
 

@@ -5,11 +5,11 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-01 (T6.1: người thuê tải cho k6, C41); 2026-11-30 (T2.10, C21) |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-02 (T2.12: quản trị viên tạo, sửa, xóa tài khoản quản trị viên, C49); 2026-12-01 (T6.1: người thuê tải cho k6, C41); 2026-11-30 (T2.10, C21) |
 | **Thành phần** | `services/identity/` (cổng 3001); phần chép từ `services/_template-nest/` ghi rõ ở §3 |
 | **Task** | `T2.1`, phần `seed:users` của `T2.4`, và `T2.5` (xác minh OTP, quên mật khẩu, Google, khóa tài khoản, số điện thoại; `implementation/PHASE-2.md`); phần đã có từ trước (đăng ký, đăng nhập, làm mới, `/me`, seed ADMIN) giải thích ở §1, §3 để đủ bức tranh; `T1.5` gỡ Mailpit (`implementation/PHASE-1.md`); `T2.10` thời gian chờ gửi lại OTP theo email (C21) |
-| **Thiết kế** | `design/IDENTITY/RE.IDENTITY/` (v2.8), `design/SHARED/RE.SERVICE_TEMPLATE/` (v2.0), `design/PAYMENT/RE.PAYOUT/` (v1.2, chỉ một `[cần xác nhận]`) |
-| **Commit / PR** | T2.1: PR #16, merge `b88817a` (2026-11-19). C19: nhánh `fix/C19-uuid-validation-failed`. T2.5: nhánh `feature/T2.5-identity-otp-account` (chưa commit lúc viết, A xem diff trước). T1.5: nhánh `feature/T1.5-remove-mailpit`. T2.10: nhánh `feature/T2.10-resend-otp-cooldown-by-email` |
+| **Thiết kế** | `design/IDENTITY/RE.IDENTITY/` (v2.9), `design/SHARED/RE.SERVICE_TEMPLATE/` (v2.0), `design/PAYMENT/RE.PAYOUT/` (v1.2, chỉ một `[cần xác nhận]`) |
+| **Commit / PR** | T2.1: PR #16, merge `b88817a` (2026-11-19). C19: nhánh `fix/C19-uuid-validation-failed`. T2.5: nhánh `feature/T2.5-identity-otp-account` (chưa commit lúc viết, A xem diff trước). T1.5: nhánh `feature/T1.5-remove-mailpit`. T2.10: nhánh `feature/T2.10-resend-otp-cooldown-by-email`. T2.12: nhánh `feature/T2.12-admin-accounts` (xếp trên T2.11), chưa có PR |
 
 ## 1. Luồng chung
 
@@ -64,6 +64,8 @@ sequenceDiagram
     I-->>C: 200 cặp token
 ```
 
+**T2.12 (C49): quản lý tài khoản quản trị viên.** Quản trị viên gọi `POST /admin/users` (kèm `Idempotency-Key`) để tạo tài khoản `ADMIN` khác: mật khẩu do quản trị viên đặt (≥ 12 ký tự như `seed:admin`), băm argon2id, một `INSERT ... RETURNING`, tài khoản `ACTIVE` ngay, không OTP. `PATCH /admin/users/:id` sửa họ tên, số điện thoại của tài khoản `ADMIN`. `DELETE /admin/users/:id` xóa **mềm** (`status = DELETED`, giữ dòng vì id quản trị viên nằm trong nhật ký của service khác): trong một transaction khóa mọi dòng quản trị viên `ACTIVE` (`ORDER BY id FOR UPDATE`) để không bao giờ xóa hết quản trị viên khi hai người xóa lẫn nhau cùng lúc, commit rồi mới thu hồi phiên. Tài khoản `DELETED` bị chặn ở đăng nhập, Google (`403 IDENTITY_ACCOUNT_DELETED`), quên mật khẩu, refresh, `/me`, `PATCH /users/me`, danh sách, khóa/mở khóa.
+
 ## 2. Cây thư mục
 
 ```text
@@ -74,7 +76,7 @@ services/identity/
 │  ├─ common/                  # CHÉP từ _template-nest: auth/ errors/ http/ idempotency/ logging/ response/ lifecycle/
 │  │  ├─ errors/uuid-param.pipe.ts (+ spec)        # T2.1, thêm ở template rồi chép
 │  │  └─ response/page-query.dto.ts (+ spec)       # T2.1, thêm ở template rồi chép
-│  ├─ database/                # data-source, database.module/health, transformers, migrations/ (5 file)
+│  ├─ database/                # data-source, database.module/health, transformers, migrations/ (6 file)
 │  ├─ messaging/ redis/ storage/ health/           # CHÉP từ template (storage không bật)
 │  ├─ identity/                # PHẦN RIÊNG CỦA IDENTITY
 │  │  ├─ identity.module.ts
@@ -106,7 +108,8 @@ services/identity/
 | `controllers/auth.controller.ts` | `register`, `login`, `refresh`, `logout`, `me`; T2.5: `verify-otp` (200), `resend-otp` (202), `forgot-password` (202), `reset-password` (204), `google` (200) | `AuthService`, `PasswordResetService`, `GoogleAuthService` | Route công khai gắn `@Public()` |
 | `controllers/profile.controller.ts` | Route 15: `PATCH /users/me` | `ProfileService` | Không `@Public()`; người gọi là `@CurrentUser('sub')` |
 | `controllers/bank-account.controller.ts` | Route 6, 7: `GET`, `PUT /users/me/bank-account` | `BankAccountService` | Không `@Public()`; người gọi là `@CurrentUser('sub')`, không nhận `userId` |
-| `controllers/users.admin.controller.ts` | Route 8: `GET /admin/users`; route 16: `POST :id/lock`, `POST :id/unlock` | `UserAdminService` | `@Roles('ADMIN')`; `:id` qua `createUuidParamPipe` |
+| `controllers/users.admin.controller.ts` | Route 8: `GET /admin/users`; route 16: `POST :id/lock`, `POST :id/unlock`; T2.12: route 17 `POST /` (`@Idempotent()`, `201`), 18 `PATCH :id`, 19 `DELETE :id` (`204`) | `UserAdminService` | `@Roles('ADMIN')` ở mức class; `:id` qua `createUuidParamPipe`; route 18 dùng lại `UpdateProfileDto` |
+| `dto/create-admin.dto.ts` (T2.12) | `PickType(RegisterDto, ['email','fullName','phone'])` + `password` 12–128 (`ADMIN_PASSWORD_MIN_LENGTH` của `seed-admin.ts`) | Route 17 | Không có `role`: gửi `role` → `400` trường lạ |
 | `controllers/users.internal.controller.ts` | `GET /internal/users/:id/bank-account` | `BankAccountService.getForPayout` | `@InternalApi('payment')` (T1.6, ADR-0017: chỉ payment, header `X-Internal-Token`), `@ApiExcludeController`, `:id` qua `createUuidParamPipe` |
 | `services/auth.service.ts` | Đăng ký (kiểm Redis trước, transaction user `PENDING_VERIFICATION` + outbox, rồi sinh OTP nền), đăng nhập (kiểm trạng thái sau mật khẩu), `verifyOtp` = `verify` + `issueSession`, `resendOtp`, `refresh`, `logout`, `me` | Store, `TokenService`, `PasswordService`, `OutboxService`, `EmailVerificationService` | Trùng email/phone phân biệt theo **tên ràng buộc** của lỗi 23505 |
 | `services/mail.service.ts` | `sendOtp`, `sendPasswordReset`: trả về ngay, gửi nền, mọi lỗi (kể cả ném đồng bộ) chỉ thành một dòng log `warn` | `EmailVerificationService`, `PasswordResetService` | Log chỉ có tên mẫu, `errName`, `errCode`, `responseCode`; **không** OTP, link, địa chỉ nhận, thông điệp lỗi gốc |
@@ -120,7 +123,7 @@ services/identity/
 | `services/token.service.ts` | Ký access token RS256, sinh refresh token ngẫu nhiên | `AuthService` | Đã có |
 | `services/bank-account.cipher.ts` | `encrypt`/`decrypt` AES-256-GCM, `parseEncryptionKey` | `BankAccountService`, `identity.env.ts` | Chỉ identity dùng, không đưa vào template |
 | `services/bank-account.service.ts` | `upsertMine` (một câu `INSERT … ON CONFLICT`), `getMine`, `getForPayout` | Controller bank-account, controller nội bộ | Raw SQL cho upsert; `getMine` không đọc cột mã hóa |
-| `services/user-admin.service.ts` | `list(query)` bằng `findAndCount`; T2.5: `lock` (một `UPDATE … status <> 'LOCKED'`, rồi `revokeAllForUser`), `unlock` (một `UPDATE` với `CASE` theo `email_verified_at`) | `UsersAdminController` | `list` chọn 7 cột của `UserDto`; `lock`, `unlock` đúng 2 truy vấn (UPDATE, SELECT) |
+| `services/user-admin.service.ts` | `list(query)` bằng `findAndCount`; T2.5: `lock` (một `UPDATE … status <> 'LOCKED'`, rồi `revokeAllForUser`), `unlock` (một `UPDATE` với `CASE` theo `email_verified_at`); T2.12: `createAdmin` (1 truy vấn), `updateAdmin` (≤ 3), `deleteAdmin` (transaction 3 truy vấn rồi Redis); `list` loại `DELETED`; `lock`/`unlock` trả `404` khi `DELETED` | `UsersAdminController` | `list` chọn 7 cột của `UserDto`; `lock`, `unlock` đúng 2 truy vấn (UPDATE, SELECT); constructor thêm `PasswordService`, `PinoLogger` (log `ADMIN_CREATED`, `ADMIN_DELETED`, không log email) |
 | `stores/refresh-token.store.ts` | Interface store + token DI | `AuthService`, `UserAdminService`, `PasswordResetService` | Thêm `revokeAllForUser` |
 | `stores/otp.store.ts`, `stores/redis-otp.store.ts` | Interface và cài đặt Redis của OTP: `save`, `tryStartCooldown` (`SET NX`), `attempt` (script Lua), `remove`, `assertReady` | `EmailVerificationService` | Key `otp:<userId>`, `otp-cooldown:<sha256(email chuẩn hóa)>` (`Component_Class_Design §3`, v2.7) |
 | `stores/redis-refresh-token.store.ts` | Cài đặt Redis, hai script Lua: `ROTATE_LUA` (xoay vòng, `SADD`, gia hạn), `REVOKE_ALL_LUA` | Provider ở module | Key: `rt:`, `revoked:`, `user-families:` (`Component_Class_Design §3`) |
@@ -148,6 +151,7 @@ services/identity/
 | `src/database/migrations/1731000000000-create-identity-tables.ts` | `users`, `user_identities` | Đã có |
 | `src/database/migrations/1732000000000-create-bank-accounts.ts` | Bảng `bank_accounts` (PK, `UQ_bank_accounts_user`, `FK_bank_accounts_user`) | T2.1 |
 | `src/database/migrations/1732000000001-add-users-list-indexes.ts` | Hai index cho `GET /admin/users` | T2.1; không sửa migration cũ |
+| `src/database/migrations/1732000000003-admin-account-management.ts` | T2.12: CHECK `CK_users_status` thêm `DELETED`; cột `created_by`, `deleted_at`, `deleted_by` | `down` đưa `DELETED` về `LOCKED` (giữ mốc, người xóa ở `locked_*`) rồi khôi phục CHECK cũ |
 | `src/database/migrations/1732000000002-add-user-account-columns.ts` | T2.5: cột `phone`, `status` (+ CHECK), `email_verified_at`, `locked_*`; `UQ_users_phone` (chỉ mục có điều kiện); **backfill** `email_verified_at = created_at` cho tài khoản `ACTIVE` có sẵn | Có `down` |
 | `src/database/data-source.ts`, `database.module.ts`, `database.health.ts`, `transformers.ts` | DataSource cho CLI, module DB, health, transformer cột | Từ template |
 | `src/scripts/seed-admin.ts`, `seed-users.ts`, `export-openapi.ts`, `scripts/ensure-env.mjs` | Script `pnpm seed:admin`, `pnpm seed:users` (biến tạm `SEED_USER_PASSWORD`), xuất OpenAPI, tạo `.env` khi `pnpm dev` | |
@@ -181,6 +185,8 @@ services/identity/
 | `test/refresh-token.store.infra-spec.ts` | infra (Redis) | Lua xoay vòng, `revokeAllForUser` (hai họ, user khác, phiên cũ, TTL set) |
 | `test/bank-account.infra-spec.ts` | infra | Route 6–7: 401, 404, DB chỉ có bytea, ghi đè tăng `updatedAt`, log không có số, 1 truy vấn |
 | `test/internal-users.infra-spec.ts` | infra | API nội bộ: đúng 4 trường, khớp `identity-internal.v1.yaml` (200, 400, 404), bản mã hỏng → 500 |
+| `src/identity/dto/create-admin.dto.spec.ts`, `services/user-admin.accounts.spec.ts` (T2.12) | unit | Test 28 (DTO), 29–32 (`createAdmin` lỗi trùng email/số, `updateAdmin` 404/409, `deleteAdmin` thứ tự câu SQL, tự xóa, ADMIN cuối, gọi lại, Redis lỗi). Spec cũ của `auth`, `google-auth`, `password-reset`, `profile`, `user-admin` thêm ca `DELETED` (test 33–35) |
+| `test/admin-accounts.infra-spec.ts` (T2.12) | infra | Test 36 (luồng HTTP đủ: tạo + gọi lại cùng khóa, sửa, xóa → đăng nhập 403, refresh 401, danh sách không còn), 37 (hai quản trị viên cuối xóa lẫn nhau, 3 lượt), 38 (số truy vấn 1/3/3, migration lên/xuống) |
 | `test/admin-users.infra-spec.ts` | infra | Route 8: quyền, thứ tự, phân trang, lọc role, ≤ 2 truy vấn, `EXPLAIN` dùng index |
 | `test/auth.infra-spec.ts`, `seed-admin.infra-spec.ts`, `messaging.infra-spec.ts` | infra | Đã có; T2.5: đăng ký rồi kích hoạt bằng SQL (`registerActive`) vì đăng nhập cần `ACTIVE`; `seed-admin` thêm test 12b |
 | `test/otp.store.infra-spec.ts` | infra (Redis) | Script Lua đếm lần thử, 20 lần song song chỉ 5 thấy hash, không tạo key không TTL, cooldown `NX` song song, `assertReady`; test 26–27: key theo `sha256(email)` chuẩn hóa, không theo `userId` |
@@ -235,6 +241,11 @@ services/identity/
 | `PATCH /users/me`: `fullName` dùng `@ValidateIf(v !== undefined)`, không `@IsOptional()` | `@IsOptional()` bỏ qua cả `null`, `null` lọt xuống cột `NOT NULL` thành `500`; `phone` vẫn `@IsOptional()` vì `null` là xóa số | Bắt lỗi `23502` ở service | `API_Spec §1.10` v2.4, test 23a |
 | Test `GOOGLE_CLIENT_ID` trống nằm ở file riêng | `ConfigModule` chốt env lúc import `AppModule`, cùng file jest chỉ import một lần | Đổi env giữa hai `describe` (không có tác dụng) | `standards/gotchas.md` |
 | `test:infra` bắt email bằng transport giả trong bộ nhớ thay vì Mailpit (T1.5, C27) | Không còn container Mailpit; thay đúng chỗ giao cho SMTP (`MAIL_TRANSPORT`), giữ `MailService`, nội dung thư, gửi nền và mọi kiểm (người gửi, tiêu đề, OTP, token, số thư); không thêm thư viện | `smtp-server` trong tiến trình test (giữ đường SMTP thật, thêm thư viện); gửi Gmail thật (không đọc lại được, tốn hạn mức) | A duyệt 2026-11-28, C27 |
+| T2.12: xóa mềm bằng trạng thái `DELETED`, không xóa dòng | Id quản trị viên nằm trong `audit_log` (rental, payment), `reviewed_by` (listing); xóa cứng làm mất dấu vết người duyệt, người chi tiền | Xóa cứng; cột `deleted_at` riêng (mọi truy vấn phải thêm điều kiện) | `RE.IDENTITY §1.15`, C49 |
+| T2.12: khóa mọi dòng quản trị viên `ACTIVE` khi xóa | Hai quản trị viên cuối cùng xóa lẫn nhau: nếu chỉ khóa dòng mục tiêu, cả hai cùng thấy "còn người kia" và cùng xóa → không còn ai. Khóa cả tập theo `ORDER BY id` làm hai lời xóa xếp hàng, cùng thứ tự nên không deadlock | `SERIALIZABLE`; đếm không khóa | `Processing_Flow.md §3e`, test 37 |
+| T2.12: commit rồi mới thu hồi phiên | Như khóa tài khoản: Redis lỗi không làm mất trạng thái `DELETED` (đăng nhập mới đã bị chặn); gọi lại xóa thì nhánh "đã DELETED" chỉ thu hồi phiên | Thu hồi trong transaction (Redis không tham gia transaction) | `RE.IDENTITY §1.15` |
+| T2.12: đăng nhập báo `DELETED` sau khi đúng mật khẩu | Cùng cách với `LOCKED`: người không biết mật khẩu không dò được trạng thái | Báo ngay khi tìm thấy email | `RE.IDENTITY §1.2` |
+| T2.12: `createAdmin` dùng SQL thô `INSERT ... RETURNING` | Một truy vấn, trả đúng 7 cột của `UserDto`, không đọc `password_hash`; ràng buộc duy nhất quyết định trùng email/số | `repository.save` (thêm `SELECT`) | Test 38 (1 truy vấn) |
 
 ## 5. Câu hỏi vấn đáp
 
@@ -268,6 +279,11 @@ services/identity/
 | Vì sao mở khóa tài khoản chưa xác minh về `PENDING_VERIFICATION`? | Đừng để khóa rồi mở khóa thành cách "xác minh ngầm"; họ phải nhập OTP | `account.infra-spec.ts` (22a) |
 | Không còn Mailpit thì test làm sao biết OTP đã được gửi và đọc được mã? | `startIdentityInfra` thay provider `MAIL_TRANSPORT` bằng `captureTransport`: `MailService` vẫn chạy thật, chỉ bước giao cho SMTP ghi vào mảng trong bộ nhớ; test hỏi lại `waitForMails` rồi lấy mã bằng `otpOf`. Bỏ ghi thư thì 13/23 test OTP đỏ | `test/helpers/mail-capture.ts` |
 | Contract-first nghĩa là gì ở đây? | `identity-internal.v1.yaml` viết trước; test `expectResponseMatchesOpenApi` kiểm body **thật** khớp, bắt cả trường thừa | ADR-0012 |
+| Quản trị viên tạo quản trị viên khác bằng cách nào? Có lệch Báo cáo không? | `POST /api/v1/admin/users` (T2.12); lệch BR-01 của Báo cáo v2 (chỉ seed), A chốt C49 2026-12-02 | `RE.IDENTITY §1.13` |
+| Xóa quản trị viên thì dữ liệu ở service khác ra sao? | Không đổi: identity chỉ đánh dấu `DELETED`, id vẫn còn trong nhật ký của rental, payment, listing | `RE.IDENTITY §1.15` |
+| Có xóa được hết quản trị viên không? | Không: không tự xóa mình, và phải còn ít nhất một ADMIN `ACTIVE`; hai người xóa lẫn nhau cùng lúc thì một người nhận `409 IDENTITY_LAST_ADMIN` | test 37 |
+| Quản trị viên bị xóa còn gọi API được bao lâu? | Tối đa 15 phút (access token còn hạn); refresh token bị thu hồi, đăng nhập lại `403` | `RE.IDENTITY §1.15` |
+| Vì sao không cho dùng lại email của tài khoản đã xóa? | Dòng vẫn còn nên `UQ_users_email_lower` chặn; giữ để nhật ký không trỏ nhầm người | Hạn chế §6 |
 
 ## 6. Hạn chế đã biết
 
@@ -287,3 +303,6 @@ services/identity/
 | `env.bootstrap.spec.ts` chạy tiến trình thật qua ts-node, có lần đỏ khi cả bộ test chạy song song | Đỏ ngẫu nhiên, chạy lại xanh | `tech-debt.md` #18 |
 | DB dev có user `smoke*@example.com` do kiểm chứng T2.5 | Không ảnh hưởng | Xóa khi dọn dev DB |
 | DB dev có user `t21-*` do smoke test | Không ảnh hưởng | Xóa khi dọn dev DB |
+| T2.12: email của quản trị viên đã xóa không dùng lại được, không khôi phục qua API | Muốn cấp lại phải dùng email khác | Chấp nhận (C49); khôi phục bằng SQL nếu cần |
+| T2.12: quản trị viên bị xóa vẫn dùng được access token còn hạn (≤ 15 phút) ở mọi service | Như khóa tài khoản | Danh sách thu hồi tập trung (`security-policy.md §6`) |
+| T2.12: chưa có bảng nhật ký thao tác ở identity; tạo/xóa chỉ ghi log `info` và cột `created_by`, `deleted_by` | Không có lịch sử sửa | Thêm `audit_log` ở identity nếu cần |

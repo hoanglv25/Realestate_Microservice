@@ -13,6 +13,7 @@ import { UserDto } from '../dto/user.dto';
 import { VerifyOtpDto } from '../dto/verify-otp.dto';
 import { User } from '../entities/user.entity';
 import {
+  accountDeleted,
   accountLocked,
   emailNotVerified,
   emailTaken,
@@ -129,6 +130,7 @@ export class AuthService {
     // Kiểm trạng thái SAU mật khẩu: người không biết mật khẩu không dò được trạng thái tài khoản
     if (user.status === 'PENDING_VERIFICATION') throw emailNotVerified();
     if (user.status === 'LOCKED') throw accountLocked();
+    if (user.status === 'DELETED') throw accountDeleted(); // v2.9, C49
     return this.issueSession(user);
   }
 
@@ -163,8 +165,8 @@ export class AuthService {
     if (result.status !== 'ok') throw invalidRefreshToken();
 
     const user = await this.users.findOneBy({ id: result.userId });
-    if (!user) {
-      // User đã bị xóa sau khi phát token: thu hồi luôn họ token này
+    if (!user || user.status === 'DELETED') {
+      // User đã bị xóa (kể cả xóa mềm, v2.9) sau khi phát token: thu hồi luôn họ token này
       await this.refreshTokens.revokeFamilyOf(newRefreshToken);
       throw invalidRefreshToken();
     }
@@ -179,8 +181,8 @@ export class AuthService {
   /** Thông tin người đang đăng nhập (userId lấy từ access token đã xác thực). */
   async me(userId: string): Promise<UserDto> {
     const user = await this.users.findOneBy({ id: userId });
-    if (!user) {
-      // Token còn hạn nhưng user đã bị xóa
+    if (!user || user.status === 'DELETED') {
+      // Token còn hạn nhưng user đã bị xóa (kể cả xóa mềm, v2.9)
       throw new AppException(ErrorCode.AUTH_TOKEN_INVALID, 'Token không hợp lệ', 401);
     }
     return UserDto.from(user);
