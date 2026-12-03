@@ -39,7 +39,11 @@ export class CreateMaintenanceDto {
   @IsIn(MAINTENANCE_CATEGORIES)
   category!: MaintenanceCategory;
 
-  @ApiProperty({ minLength: 5, maxLength: 2000, example: 'Vòi nước bồn rửa mặt bị rỉ nước liên tục' })
+  @ApiProperty({
+    minLength: 5,
+    maxLength: 2000,
+    example: 'Vòi nước bồn rửa mặt bị rỉ nước liên tục',
+  })
   @Transform(trim)
   @IsString()
   @Length(5, 2000)
@@ -104,7 +108,11 @@ export class ResolveMaintenanceReportDto {
   @IsIn(RESOLVE_DECISIONS)
   decision!: ResolveMaintenanceDecision;
 
-  @ApiProperty({ minLength: 5, maxLength: 1000, example: 'Đã kiểm tra: chủ trọ chậm xử lý, cảnh cáo lần 1.' })
+  @ApiProperty({
+    minLength: 5,
+    maxLength: 1000,
+    example: 'Đã kiểm tra: chủ trọ chậm xử lý, cảnh cáo lần 1.',
+  })
   @Transform(trim)
   @IsString()
   @Length(5, 1000)
@@ -138,7 +146,10 @@ export class MaintenanceReportSummaryDto {
   @ApiPropertyOptional({ type: String, nullable: true }) adminNote!: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) handledAt!: string | null;
   @ApiProperty() createdAt!: string;
-  @ApiProperty({ type: [String], description: 'URL xem tạm ảnh bằng chứng (presigned GET, có hạn)' })
+  @ApiProperty({
+    type: [String],
+    description: 'URL xem tạm ảnh bằng chứng (presigned GET, có hạn)',
+  })
   evidenceUrls!: string[];
 
   static from(r: MaintenanceReport, evidenceUrls: string[] = []): MaintenanceReportSummaryDto {
@@ -174,7 +185,8 @@ export class MaintenanceRequestDto {
   @ApiPropertyOptional({
     type: String,
     nullable: true,
-    description: 'Lúc quản trị viên cảnh cáo vì yêu cầu này; chưa COMPLETED thì chủ trọ bị chặn đăng tin, rút tiền',
+    description:
+      'Lúc quản trị viên cảnh cáo vì yêu cầu này; chưa COMPLETED thì chủ trọ bị chặn đăng tin, rút tiền',
   })
   warnedAt!: string | null;
   @ApiProperty() createdAt!: string;
@@ -206,7 +218,9 @@ export class MaintenanceRequestDto {
       warnedAt: r.warnedAt ? r.warnedAt.toISOString() : null,
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
-      latestReport: latestReport ? MaintenanceReportSummaryDto.from(latestReport, evidenceUrls) : null,
+      latestReport: latestReport
+        ? MaintenanceReportSummaryDto.from(latestReport, evidenceUrls)
+        : null,
     };
   }
 }
@@ -223,7 +237,9 @@ export class MaintenanceReportAdminDto {
   @ApiPropertyOptional({ type: String, nullable: true }) handledBy!: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) handledAt!: string | null;
   @ApiProperty() createdAt!: string;
-  @ApiProperty({ description: 'Tổng số lần chủ trọ này đã bị xử phạt bảo trì (WARNING/LOCK_ACCOUNT)' })
+  @ApiProperty({
+    description: 'Tổng số lần chủ trọ này đã bị xử phạt bảo trì (WARNING/LOCK_ACCOUNT)',
+  })
   landlordWarningCount!: number;
   @ApiProperty({ type: MaintenanceRequestDto })
   request!: MaintenanceRequestDto;
@@ -232,6 +248,9 @@ export class MaintenanceReportAdminDto {
 /** `GET /maintenance/restriction`: chủ trọ có đang bị chặn đăng tin, rút tiền vì bị cảnh cáo bảo trì không */
 export class MaintenanceRestrictionDto {
   @ApiProperty() blocked!: boolean;
-  @ApiProperty({ type: [String], description: 'Các yêu cầu bị cảnh cáo chưa được người thuê xác nhận đã sửa' })
+  @ApiProperty({
+    type: [String],
+    description: 'Các yêu cầu bị cảnh cáo chưa được người thuê xác nhận đã sửa',
+  })
   requestIds!: string[];
 }

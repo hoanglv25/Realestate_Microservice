@@ -46,7 +46,8 @@ export class MaintenanceEvidenceService {
     if (files.length > MAX_EVIDENCE_FILES) throw maintenanceEvidenceInvalid('TOO_MANY');
     const checked = files.map((f) => {
       if (f.size === 0 || f.buffer.length === 0) throw maintenanceEvidenceInvalid('MISSING');
-      if (f.size > this.maxBytes || f.buffer.length > this.maxBytes) throw maintenanceEvidenceInvalid('TOO_LARGE');
+      if (f.size > this.maxBytes || f.buffer.length > this.maxBytes)
+        throw maintenanceEvidenceInvalid('TOO_LARGE');
       const type = TYPES[f.mimetype];
       if (!type) throw maintenanceEvidenceInvalid('UNSUPPORTED_TYPE');
       const head = f.buffer.subarray(0, type.magic.length);
@@ -61,10 +62,14 @@ export class MaintenanceEvidenceService {
     if (!storage) throw this.unavailable();
     try {
       await Promise.all(
-        checked.map(({ file, key }) => storage.putObject(MAINTENANCE_EVIDENCE_BUCKET, key, file.buffer, file.mimetype)),
+        checked.map(({ file, key }) =>
+          storage.putObject(MAINTENANCE_EVIDENCE_BUCKET, key, file.buffer, file.mimetype),
+        ),
       );
     } catch (err) {
-      this.logger.warn(`Lưu ảnh bằng chứng lên S3 thất bại (${err instanceof Error ? err.name : 'unknown'})`);
+      this.logger.warn(
+        `Lưu ảnh bằng chứng lên S3 thất bại (${err instanceof Error ? err.name : 'unknown'})`,
+      );
       throw this.unavailable();
     }
     return checked.map((c) => c.key);
@@ -78,6 +83,10 @@ export class MaintenanceEvidenceService {
   }
 
   private unavailable(): AppException {
-    return new AppException(ErrorCode.DEPENDENCY_UNAVAILABLE, 'Không lưu được ảnh bằng chứng, vui lòng thử lại sau', 503);
+    return new AppException(
+      ErrorCode.DEPENDENCY_UNAVAILABLE,
+      'Không lưu được ảnh bằng chứng, vui lòng thử lại sau',
+      503,
+    );
   }
 }

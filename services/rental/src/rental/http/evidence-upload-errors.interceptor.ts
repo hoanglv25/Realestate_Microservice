@@ -18,8 +18,12 @@ export class EvidenceUploadErrorsInterceptor implements NestInterceptor {
   intercept(_context: unknown, next: CallHandler): Observable<unknown> {
     return next.handle().pipe(
       catchError((err: unknown) => {
-        if (err instanceof PayloadTooLargeException) return throwError(() => maintenanceEvidenceInvalid('TOO_LARGE'));
-        if (err instanceof BadRequestException && /too many files|unexpected field/i.test(err.message)) {
+        if (err instanceof PayloadTooLargeException)
+          return throwError(() => maintenanceEvidenceInvalid('TOO_LARGE'));
+        if (
+          err instanceof BadRequestException &&
+          /too many files|unexpected field/i.test(err.message)
+        ) {
           return throwError(() => maintenanceEvidenceInvalid('TOO_MANY'));
         }
         return throwError(() => err);

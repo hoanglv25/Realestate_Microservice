@@ -112,7 +112,9 @@ export class UsersAdminController {
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Sửa họ tên, số điện thoại hoặc quyền Super Admin của tài khoản quản trị viên' })
+  @ApiOperation({
+    summary: 'Sửa họ tên, số điện thoại hoặc quyền Super Admin của tài khoản quản trị viên',
+  })
   @ApiEnvelope(UserDto)
   @ApiBadRequestResponse({ type: ErrorResponseDto, description: 'VALIDATION_FAILED' })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })

@@ -53,10 +53,15 @@ export class MaintenanceController {
 
   @Post()
   @Roles('TENANT')
-  @ApiOperation({ summary: 'Người thuê gửi yêu cầu báo sự cố / sửa chữa (trạng thái Đợi chủ trọ xác nhận)' })
+  @ApiOperation({
+    summary: 'Người thuê gửi yêu cầu báo sự cố / sửa chữa (trạng thái Đợi chủ trọ xác nhận)',
+  })
   @ApiEnvelope(MaintenanceRequestDto, { status: 201 })
   @ApiNotFoundResponse({ type: ErrorResponseDto })
-  @ApiConflictResponse({ type: ErrorResponseDto, description: 'RENTAL_MAINTENANCE_DEPOSIT_NOT_RENTED' })
+  @ApiConflictResponse({
+    type: ErrorResponseDto,
+    description: 'RENTAL_MAINTENANCE_DEPOSIT_NOT_RENTED',
+  })
   create(
     @CurrentUser('sub') tenantId: string,
     @Body() dto: CreateMaintenanceDto,
@@ -78,7 +83,8 @@ export class MaintenanceController {
   @Get('restriction')
   @Roles('LANDLORD')
   @ApiOperation({
-    summary: 'Chủ trọ có đang bị chặn đăng tin / rút tiền do còn yêu cầu bảo trì bị cảnh cáo chưa xong không',
+    summary:
+      'Chủ trọ có đang bị chặn đăng tin / rút tiền do còn yêu cầu bảo trì bị cảnh cáo chưa xong không',
   })
   @ApiEnvelope(MaintenanceRestrictionDto)
   restriction(@CurrentUser('sub') landlordId: string): Promise<MaintenanceRestrictionDto> {
@@ -103,7 +109,9 @@ export class MaintenanceController {
   @Post(':id/complete')
   @HttpCode(200)
   @Roles('TENANT')
-  @ApiOperation({ summary: 'Người thuê xác nhận đã được sửa (+ đánh giá sao tùy chọn) → Đã được sửa' })
+  @ApiOperation({
+    summary: 'Người thuê xác nhận đã được sửa (+ đánh giá sao tùy chọn) → Đã được sửa',
+  })
   @ApiEnvelope(MaintenanceRequestDto)
   @ApiForbiddenResponse({ type: ErrorResponseDto })
   @ApiConflictResponse({ type: ErrorResponseDto, description: 'RENTAL_INVALID_TRANSITION' })
@@ -118,7 +126,10 @@ export class MaintenanceController {
   @Post(':id/report')
   @HttpCode(200)
   @Roles('TENANT')
-  @UseInterceptors(EvidenceUploadErrorsInterceptor, FilesInterceptor('evidence', MAX_EVIDENCE_FILES))
+  @UseInterceptors(
+    EvidenceUploadErrorsInterceptor,
+    FilesInterceptor('evidence', MAX_EVIDENCE_FILES),
+  )
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {
@@ -138,7 +149,10 @@ export class MaintenanceController {
   })
   @ApiOperation({ summary: 'Người thuê báo cáo chủ trọ lên quản trị viên, kèm 1–5 ảnh bằng chứng' })
   @ApiEnvelope(MaintenanceRequestDto)
-  @ApiBadRequestResponse({ type: ErrorResponseDto, description: 'RENTAL_MAINTENANCE_EVIDENCE_INVALID' })
+  @ApiBadRequestResponse({
+    type: ErrorResponseDto,
+    description: 'RENTAL_MAINTENANCE_EVIDENCE_INVALID',
+  })
   @ApiForbiddenResponse({ type: ErrorResponseDto })
   @ApiConflictResponse({ type: ErrorResponseDto })
   report(

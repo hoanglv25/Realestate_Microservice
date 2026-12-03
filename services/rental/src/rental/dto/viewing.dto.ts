@@ -75,7 +75,8 @@ export class ViewingDto {
   @ApiProperty({ type: String, nullable: true }) note!: string | null;
   @ApiProperty({ type: String, nullable: true }) responseNote!: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) confirmedAt!: string | null;
-  @ApiProperty({ type: String, format: 'date-time', nullable: true }) cancelRequestedAt!: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) cancelRequestedAt!:
+    string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
 
   static from(v: Viewing): ViewingDto {

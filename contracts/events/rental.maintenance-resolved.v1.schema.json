@@ -11,7 +11,15 @@
     "payload": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["requestId", "reportId", "listingId", "tenantId", "ownerId", "penaltyAction", "adminNote"],
+      "required": [
+        "requestId",
+        "reportId",
+        "listingId",
+        "tenantId",
+        "ownerId",
+        "penaltyAction",
+        "adminNote"
+      ],
       "properties": {
         "requestId": { "type": "string", "format": "uuid" },
         "reportId": { "type": "string", "format": "uuid" },

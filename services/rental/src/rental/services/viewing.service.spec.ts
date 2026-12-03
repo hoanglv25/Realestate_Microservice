@@ -249,7 +249,9 @@ describe('ViewingService.cancelOthersOnDeposit (payment.deposited)', () => {
     expect(n).toBe(2);
     const [sql, params] = m.query.mock.calls[0];
     expect(sql).toMatch(/cancel_reason = 'LISTING_DEPOSITED'/);
-    expect(sql).toMatch(/status IN \('REQUESTED','CONFIRMED','CANCEL_REQUESTED'\) AND tenant_id <> \$2/);
+    expect(sql).toMatch(
+      /status IN \('REQUESTED','CONFIRMED','CANCEL_REQUESTED'\) AND tenant_id <> \$2/,
+    );
     expect(params).toEqual([LISTING, TENANT]);
     expect(outbox.add).toHaveBeenCalledTimes(2);
     expect(outbox.add).toHaveBeenCalledWith(m, 'rental.viewing-cancelled', {

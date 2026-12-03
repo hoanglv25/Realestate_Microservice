@@ -11,7 +11,10 @@ const setup = (rows: unknown[] = []) => {
 describe('OwnerRestrictionService', () => {
   it('set: ghi đè cờ bằng upsert (idempotent), trả trạng thái mới', async () => {
     const { service, dataSource } = setup();
-    await expect(service.set(OWNER, true)).resolves.toEqual({ ownerId: OWNER, maintenanceBlocked: true });
+    await expect(service.set(OWNER, true)).resolves.toEqual({
+      ownerId: OWNER,
+      maintenanceBlocked: true,
+    });
     const [sql, params] = dataSource.query.mock.calls[0] as [string, unknown[]];
     expect(sql).toMatch(/INSERT INTO owner_restrictions/);
     expect(sql).toMatch(/ON CONFLICT \(owner_id\) DO UPDATE/);
@@ -28,6 +31,8 @@ describe('OwnerRestrictionService', () => {
 
   it('assertCanPost: chưa có dòng hoặc đã gỡ chặn → cho qua', async () => {
     await expect(setup([]).service.assertCanPost(OWNER)).resolves.toBeUndefined();
-    await expect(setup([{ maintenance_blocked: false }]).service.assertCanPost(OWNER)).resolves.toBeUndefined();
+    await expect(
+      setup([{ maintenance_blocked: false }]).service.assertCanPost(OWNER),
+    ).resolves.toBeUndefined();
   });
 });

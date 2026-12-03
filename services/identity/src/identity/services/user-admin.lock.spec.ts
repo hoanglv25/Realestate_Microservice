@@ -22,10 +22,34 @@ const makeUser = (over: Partial<User> = {}): User =>
     ...over,
   }) as User;
 
-const ROOT_ROW = makeUser({ id: ROOT_ADMIN, role: 'ADMIN', status: 'ACTIVE', isSuperAdmin: true, createdBy: null });
-const SUPER_ROW = makeUser({ id: SUPER_ADMIN, role: 'ADMIN', status: 'ACTIVE', isSuperAdmin: true, createdBy: ROOT_ADMIN });
-const NORMAL_ROW = makeUser({ id: NORMAL_ADMIN, role: 'ADMIN', status: 'ACTIVE', isSuperAdmin: false, createdBy: ROOT_ADMIN });
-const CHILD_ADMIN_ROW = makeUser({ id: TARGET, role: 'ADMIN', status: 'LOCKED', isSuperAdmin: false, createdBy: ROOT_ADMIN });
+const ROOT_ROW = makeUser({
+  id: ROOT_ADMIN,
+  role: 'ADMIN',
+  status: 'ACTIVE',
+  isSuperAdmin: true,
+  createdBy: null,
+});
+const SUPER_ROW = makeUser({
+  id: SUPER_ADMIN,
+  role: 'ADMIN',
+  status: 'ACTIVE',
+  isSuperAdmin: true,
+  createdBy: ROOT_ADMIN,
+});
+const NORMAL_ROW = makeUser({
+  id: NORMAL_ADMIN,
+  role: 'ADMIN',
+  status: 'ACTIVE',
+  isSuperAdmin: false,
+  createdBy: ROOT_ADMIN,
+});
+const CHILD_ADMIN_ROW = makeUser({
+  id: TARGET,
+  role: 'ADMIN',
+  status: 'LOCKED',
+  isSuperAdmin: false,
+  createdBy: ROOT_ADMIN,
+});
 
 function setup(opts: { affected?: number; row?: User | null; actor?: User | null } = {}) {
   const targetRow = 'row' in opts ? opts.row : makeUser();

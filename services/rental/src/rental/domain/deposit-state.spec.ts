@@ -129,26 +129,47 @@ describe('allowedActions (RE.DEPOSIT_LIFECYCLE API_Spec §1, chốt T3.5 B1)', (
     it('chủ tin, đã yêu cầu chưa trả -> CONFIRM_MOVE_OUT (kể cả đơn WITHDRAWN)', () => {
       for (const status of ['RELEASED', 'WITHDRAWN'] as const) {
         expect(
-          allowedActions(d({ status, moveOutRequestedAt: REQ, adminConfirmedAt: NOW, sellerAcknowledgedAt: NOW }), OWNER, NOW),
+          allowedActions(
+            d({
+              status,
+              moveOutRequestedAt: REQ,
+              adminConfirmedAt: NOW,
+              sellerAcknowledgedAt: NOW,
+            }),
+            OWNER,
+            NOW,
+          ),
         ).toEqual(['CONFIRM_MOVE_OUT']);
       }
     });
 
     it('chủ tin, người thuê chưa yêu cầu -> không có nút trả phòng', () => {
       expect(
-        allowedActions(d({ status: 'RELEASED', adminConfirmedAt: NOW, sellerAcknowledgedAt: NOW }), OWNER, NOW),
+        allowedActions(
+          d({ status: 'RELEASED', adminConfirmedAt: NOW, sellerAcknowledgedAt: NOW }),
+          OWNER,
+          NOW,
+        ),
       ).toEqual([]);
     });
 
     it('đã trả phòng -> không còn nút trả phòng cho ai', () => {
-      const done = d({ status: 'WITHDRAWN', moveOutRequestedAt: REQ, movedOutAt: NOW, adminConfirmedAt: NOW, sellerAcknowledgedAt: NOW });
+      const done = d({
+        status: 'WITHDRAWN',
+        moveOutRequestedAt: REQ,
+        movedOutAt: NOW,
+        adminConfirmedAt: NOW,
+        sellerAcknowledgedAt: NOW,
+      });
       expect(allowedActions(done, TENANT, NOW)).toEqual([]);
       expect(allowedActions(done, OWNER, NOW)).toEqual([]);
     });
 
     it('người thuê KHÁC, chủ trọ KHÁC -> không có nút trả phòng', () => {
       const req = d({ status: 'RELEASED', moveOutRequestedAt: REQ });
-      expect(allowedActions(d({ status: 'RELEASED' }), { sub: 'tenant-2', roles: ['TENANT'] }, NOW)).toEqual([]);
+      expect(
+        allowedActions(d({ status: 'RELEASED' }), { sub: 'tenant-2', roles: ['TENANT'] }, NOW),
+      ).toEqual([]);
       expect(allowedActions(req, { sub: 'owner-2', roles: ['LANDLORD'] }, NOW)).toEqual([]);
     });
   });

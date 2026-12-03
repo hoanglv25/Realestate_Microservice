@@ -88,7 +88,12 @@ const TABLE: Array<[string, Array<string>, string, string[]]> = [
     'MAINTENANCE_RESOLVED',
     ['/my-properties', '/landlord/maintenance'],
   ],
-  ['rental.move-out-requested', ['ownerId'], 'MOVE_OUT_REQUESTED', ['/landlord/rooms?id=:listingId']],
+  [
+    'rental.move-out-requested',
+    ['ownerId'],
+    'MOVE_OUT_REQUESTED',
+    ['/landlord/rooms?id=:listingId'],
+  ],
   ['rental.moved-out', ['tenantId'], 'MOVED_OUT', ['/my-properties']],
 ];
 

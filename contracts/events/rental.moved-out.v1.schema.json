@@ -22,13 +22,7 @@
     "payload": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "depositId",
-        "listingId",
-        "tenantId",
-        "ownerId",
-        "listingTitle"
-      ],
+      "required": ["depositId", "listingId", "tenantId", "ownerId", "listingTitle"],
       "properties": {
         "depositId": {
           "type": "string",

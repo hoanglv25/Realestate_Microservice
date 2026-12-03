@@ -29,6 +29,8 @@ export class MaintenanceEvidenceWarning1737200000000 implements MigrationInterfa
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`DROP INDEX IF EXISTS "ix_maintenance_requests_warned_open"`);
     await queryRunner.query(`ALTER TABLE "maintenance_requests" DROP COLUMN IF EXISTS "warned_at"`);
-    await queryRunner.query(`ALTER TABLE "maintenance_reports" DROP COLUMN IF EXISTS "evidence_keys"`);
+    await queryRunner.query(
+      `ALTER TABLE "maintenance_reports" DROP COLUMN IF EXISTS "evidence_keys"`,
+    );
   }
 }

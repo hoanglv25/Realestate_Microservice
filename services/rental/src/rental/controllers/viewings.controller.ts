@@ -60,7 +60,8 @@ export class ViewingsController {
   @HttpCode(200)
   @Roles('LANDLORD')
   @ApiOperation({
-    summary: 'Chủ trọ phản hồi: ACCEPT (xác nhận), DECLINE (từ chối kèm lý do), APPROVE_CANCEL (xác nhận hủy)',
+    summary:
+      'Chủ trọ phản hồi: ACCEPT (xác nhận), DECLINE (từ chối kèm lý do), APPROVE_CANCEL (xác nhận hủy)',
   })
   @ApiEnvelope(ViewingDto)
   @ApiConflictResponse({ type: ErrorResponseDto, description: 'RENTAL_INVALID_TRANSITION' })
@@ -76,7 +77,8 @@ export class ViewingsController {
   @HttpCode(200)
   @Roles('TENANT')
   @ApiOperation({
-    summary: 'Người thuê hủy lịch (hủy ngay khi chưa xác nhận; chuyển chờ chủ trọ xác nhận hủy khi đã xác nhận)',
+    summary:
+      'Người thuê hủy lịch (hủy ngay khi chưa xác nhận; chuyển chờ chủ trọ xác nhận hủy khi đã xác nhận)',
   })
   @ApiEnvelope(ViewingDto)
   cancel(

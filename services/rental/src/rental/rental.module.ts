@@ -9,7 +9,10 @@ import type { RentalClientConfig } from './clients/client-config';
 import { ListingClient } from './clients/listing.client';
 import { MulterModule } from '@nestjs/platform-express';
 import { StorageService } from '../storage/storage.service';
-import { MaintenanceEvidenceService, MAX_EVIDENCE_FILES } from './services/maintenance-evidence.service';
+import {
+  MaintenanceEvidenceService,
+  MAX_EVIDENCE_FILES,
+} from './services/maintenance-evidence.service';
 import { PaymentClient } from './clients/payment.client';
 import { DepositsAdminController } from './controllers/deposits.admin.controller';
 import { DepositsController } from './controllers/deposits.controller';
@@ -91,7 +94,10 @@ import { ViewingService } from './services/viewing.service';
       provide: MaintenanceEvidenceService,
       inject: [{ token: StorageService, optional: true }, ConfigService],
       useFactory: (storage: StorageService | undefined, config: ConfigService<EnvVars, true>) =>
-        new MaintenanceEvidenceService(storage, config.get('MAINTENANCE_EVIDENCE_MAX_BYTES', { infer: true })),
+        new MaintenanceEvidenceService(
+          storage,
+          config.get('MAINTENANCE_EVIDENCE_MAX_BYTES', { infer: true }),
+        ),
     },
     DepositSagaService,
     ListingSyncService,

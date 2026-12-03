@@ -32,7 +32,8 @@ export class UserDto {
 
   @ApiProperty({
     example: false,
-    description: 'true khi là Super Admin (được thêm/sửa/phân quyền/khóa/xóa tài khoản quản trị viên khác)',
+    description:
+      'true khi là Super Admin (được thêm/sửa/phân quyền/khóa/xóa tài khoản quản trị viên khác)',
   })
   isSuperAdmin!: boolean;
 

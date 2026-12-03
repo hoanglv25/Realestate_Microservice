@@ -106,7 +106,8 @@ export const maintenanceReportNotFound = (): AppException =>
   new AppException(RentalError.MAINTENANCE_REPORT_NOT_FOUND, 'Không tìm thấy báo cáo bảo trì', 404);
 
 /** Ảnh bằng chứng báo cáo bảo trì không hợp lệ; `reason` cho biết lỗi gì (giống `PAYMENT_RECEIPT_INVALID`). */
-export type EvidenceInvalidReason = 'MISSING' | 'TOO_MANY' | 'TOO_LARGE' | 'UNSUPPORTED_TYPE' | 'CONTENT_MISMATCH';
+export type EvidenceInvalidReason =
+  'MISSING' | 'TOO_MANY' | 'TOO_LARGE' | 'UNSUPPORTED_TYPE' | 'CONTENT_MISMATCH';
 
 const EVIDENCE_MESSAGES: Record<EvidenceInvalidReason, string> = {
   MISSING: 'Cần đính kèm ít nhất một ảnh bằng chứng',
@@ -117,7 +118,9 @@ const EVIDENCE_MESSAGES: Record<EvidenceInvalidReason, string> = {
 };
 
 export const maintenanceEvidenceInvalid = (reason: EvidenceInvalidReason): AppException =>
-  new AppException(RentalError.MAINTENANCE_EVIDENCE_INVALID, EVIDENCE_MESSAGES[reason], 400, { reason });
+  new AppException(RentalError.MAINTENANCE_EVIDENCE_INVALID, EVIDENCE_MESSAGES[reason], 400, {
+    reason,
+  });
 
 export const maintenanceReportAlreadyOpen = (): AppException =>
   new AppException(

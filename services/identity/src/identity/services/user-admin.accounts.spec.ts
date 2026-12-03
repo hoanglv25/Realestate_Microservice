@@ -64,10 +64,12 @@ function setup(opts: { tx?: TxScript; actor?: Record<string, unknown> | null } =
     query: jest.fn(async (sql: string, params?: unknown[]) => {
       txQueries.push({ sql, params });
       if (/FOR UPDATE/.test(sql)) {
-        return opts.tx?.active ?? [
-          { id: SUPER_ADMIN_1, isSuperAdmin: true },
-          { id: TARGET, isSuperAdmin: false },
-        ];
+        return (
+          opts.tx?.active ?? [
+            { id: SUPER_ADMIN_1, isSuperAdmin: true },
+            { id: TARGET, isSuperAdmin: false },
+          ]
+        );
       }
       if (/^\s*SELECT role, status/.test(sql)) return opts.tx?.target ? [opts.tx.target] : [];
       return [];
@@ -181,9 +183,9 @@ describe('UserAdminService.createAdmin (route 17)', () => {
   it('trùng số điện thoại → 409 IDENTITY_PHONE_TAKEN', async () => {
     const { service, users } = setup();
     users.query.mockRejectedValue(uniqueViolation('UQ_users_phone'));
-    expect(await codeOf(service.createAdmin(SUPER_ADMIN_1, createDto({ phone: '0912345678' })))).toBe(
-      IdentityError.PHONE_TAKEN,
-    );
+    expect(
+      await codeOf(service.createAdmin(SUPER_ADMIN_1, createDto({ phone: '0912345678' }))),
+    ).toBe(IdentityError.PHONE_TAKEN);
   });
 });
 
@@ -205,7 +207,12 @@ describe('UserAdminService.updateAdmin (route 18)', () => {
       { id: TARGET, role: 'ADMIN', status: Not('DELETED') },
       { fullName: 'Tên mới', phone: null, isSuperAdmin: true },
     );
-    expect(result).toMatchObject({ id: TARGET, fullName: 'Tên mới', phone: null, isSuperAdmin: true });
+    expect(result).toMatchObject({
+      id: TARGET,
+      fullName: 'Tên mới',
+      phone: null,
+      isSuperAdmin: true,
+    });
   });
 
   it('Super Admin sửa được Super Admin khác (ngang quyền nhau)', async () => {

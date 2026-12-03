@@ -159,7 +159,11 @@ export class ViewingService {
   }
 
   /** Giữ tương thích nội bộ nếu có caller cũ gọi decline(). */
-  decline(ownerId: string, id: string, note = 'Chủ trọ từ chối yêu cầu xem nhà'): Promise<ViewingDto> {
+  decline(
+    ownerId: string,
+    id: string,
+    note = 'Chủ trọ từ chối yêu cầu xem nhà',
+  ): Promise<ViewingDto> {
     return this.respond(ownerId, id, { decision: 'DECLINE', note });
   }
 
