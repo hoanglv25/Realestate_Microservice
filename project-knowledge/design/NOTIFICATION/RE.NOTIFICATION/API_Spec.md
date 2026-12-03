@@ -7,7 +7,7 @@
 | **Quy tắc** | BR-19; US07; NFR08 |
 | **Quyết định** | ADR-0006, ADR-0008 (PostgreSQL `jsonb`) |
 | **CSDL** | `notification_db` / `notification_user`: `notifications`, `processed_events` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-01 — v1.4 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-04 — v1.5 |
 
 ## 1. API công khai
 
@@ -46,6 +46,8 @@ Người nhận và loại chốt 2026-11-16; `deepLink` chốt 2026-11-30 (C36)
 | `rental.deposit-handed-over` | `ownerId` | `DEPOSIT_HANDED_OVER` | `/deposits/:depositId` |
 | `rental.release-reminder` | `tenantId` | `RELEASE_REMINDER` | `/deposits/:depositId` |
 | `rental.deposit-released` | `ownerId`, `tenantId` | `DEPOSIT_RELEASED` | `/deposits/:depositId` |
+| `rental.move-out-requested` (v1.5) | `ownerId` | `MOVE_OUT_REQUESTED` | `/landlord/rooms?id=:listingId` (trang Sản phẩm, mở đúng phòng) |
+| `rental.moved-out` (v1.5) | `tenantId` | `MOVED_OUT` | `/my-properties` |
 | `payment.refunded` | `tenantId` | `DEPOSIT_REFUNDED` | `/deposits/:depositId` |
 | `payment.refund-rejected` | `tenantId` | `REFUND_REJECTED` | `/deposits/:depositId` |
 | `payment.late-payment-credited` | `tenantId`, quản trị viên | `LATE_PAYMENT` | người thuê `/deposits/:depositId`; quản trị viên `/admin/refund-requests` |

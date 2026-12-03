@@ -1,0 +1,15 @@
+{
+  "eventId": "0b8f6a2c-1d3e-4f5a-9b7c-000000000104",
+  "eventType": "rental.maintenance-completed",
+  "version": 1,
+  "occurredAt": "2026-12-03T10:15:00Z",
+  "correlationId": "5e0c7f3a-2b1d-4c9e-8f6a-1b2c3d4e5f64",
+  "producer": "rental",
+  "payload": {
+    "requestId": "11111111-2222-4333-8444-555555555551",
+    "listingId": "60553a85-8b7e-4447-bb95-24db74bc7e71",
+    "ownerId": "7c1e2d34-5b6a-4f70-9e81-2a3b4c5d6e7f",
+    "tenantId": "9a1e2d34-5b6a-4f70-9e81-2a3b4c5d6e7a",
+    "rating": 5
+  }
+}

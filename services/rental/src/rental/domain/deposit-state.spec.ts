@@ -57,6 +57,8 @@ describe('allowedActions (RE.DEPOSIT_LIFECYCLE API_Spec §1, chốt T3.5 B1)', (
     refundDeadlineAt: new Date(NOW.getTime() + 3600_000),
     adminConfirmedAt: null,
     sellerAcknowledgedAt: null,
+    moveOutRequestedAt: null,
+    movedOutAt: null,
   };
   const d = (over: Partial<DepositView>): DepositView => ({ ...base, ...over });
 
@@ -74,7 +76,7 @@ describe('allowedActions (RE.DEPOSIT_LIFECYCLE API_Spec §1, chốt T3.5 B1)', (
     expect(allowedActions(d({ refundDeadlineAt: NOW }), TENANT, NOW)).toContain('REQUEST_REFUND');
   });
 
-  it.each(['PENDING_PAYMENT', 'REFUND_REQUESTED', 'RELEASED', 'REFUNDED', 'WITHDRAWN'] as const)(
+  it.each(['PENDING_PAYMENT', 'REFUND_REQUESTED', 'REFUNDED', 'EXPIRED', 'CANCELLED'] as const)(
     'người thuê, đơn %s -> không có nút',
     (status) => {
       expect(allowedActions(d({ status }), TENANT, NOW)).toEqual([]);
@@ -106,5 +108,48 @@ describe('allowedActions (RE.DEPOSIT_LIFECYCLE API_Spec §1, chốt T3.5 B1)', (
     for (const status of ['REFUND_REQUESTED', 'PENDING_PAYMENT', 'REFUNDED'] as const) {
       expect(allowedActions(d({ status }), ADMIN, NOW)).toEqual([]);
     }
+  });
+
+  describe('trả phòng (v1.4)', () => {
+    const REQ = new Date(NOW.getTime() - 600_000);
+
+    it.each(['RELEASED', 'WITHDRAWN'] as const)(
+      'người thuê, đơn %s chưa yêu cầu -> REQUEST_MOVE_OUT',
+      (status) => {
+        expect(allowedActions(d({ status }), TENANT, NOW)).toEqual(['REQUEST_MOVE_OUT']);
+      },
+    );
+
+    it('người thuê, đã yêu cầu chưa trả -> CANCEL_MOVE_OUT', () => {
+      expect(
+        allowedActions(d({ status: 'RELEASED', moveOutRequestedAt: REQ }), TENANT, NOW),
+      ).toEqual(['CANCEL_MOVE_OUT']);
+    });
+
+    it('chủ tin, đã yêu cầu chưa trả -> CONFIRM_MOVE_OUT (kể cả đơn WITHDRAWN)', () => {
+      for (const status of ['RELEASED', 'WITHDRAWN'] as const) {
+        expect(
+          allowedActions(d({ status, moveOutRequestedAt: REQ, adminConfirmedAt: NOW, sellerAcknowledgedAt: NOW }), OWNER, NOW),
+        ).toEqual(['CONFIRM_MOVE_OUT']);
+      }
+    });
+
+    it('chủ tin, người thuê chưa yêu cầu -> không có nút trả phòng', () => {
+      expect(
+        allowedActions(d({ status: 'RELEASED', adminConfirmedAt: NOW, sellerAcknowledgedAt: NOW }), OWNER, NOW),
+      ).toEqual([]);
+    });
+
+    it('đã trả phòng -> không còn nút trả phòng cho ai', () => {
+      const done = d({ status: 'WITHDRAWN', moveOutRequestedAt: REQ, movedOutAt: NOW, adminConfirmedAt: NOW, sellerAcknowledgedAt: NOW });
+      expect(allowedActions(done, TENANT, NOW)).toEqual([]);
+      expect(allowedActions(done, OWNER, NOW)).toEqual([]);
+    });
+
+    it('người thuê KHÁC, chủ trọ KHÁC -> không có nút trả phòng', () => {
+      const req = d({ status: 'RELEASED', moveOutRequestedAt: REQ });
+      expect(allowedActions(d({ status: 'RELEASED' }), { sub: 'tenant-2', roles: ['TENANT'] }, NOW)).toEqual([]);
+      expect(allowedActions(req, { sub: 'owner-2', roles: ['LANDLORD'] }, NOW)).toEqual([]);
+    });
   });
 });

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://realestate.local/contracts/events/rental.viewing-cancel-requested.v1.schema.json",
+  "title": "rental.viewing-cancel-requested",
+  "description": "Người thuê yêu cầu hủy lịch hẹn đã được chủ trọ xác nhận, chờ chủ trọ xác nhận hủy",
+  "x-producer": "rental",
+  "allOf": [{ "$ref": "envelope.v1.schema.json" }],
+  "properties": {
+    "eventType": { "const": "rental.viewing-cancel-requested" },
+    "version": { "const": 1 },
+    "producer": { "const": "rental" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["viewingId", "listingId", "tenantId", "ownerId"],
+      "properties": {
+        "viewingId": { "type": "string", "format": "uuid" },
+        "listingId": { "type": "string", "format": "uuid" },
+        "tenantId": { "type": "string", "format": "uuid" },
+        "ownerId": { "type": "string", "format": "uuid" }
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://realestate.local/contracts/events/rental.maintenance-reported.v1.schema.json",
+  "title": "rental.maintenance-reported",
+  "x-producer": "rental",
+  "allOf": [{ "$ref": "envelope.v1.schema.json" }],
+  "properties": {
+    "eventType": { "const": "rental.maintenance-reported" },
+    "version": { "const": 1 },
+    "producer": { "const": "rental" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "reportId", "listingId", "tenantId", "ownerId", "reason"],
+      "properties": {
+        "requestId": { "type": "string", "format": "uuid" },
+        "reportId": { "type": "string", "format": "uuid" },
+        "listingId": { "type": "string", "format": "uuid" },
+        "tenantId": { "type": "string", "format": "uuid" },
+        "ownerId": { "type": "string", "format": "uuid" },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

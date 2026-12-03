@@ -63,6 +63,13 @@ export class User {
   @Column({ name: 'created_by', type: 'uuid', nullable: true })
   createdBy!: string | null;
 
+  /**
+   * Quyền Super Admin (chỉ áp dụng cho `role = ADMIN`): cho phép thêm/sửa/khóa/xóa tài khoản ADMIN khác.
+   * Admin gốc (`createdBy === null`) luôn có quyền Super Admin và không thể bị khóa, sửa hay xóa bởi người khác.
+   */
+  @Column({ name: 'is_super_admin', type: 'boolean', default: false })
+  isSuperAdmin!: boolean;
+
   /** Xóa mềm (route 19, v2.9): mốc và quản trị viên xóa; đi cùng `status = DELETED`. */
   @Column({ name: 'deleted_at', type: 'timestamptz', nullable: true })
   deletedAt!: Date | null;

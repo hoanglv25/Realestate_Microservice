@@ -31,9 +31,15 @@ export const PAYLOAD_RULES: Record<string, PayloadRule[]> = {
     text('fullName'),
     oneOf('role', ['TENANT', 'LANDLORD', 'ADMIN']),
   ],
+  'identity.profile-updated': [
+    ...uuid('userId'),
+    text('fullName'),
+    oneOf('role', ['TENANT', 'LANDLORD', 'ADMIN']),
+  ],
   'rental.viewing-requested': uuid('viewingId', 'listingId', 'ownerId'),
   'rental.viewing-responded': uuid('viewingId', 'listingId', 'tenantId'),
   'rental.viewing-confirmed': uuid('viewingId', 'listingId', 'ownerId'),
+  'rental.viewing-cancel-requested': uuid('viewingId', 'listingId', 'ownerId', 'tenantId'),
   'rental.viewing-cancelled': [
     ...uuid('viewingId', 'listingId', 'tenantId', 'ownerId'),
     oneOf('reason', ['TENANT', 'LISTING_DEPOSITED']),
@@ -57,6 +63,30 @@ export const PAYLOAD_RULES: Record<string, PayloadRule[]> = {
     ...uuid('withdrawalId', 'depositId', 'ownerId'),
     amount,
     text('reason'),
+  ],
+  'rental.maintenance-created': [
+    ...uuid('requestId', 'listingId', 'ownerId', 'tenantId'),
+    oneOf('category', ['ELECTRIC', 'WATER', 'FURNITURE', 'OTHER']),
+  ],
+  'rental.maintenance-confirmed': uuid('requestId', 'listingId', 'tenantId', 'ownerId'),
+  'rental.maintenance-completed': uuid('requestId', 'listingId', 'ownerId', 'tenantId'),
+  'rental.maintenance-reported': [
+    ...uuid('requestId', 'reportId', 'listingId', 'tenantId', 'ownerId'),
+    text('reason'),
+  ],
+  'rental.maintenance-resolved': [
+    ...uuid('requestId', 'reportId', 'listingId', 'tenantId', 'ownerId'),
+    oneOf('penaltyAction', ['NONE', 'WARNING', 'LOCK_ACCOUNT']),
+    text('adminNote'),
+  ],
+  // Trả phòng (RE.DEPOSIT_LIFECYCLE v1.4)
+  'rental.move-out-requested': [
+    ...uuid('depositId', 'listingId', 'tenantId', 'ownerId'),
+    text('listingTitle'),
+  ],
+  'rental.moved-out': [
+    ...uuid('depositId', 'listingId', 'tenantId', 'ownerId'),
+    text('listingTitle'),
   ],
 };
 

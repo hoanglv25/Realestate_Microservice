@@ -7,7 +7,7 @@
 | **Quy tắc** | NFR01, NFR08; BR-08 (một lần ghi nhận), BR-16 |
 | **Quyết định** | ADR-0006, ADR-0012 |
 | **CSDL** | `outbox_events`, `processed_events` trong DB của từng service |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-01 — v1.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-04 — v1.4 |
 
 ## 1. Topology
 
@@ -59,6 +59,8 @@ Tên sự kiện và payload theo Báo cáo v2 Bảng 3.13. Schema và example c
 | AdminConfirmedToSeller | `rental.deposit-handed-over` | Có | rental | `depositId, listingId, tenantId, ownerId, adminId` | notification | `RE.DEPOSIT_LIFECYCLE` |
 | DepositReleased | `rental.deposit-released` | Có | rental | `depositId, listingId, tenantId, ownerId, trigger` (`TENANT`/`AUTO`) | notification | `RE.DEPOSIT_LIFECYCLE` |
 | (nhắc giải ngân) | `rental.release-reminder` | Có (không có trong báo cáo) | rental | `depositId, listingId, tenantId, ownerId, autoReleaseAt` | notification | `RE.DEPOSIT_LIFECYCLE` |
+| (yêu cầu trả phòng) | `rental.move-out-requested` | Có (không có trong báo cáo, v1.4) | rental | `depositId, listingId, tenantId, ownerId, listingTitle` | notification | `RE.DEPOSIT_LIFECYCLE` v1.4 |
+| (đã trả phòng) | `rental.moved-out` | Có (không có trong báo cáo, v1.4) | rental | `depositId, listingId, tenantId, ownerId, listingTitle` | notification | `RE.DEPOSIT_LIFECYCLE` v1.4 |
 | DepositRefunded | `payment.refunded` | Có | payment | `depositId, refundRequestId, tenantId, ownerId, amountVnd, requesterType` | rental, notification | `RE.PAYOUT` |
 | RefundRejected | `payment.refund-rejected` | Có | payment | `depositId, refundRequestId, tenantId, ownerId, reason` | rental, notification | `RE.PAYOUT` |
 | LatePaymentCredited | `payment.late-payment-credited` | Có | payment | `orderId, depositId, tenantId, amountVnd, payosReference` | notification | `RE.PAYMENT` |

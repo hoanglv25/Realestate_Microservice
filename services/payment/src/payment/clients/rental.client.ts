@@ -4,7 +4,11 @@ import { PAYOUT_URLS } from './payout-urls';
 import type { PayoutUrls } from './payout-urls';
 
 /** Lý do chưa được rút (`contracts/openapi/rental-internal.v1.yaml`, `WithdrawalEligibility.missing`). */
-export type EligibilityMissing = 'NOT_RELEASED' | 'NOT_HANDED_OVER' | 'NOT_ACKNOWLEDGED';
+export type EligibilityMissing =
+  | 'NOT_RELEASED'
+  | 'NOT_HANDED_OVER'
+  | 'NOT_ACKNOWLEDGED'
+  | 'MAINTENANCE_WARNING';
 
 /** `data` của `getWithdrawalEligibility` (`rental-internal.v1.yaml`). */
 export interface WithdrawalEligibility {

@@ -20,6 +20,8 @@ export const IdentityError = {
   NOT_ADMIN_ACCOUNT: 'IDENTITY_NOT_ADMIN_ACCOUNT', // 409 (v2.9)
   CANNOT_DELETE_SELF: 'IDENTITY_CANNOT_DELETE_SELF', // 409 (v2.9)
   LAST_ADMIN: 'IDENTITY_LAST_ADMIN', // 409 (v2.9)
+  SUPER_ADMIN_REQUIRED: 'IDENTITY_SUPER_ADMIN_REQUIRED', // 403
+  CANNOT_DEMOTE_SELF: 'IDENTITY_CANNOT_DEMOTE_SELF', // 409
 } as const;
 
 export const bankAccountNotFound = (): AppException =>
@@ -100,5 +102,19 @@ export const lastAdmin = (): AppException =>
   new AppException(
     IdentityError.LAST_ADMIN,
     'Phải còn ít nhất một quản trị viên đang hoạt động',
+    409,
+  );
+
+export const superAdminRequired = (): AppException =>
+  new AppException(
+    IdentityError.SUPER_ADMIN_REQUIRED,
+    'Chỉ Super Admin mới có quyền quản lý tài khoản quản trị viên',
+    403,
+  );
+
+export const cannotDemoteSelf = (): AppException =>
+  new AppException(
+    IdentityError.CANNOT_DEMOTE_SELF,
+    'Không thể tự thu hồi quyền Super Admin của chính mình',
     409,
   );

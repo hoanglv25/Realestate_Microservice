@@ -62,14 +62,27 @@ export class DepositDto {
   releaseTrigger!: ReleaseTrigger | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) refundedAt!: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) withdrawnAt!: string | null;
+  /** Trả phòng (v1.4): người thuê yêu cầu; `null` khi chưa yêu cầu hoặc đã hủy. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  moveOutRequestedAt!: string | null;
+  /** Trả phòng (v1.4): chủ trọ xác nhận; tin về `AVAILABLE`. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) movedOutAt!: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiProperty({
-    enum: ['CONFIRM_MOVE_IN', 'REQUEST_REFUND', 'ACKNOWLEDGE', 'HAND_OVER'],
+    enum: [
+      'CONFIRM_MOVE_IN',
+      'REQUEST_REFUND',
+      'ACKNOWLEDGE',
+      'HAND_OVER',
+      'REQUEST_MOVE_OUT',
+      'CANCEL_MOVE_OUT',
+      'CONFIRM_MOVE_OUT',
+    ],
     isArray: true,
   })
   allowedActions!: DepositAction[];
-  @ApiPropertyOptional() checkoutUrl?: string | null;
-  @ApiPropertyOptional() qrCode?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) checkoutUrl?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) qrCode?: string | null;
   @ApiPropertyOptional({ format: 'date-time' }) expiresAt?: string;
 
   static from(d: Deposit, caller: Caller, now: Date): DepositDto {
@@ -91,6 +104,8 @@ export class DepositDto {
       releaseTrigger: d.releaseTrigger,
       refundedAt: iso(d.refundedAt),
       withdrawnAt: iso(d.withdrawnAt),
+      moveOutRequestedAt: iso(d.moveOutRequestedAt),
+      movedOutAt: iso(d.movedOutAt),
       createdAt: d.createdAt.toISOString(),
       allowedActions: allowedActions(d, caller, now),
     };
@@ -110,7 +125,12 @@ export class WithdrawalEligibilityDto {
   @ApiProperty() amountVnd!: number;
   @ApiProperty({ enum: DEPOSIT_STATUSES }) status!: DepositStatus;
   @ApiProperty() eligible!: boolean;
-  @ApiProperty({ enum: ['NOT_RELEASED', 'NOT_HANDED_OVER', 'NOT_ACKNOWLEDGED'], isArray: true })
+  @ApiProperty({
+    enum: ['NOT_RELEASED', 'NOT_HANDED_OVER', 'NOT_ACKNOWLEDGED', 'MAINTENANCE_WARNING'],
+    isArray: true,
+  })
   missing!: WithdrawalMissing[];
 }
-export type WithdrawalMissing = 'NOT_RELEASED' | 'NOT_HANDED_OVER' | 'NOT_ACKNOWLEDGED';
+/** `MAINTENANCE_WARNING`: chủ trọ còn yêu cầu bảo trì bị quản trị viên cảnh cáo mà chưa `COMPLETED`. */
+export type WithdrawalMissing =
+  'NOT_RELEASED' | 'NOT_HANDED_OVER' | 'NOT_ACKNOWLEDGED' | 'MAINTENANCE_WARNING';

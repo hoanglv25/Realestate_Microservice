@@ -6,7 +6,7 @@
 | **Service** | `rental` (cổng 3003) |
 | **Quy tắc** | BR-11, BR-12, BR-13, BR-15, BR-16, BR-18, BR-19 |
 | **CSDL** | `rental_db`: `deposits` (DDL ở `RE.DEPOSIT_SAGA/API_Spec.md §6`), `audit_log` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-28 — v1.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-04 — v1.4 |
 
 > Đường dẫn chốt 2026-11-12 (A6). Thao tác lấy theo Báo cáo v2 Bảng 3.9. Hồ sơ người thuê đã cắt (`implementation/van-de-can-quyet-dinh.md` D).
 
@@ -21,6 +21,9 @@
 | 5 | `GET /api/v1/admin/deposits` | admin | — | Lọc `status`, mặc định `PAID` chưa bàn giao |
 | 6 | `POST /api/v1/admin/deposits/:id/hand-over` | admin | mốc `admin_confirmed_at`; ghi `audit_log` | BR-11 |
 | 7 | `POST /api/v1/deposits/:id/acknowledge` | landlord chủ tin | mốc `seller_acknowledged_at` | BR-11 |
+| 8 | `POST /api/v1/deposits/:id/move-out-request` | tenant | mốc `move_out_requested_at` | Trả phòng (v1.4) |
+| 9 | `DELETE /api/v1/deposits/:id/move-out-request` | tenant | xóa `move_out_requested_at` | Trả phòng (v1.4) |
+| 10 | `POST /api/v1/deposits/:id/confirm-move-out` | landlord chủ tin | mốc `moved_out_at`; đích listing `AVAILABLE` | Trả phòng (v1.4) |
 
 ### Thứ tự kiểm tra
 
@@ -36,6 +39,14 @@
 | 6 | 5 | Đã bàn giao | `200`, không đổi (idempotent) |
 | 7 | 3 | `admin_confirmed_at IS NULL` | `409 RENTAL_NOT_HANDED_OVER` |
 | 7 | 4 | Đã xác nhận | `200`, không đổi |
+| 8 | 3 | `status ∉ {RELEASED, WITHDRAWN}` hoặc đã trả phòng (`moved_out_at`) | `409 RENTAL_INVALID_TRANSITION` |
+| 8 | 4 | Đã yêu cầu (`move_out_requested_at`) | `200`, không đổi (idempotent) |
+| 8 | 5 | Đơn còn yêu cầu bảo trì mở (`PENDING_LANDLORD`, `WAITING_REPAIR`, `REPORTED`) | `409 RENTAL_MOVE_OUT_MAINTENANCE_OPEN` |
+| 9 | 3 | Đã trả phòng | `409 RENTAL_INVALID_TRANSITION` |
+| 9 | 4 | Chưa yêu cầu | `200`, không đổi |
+| 10 | 3 | Đã trả phòng | `200`, không đổi |
+| 10 | 4 | Chưa có yêu cầu trả phòng, hoặc `status ∉ {RELEASED, WITHDRAWN}` | `409 RENTAL_INVALID_TRANSITION` |
+| 10 | 5 | Đơn còn yêu cầu bảo trì mở | `409 RENTAL_MOVE_OUT_MAINTENANCE_OPEN` |
 
 Mọi chuyển là `UPDATE ... WHERE status = <từ>` (BR-18); 0 dòng sau khi qua kiểm tra → đọc lại, trả `409`.
 
@@ -47,6 +58,7 @@ Mọi chuyển là `UPDATE ... WHERE status = <từ>` (BR-18); 0 dòng sau khi q
 - **Route 1, 5:** phân trang `page/pageSize` (`api-convention §4`), `ORDER BY created_at DESC, id DESC`; lọc `status` tùy chọn. Route 5 không truyền `status` → `PAID` chưa bàn giao.
 - **Route 4 gửi payment lỗi** (mọi loại, kể cả 4xx): đơn vẫn `REFUND_REQUESTED`, trả `200`; `SagaReconcileJob` (c) gửi lại mỗi lượt tới khi thành công (`refund_synced_at`), log `warn`. Không có kết cục cuối: yêu cầu hoàn phải tới quản trị viên (BR-12).
 - **Đồng bộ tin:** route 3 và `AutoReleaseJob` đẩy `RENTED` ngay sau commit (lỗi → `SagaReconcileJob` (b)); `payment.refunded` chỉ đặt đích `AVAILABLE`, job (b) đẩy (handler không gọi HTTP).
+- **Trả phòng (v1.4, B yêu cầu 2026-12-04, [cần xác nhận] A):** người thuê đang ở (`RELEASED`/`WITHDRAWN`) gửi yêu cầu (route 8), hủy được khi chủ trọ chưa xác nhận (route 9); chủ tin xác nhận (route 10) → đích listing `AVAILABLE` (`RENTED → AVAILABLE`, `RE.LISTING/API_Spec.md §2.2`), đẩy ngay sau commit, lỗi → `SagaReconcileJob` (b). Trả phòng **không đổi trạng thái tiền**: hai mốc `move_out_requested_at`, `moved_out_at`, chủ trọ vẫn rút được. Đơn còn yêu cầu bảo trì mở thì không trả phòng được (route 8 và 10); đơn đã gửi yêu cầu trả phòng hoặc đã trả thì không tạo yêu cầu bảo trì mới. `allowedActions` thêm `REQUEST_MOVE_OUT` (người thuê, `RELEASED`/`WITHDRAWN`, chưa yêu cầu, chưa trả), `CANCEL_MOVE_OUT` (người thuê, đã yêu cầu, chưa trả), `CONFIRM_MOVE_OUT` (chủ tin, đã yêu cầu, chưa trả). `DepositDto` thêm `moveOutRequestedAt`, `movedOutAt`.
 - **Sự kiện đến khi đơn không ở trạng thái chờ:** `UPDATE` 0 dòng → bỏ qua, log `warn`; `payment.refunded` `SYSTEM` → bỏ qua, log `info`; `withdrawal-completed` cho đơn `REFUNDED` → chỉ đặt `withdrawn_at` nếu còn trống.
 
 ## 2. API nội bộ
@@ -74,7 +86,7 @@ BR-15 (sửa 2026-11-12):
 | Tới | Lệnh | Khi nào | Retry |
 |---|---|---|---|
 | payment | `POST /internal/refund-requests` `{ depositId }` | Sau commit route 4; job thử lại | Có (`idempotent: true`) |
-| listing | `PUT /internal/listings/:id/status` | `RENTED` sau `RELEASED`; `AVAILABLE` sau `REFUNDED` | Có |
+| listing | `PUT /internal/listings/:id/status` | `RENTED` sau `RELEASED`; `AVAILABLE` sau `REFUNDED` hoặc sau trả phòng (route 10) | Có |
 
 ## 4. Sự kiện
 
@@ -83,6 +95,8 @@ BR-15 (sửa 2026-11-12):
 | `rental.deposit-handed-over` (AdminConfirmedToSeller) | Route 6 |
 | `rental.deposit-released` | Route 3 (`TENANT`) hoặc `AutoReleaseJob` (`AUTO`) |
 | `rental.release-reminder` | `DeadlineJob`, trước `auto_release_at` 24 giờ |
+| `rental.move-out-requested` | Route 8 (báo chủ trọ) |
+| `rental.moved-out` | Route 10 (báo người thuê) |
 
 | Nghe | Xử lý |
 |---|---|
@@ -100,6 +114,7 @@ BR-15 (sửa 2026-11-12):
 | `RENTAL_REFUND_WINDOW_CLOSED` | 409 | Đã quá 48 giờ kể từ lúc thanh toán, không thể yêu cầu hoàn | BR-12 | Đề xuất |
 | `RENTAL_REFUND_PENDING` | 409 | Đơn đang có yêu cầu hoàn tiền | BR-11 | Đề xuất |
 | `RENTAL_NOT_HANDED_OVER` | 409 | Quản trị viên chưa bàn giao đơn | BR-11 | Đề xuất |
+| `RENTAL_MOVE_OUT_MAINTENANCE_OPEN` | 409 | Phòng còn yêu cầu bảo trì chưa xong, chưa thể trả phòng | Trả phòng (v1.4) | B chốt 2026-12-04 |
 
 ## 6. Biến môi trường
 
@@ -132,6 +147,15 @@ CREATE INDEX ix_audit_log_target ON audit_log (target_type, target_id, created_a
 ```
 
 Cùng khuôn với `audit_log` của payment (`RE.PAYOUT/API_Spec.md`). Lần bàn giao lặp lại (idempotent, `200` không đổi) không ghi thêm dòng. Nội dung (T3.5): `action='HAND_OVER'`, `target_type='DEPOSIT'`, `before {status, adminConfirmedAt: null}`, `after {status, adminConfirmedAt, adminConfirmedBy}`, `correlation_id` của request.
+
+Trả phòng (v1.4, migration `1737300000000-deposit-move-out`):
+
+```sql
+ALTER TABLE deposits ADD COLUMN move_out_requested_at timestamptz;  -- người thuê yêu cầu trả phòng
+ALTER TABLE deposits ADD COLUMN moved_out_at timestamptz;           -- chủ trọ xác nhận, tin về AVAILABLE
+```
+
+Kiểm bảo trì mở dùng `IDX_maintenance_requests_deposit` có sẵn (theo `deposit_id`), 1 truy vấn `LIMIT 1`.
 
 Index thêm (T3.5, `non-functional-standards §1`):
 

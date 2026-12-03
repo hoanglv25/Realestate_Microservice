@@ -108,67 +108,120 @@ describe('ViewingService.request (route 1)', () => {
   });
 });
 
-describe('ViewingService: chuyển trạng thái (route 2, 3, 5)', () => {
-  it('decline: UPDATE ... WHERE status=REQUESTED AND owner_id; event viewing-responded DECLINED', async () => {
+describe('ViewingService: chuyển trạng thái (respond & cancel)', () => {
+  it('respond ACCEPT: REQUESTED -> CONFIRMED theo owner_id; event viewing-responded ACCEPTED', async () => {
     const { service, manager, outbox } = setup();
-    manager.query.mockResolvedValueOnce([[row({ status: 'DECLINED' })], 1]);
-    const v = await service.decline(OWNER, VIEWING);
+    manager.query.mockResolvedValueOnce([[row({ status: 'CONFIRMED', response_note: 'Ok' })], 1]);
+    const v = await service.respond(OWNER, VIEWING, { decision: 'ACCEPT', note: 'Ok' });
+
+    const [sql, params] = manager.query.mock.calls[0];
+    expect(sql).toMatch(/status = 'CONFIRMED'/);
+    expect(sql).toMatch(/status = 'REQUESTED'/);
+    expect(sql).toMatch(/owner_id = \$2/);
+    expect(params).toEqual([VIEWING, OWNER, 'Ok']);
+    expect(outbox.add).toHaveBeenCalledWith(manager, 'rental.viewing-responded', {
+      viewingId: VIEWING,
+      listingId: LISTING,
+      tenantId: TENANT,
+      ownerId: OWNER,
+      decision: 'ACCEPTED',
+    });
+    expect(v.status).toBe('CONFIRMED');
+  });
+
+  it('respond DECLINE: REQUESTED -> DECLINED kèm response_note; event viewing-responded DECLINED', async () => {
+    const { service, manager, outbox } = setup();
+    manager.query.mockResolvedValueOnce([
+      [row({ status: 'DECLINED', response_note: 'Phòng đang bảo trì' })],
+      1,
+    ]);
+    const v = await service.respond(OWNER, VIEWING, {
+      decision: 'DECLINE',
+      note: 'Phòng đang bảo trì',
+    });
 
     const [sql, params] = manager.query.mock.calls[0];
     expect(sql).toMatch(/status = 'DECLINED'/);
     expect(sql).toMatch(/status = 'REQUESTED'/);
-    expect(sql).toMatch(/owner_id = \$2/);
-    expect(params).toEqual([VIEWING, OWNER]);
+    expect(params).toEqual([VIEWING, OWNER, 'Phòng đang bảo trì']);
     expect(outbox.add).toHaveBeenCalledWith(manager, 'rental.viewing-responded', {
       viewingId: VIEWING,
       listingId: LISTING,
       tenantId: TENANT,
       ownerId: OWNER,
       decision: 'DECLINED',
+      reason: 'Phòng đang bảo trì',
     });
     expect(v.status).toBe('DECLINED');
+    expect(v.responseNote).toBe('Phòng đang bảo trì');
   });
 
-  it('test 5: confirm-viewed: REQUESTED -> CONFIRMED theo tenant_id; event viewing-confirmed', async () => {
-    const { service, manager, outbox } = setup();
-    manager.query.mockResolvedValueOnce([[row({ status: 'CONFIRMED' })], 1]);
-    await service.confirmViewed(TENANT, VIEWING);
-    expect(manager.query.mock.calls[0][0]).toMatch(/tenant_id = \$2/);
-    expect(outbox.add.mock.calls[0][1]).toBe('rental.viewing-confirmed');
-  });
-
-  it('cancel: REQUESTED -> CANCELLED reason TENANT; event viewing-cancelled TENANT', async () => {
+  it('cancelByTenant: REQUESTED -> CANCELLED ngay lập tức', async () => {
     const { service, manager, outbox } = setup();
     manager.query.mockResolvedValueOnce([
       [row({ status: 'CANCELLED', cancel_reason: 'TENANT' })],
       1,
     ]);
-    await service.cancelByTenant(TENANT, VIEWING);
+    const v = await service.cancelByTenant(TENANT, VIEWING);
+    expect(v.status).toBe('CANCELLED');
     expect(manager.query.mock.calls[0][0]).toMatch(/cancel_reason = 'TENANT'/);
-    expect(outbox.add.mock.calls[0][2]).toMatchObject({ reason: 'TENANT' });
+    expect(outbox.add).toHaveBeenCalledWith(
+      manager,
+      'rental.viewing-cancelled',
+      expect.objectContaining({ reason: 'TENANT' }),
+    );
+  });
+
+  it('cancelByTenant: CONFIRMED -> CANCEL_REQUESTED chờ chủ trọ xác nhận hủy', async () => {
+    const { service, manager, outbox } = setup();
+    manager.query
+      .mockResolvedValueOnce([[], 0])
+      .mockResolvedValueOnce([[row({ status: 'CANCEL_REQUESTED' })], 1]);
+    const v = await service.cancelByTenant(TENANT, VIEWING);
+    expect(v.status).toBe('CANCEL_REQUESTED');
+    expect(outbox.add).toHaveBeenCalledWith(
+      manager,
+      'rental.viewing-cancel-requested',
+      expect.objectContaining({ viewingId: VIEWING, ownerId: OWNER }),
+    );
+  });
+
+  it('respond APPROVE_CANCEL: CANCEL_REQUESTED -> CANCELLED', async () => {
+    const { service, manager, outbox } = setup();
+    manager.query.mockResolvedValueOnce([
+      [row({ status: 'CANCELLED', cancel_reason: 'TENANT' })],
+      1,
+    ]);
+    const v = await service.respond(OWNER, VIEWING, { decision: 'APPROVE_CANCEL' });
+    expect(v.status).toBe('CANCELLED');
+    expect(outbox.add).toHaveBeenCalledWith(
+      manager,
+      'rental.viewing-responded',
+      expect.objectContaining({ decision: 'CANCEL_APPROVED' }),
+    );
   });
 
   it.each([
     ['không có -> 404', null, RentalError.VIEWING_NOT_FOUND],
     [
-      'test 4: không phải người liên quan -> 403',
+      'không phải người liên quan -> 403',
       { ownerId: 'khac', tenantId: 'khac', status: 'REQUESTED' },
       'FORBIDDEN',
     ],
     [
-      'test 6: đã CONFIRMED -> 409',
-      { ownerId: OWNER, tenantId: TENANT, status: 'CONFIRMED' },
+      'đã CANCELLED -> 409',
+      { ownerId: OWNER, tenantId: TENANT, status: 'CANCELLED' },
       RentalError.INVALID_TRANSITION,
     ],
   ])('UPDATE 0 dòng, đọc lại: %s', async (_, found, code) => {
     const { service, manager, outbox } = setup();
-    manager.query.mockResolvedValueOnce([[], 0]);
+    manager.query.mockResolvedValueOnce([[], 0]).mockResolvedValueOnce([[], 0]);
     manager.findOneBy.mockResolvedValueOnce(found as Viewing | null);
     expect(await codeOf(service.cancelByTenant(TENANT, VIEWING))).toBe(code);
     expect(outbox.add).not.toHaveBeenCalled();
   });
 
-  it('route 2 người khác (không phải chủ tin) -> 403 dù đúng là người thuê', async () => {
+  it('route respond người khác (không phải chủ tin) -> 403 dù đúng là người thuê', async () => {
     const { service, manager } = setup();
     manager.query.mockResolvedValueOnce([[], 0]);
     manager.findOneBy.mockResolvedValueOnce({
@@ -181,7 +234,7 @@ describe('ViewingService: chuyển trạng thái (route 2, 3, 5)', () => {
 });
 
 describe('ViewingService.cancelOthersOnDeposit (payment.deposited)', () => {
-  it('test 7: hủy REQUESTED của NGƯỜI KHÁC trên tin, mỗi dòng một event LISTING_DEPOSITED, cùng manager', async () => {
+  it('hủy các lịch đang mở của NGƯỜI KHÁC trên tin, mỗi dòng một event LISTING_DEPOSITED, cùng manager', async () => {
     const { service, outbox } = setup();
     const m = {
       query: jest
@@ -196,7 +249,7 @@ describe('ViewingService.cancelOthersOnDeposit (payment.deposited)', () => {
     expect(n).toBe(2);
     const [sql, params] = m.query.mock.calls[0];
     expect(sql).toMatch(/cancel_reason = 'LISTING_DEPOSITED'/);
-    expect(sql).toMatch(/status = 'REQUESTED' AND tenant_id <> \$2/);
+    expect(sql).toMatch(/status IN \('REQUESTED','CONFIRMED','CANCEL_REQUESTED'\) AND tenant_id <> \$2/);
     expect(params).toEqual([LISTING, TENANT]);
     expect(outbox.add).toHaveBeenCalledTimes(2);
     expect(outbox.add).toHaveBeenCalledWith(m, 'rental.viewing-cancelled', {

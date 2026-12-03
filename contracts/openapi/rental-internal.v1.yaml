@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: rental-service, API nội bộ
-  version: 2.1.0
+  version: 2.2.0
   description: |
     API chỉ dành cho service khác gọi (không qua api-gateway, không có prefix /api/v1).
     Response theo khung chung của template: thành công `{ data, meta }`, lỗi `{ error, meta }`.
@@ -185,8 +185,10 @@ components:
           type: array
           uniqueItems: true
           items:
-            enum: [NOT_RELEASED, NOT_HANDED_OVER, NOT_ACKNOWLEDGED]
-          description: Điều kiện còn thiếu; rỗng khi `eligible = true`
+            enum: [NOT_RELEASED, NOT_HANDED_OVER, NOT_ACKNOWLEDGED, MAINTENANCE_WARNING]
+          description: |
+            Điều kiện còn thiếu; rỗng khi `eligible = true`.
+            2.2.0: `MAINTENANCE_WARNING` khi chủ trọ còn yêu cầu bảo trì bị quản trị viên cảnh cáo mà chưa hoàn tất.
     WithdrawalEligibilityResponse:
       type: object
       required: [data, meta]

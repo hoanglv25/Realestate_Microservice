@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://realestate.local/contracts/events/rental.maintenance-created.v1.schema.json",
+  "title": "rental.maintenance-created",
+  "x-producer": "rental",
+  "allOf": [{ "$ref": "envelope.v1.schema.json" }],
+  "properties": {
+    "eventType": { "const": "rental.maintenance-created" },
+    "version": { "const": 1 },
+    "producer": { "const": "rental" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "listingId", "ownerId", "tenantId", "category"],
+      "properties": {
+        "requestId": { "type": "string", "format": "uuid" },
+        "listingId": { "type": "string", "format": "uuid" },
+        "ownerId": { "type": "string", "format": "uuid" },
+        "tenantId": { "type": "string", "format": "uuid" },
+        "category": { "enum": ["ELECTRIC", "WATER", "FURNITURE", "OTHER"] }
+      }
+    }
+  }
+}

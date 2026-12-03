@@ -2,13 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import type { AuthUser } from '../../common/auth/authenticated-user';
-
-/** Phần của JWT mà danh sách cần. */
-type Caller = Pick<AuthUser, 'sub' | 'roles'>;
 import { Paginated } from '../../common/response/response-meta';
 import { OutboxService } from '../../messaging/outbox.service';
 import { ListingClient } from '../clients/listing.client';
-import { CreateViewingDto, ListViewingsQuery, ViewingDto } from '../dto/viewing.dto';
+import {
+  CreateViewingDto,
+  ListViewingsQuery,
+  RespondViewingDto,
+  ViewingDto,
+} from '../dto/viewing.dto';
 import { Viewing } from '../entities/viewing.entity';
 import type { ViewingCancelReason, ViewingStatus } from '../entities/viewing.entity';
 import {
@@ -21,6 +23,8 @@ import {
   viewingOwnListing,
 } from '../errors/rental.errors';
 
+type Caller = Pick<AuthUser, 'sub' | 'roles'>;
+
 /** Dòng `viewings` đọc bằng SQL thô (`RETURNING *`). */
 interface ViewingRow {
   id: string;
@@ -31,6 +35,9 @@ interface ViewingRow {
   status: ViewingStatus;
   cancel_reason: ViewingCancelReason | null;
   note: string | null;
+  response_note: string | null;
+  confirmed_at: Date | null;
+  cancel_requested_at: Date | null;
   created_at: Date;
 }
 
@@ -43,10 +50,12 @@ const toDto = (r: ViewingRow): ViewingDto => ({
   status: r.status,
   cancelReason: r.cancel_reason,
   note: r.note,
+  responseNote: r.response_note ?? null,
+  confirmedAt: r.confirmed_at ? new Date(r.confirmed_at).toISOString() : null,
+  cancelRequestedAt: r.cancel_requested_at ? new Date(r.cancel_requested_at).toISOString() : null,
   createdAt: new Date(r.created_at).toISOString(),
 });
 
-/** Payload chung của 4 sự kiện `rental.viewing-*` (`contracts/events`). */
 const basePayload = (r: ViewingRow) => ({
   viewingId: r.id,
   listingId: r.listing_id,
@@ -54,20 +63,20 @@ const basePayload = (r: ViewingRow) => ({
   ownerId: r.owner_id,
 });
 
-/** TypeORM + pg trả `[rows, rowCount]` cho UPDATE ... RETURNING. */
 const updatedRows = (result: unknown): ViewingRow[] =>
   (Array.isArray(result) && Array.isArray(result[0]) ? result[0] : []) as ViewingRow[];
-
-/** Ai được làm thao tác (route 2: chủ tin; route 3, 5: người đặt). */
-type Actor = { column: 'owner_id' | 'tenant_id'; userId: string };
 
 const UNIQUE_OPEN = 'ux_viewings_open_per_tenant';
 
 /**
- * Lịch xem nhà (`RE.VIEWING`). Người thuê bấm "Đặt lịch xem" (không chọn giờ), chủ trọ chỉ có thể từ chối,
- * người thuê tự xác nhận đã xem hoặc tự hủy. Mỗi chuyển trạng thái: một transaction gồm
- * `UPDATE ... WHERE id AND status='REQUESTED' AND <người liên quan>` + `outbox.add`; 0 dòng → đọc lại để chọn
- * 404 / 403 / 409 (`Component_Class_Design.md §2`). Truy vấn: 2 (UPDATE, outbox), +1 SELECT khi 0 dòng.
+ * Lịch hẹn xem nhà:
+ * 1. User đặt lịch → `REQUESTED` (Đợi chủ trọ xác nhận).
+ * 2. Chủ trọ xác nhận (`ACCEPT`) → `CONFIRMED` (User thấy: Đã đặt lịch hẹn).
+ *    Chủ trọ từ chối (`DECLINE` + lý do `note`) → `DECLINED` (hiển thị lý do từ chối cho user).
+ * 3. User bấm Hủy lịch:
+ *    - Nếu đang `REQUESTED` → hủy luôn (`CANCELLED`, `cancel_reason = 'TENANT'`).
+ *    - Nếu đang `CONFIRMED` → chuyển `CANCEL_REQUESTED` (Chờ chủ trọ xác nhận hủy).
+ * 4. Chủ trọ xác nhận hủy (`APPROVE_CANCEL`) từ `CANCEL_REQUESTED` → `CANCELLED`.
  */
 @Injectable()
 export class ViewingService {
@@ -78,9 +87,8 @@ export class ViewingService {
     private readonly outbox: OutboxService,
   ) {}
 
-  /** Route 1. Kiểm theo thứ tự `API_Spec §1`: bản chụp (404, chưa duyệt) → chủ tin (403) → trùng (409). */
   async request(tenantId: string, dto: CreateViewingDto): Promise<ViewingDto> {
-    const snap = await this.listing.getSnapshot(dto.listingId); // 404 chuyển nguyên; 503/504
+    const snap = await this.listing.getSnapshot(dto.listingId);
     if (snap.approvalStatus !== 'APPROVED') throw listingNotFound();
     if (snap.ownerId === tenantId) throw viewingOwnListing();
 
@@ -100,46 +108,111 @@ export class ViewingService {
     }
   }
 
-  /** Route 2: chủ tin từ chối (`decision = DECLINE`). Ghi chú của chủ trọ chưa có cột để lưu. */
-  decline(ownerId: string, id: string): Promise<ViewingDto> {
+  /** Chủ trọ phản hồi: ACCEPT (xác nhận lịch), DECLINE (từ chối + lý do), APPROVE_CANCEL (xác nhận hủy). */
+  async respond(ownerId: string, id: string, dto: RespondViewingDto): Promise<ViewingDto> {
+    const note = dto.note?.trim() || null;
+
+    if (dto.decision === 'ACCEPT') {
+      return this.transition(
+        id,
+        { column: 'owner_id', userId: ownerId },
+        'REQUESTED',
+        `status = 'CONFIRMED', confirmed_at = now(), response_note = $3`,
+        [note],
+        (r) => ({
+          type: 'rental.viewing-responded',
+          payload: { ...basePayload(r), decision: 'ACCEPTED' },
+        }),
+      );
+    }
+
+    if (dto.decision === 'DECLINE') {
+      return this.transition(
+        id,
+        { column: 'owner_id', userId: ownerId },
+        'REQUESTED',
+        `status = 'DECLINED', declined_at = now(), response_note = $3`,
+        [note],
+        (r) => ({
+          type: 'rental.viewing-responded',
+          payload: {
+            ...basePayload(r),
+            decision: 'DECLINED',
+            ...(note ? { reason: note } : {}),
+          },
+        }),
+      );
+    }
+
+    // APPROVE_CANCEL: chủ trọ xác nhận hủy lịch đã hẹn
     return this.transition(
       id,
       { column: 'owner_id', userId: ownerId },
-      `status = 'DECLINED', declined_at = now()`,
+      'CANCEL_REQUESTED',
+      `status = 'CANCELLED', cancel_reason = 'TENANT', cancelled_at = now(), response_note = COALESCE($3, response_note)`,
+      [note],
       (r) => ({
         type: 'rental.viewing-responded',
-        payload: { ...basePayload(r), decision: 'DECLINED' },
+        payload: { ...basePayload(r), decision: 'CANCEL_APPROVED' },
       }),
     );
   }
 
-  /** Route 3: người đặt xác nhận đã xem. */
-  confirmViewed(tenantId: string, id: string): Promise<ViewingDto> {
-    return this.transition(
-      id,
-      { column: 'tenant_id', userId: tenantId },
-      `status = 'CONFIRMED', confirmed_at = now()`,
-      (r) => ({ type: 'rental.viewing-confirmed', payload: basePayload(r) }),
-    );
-  }
-
-  /** Route 5: người đặt tự hủy. */
-  cancelByTenant(tenantId: string, id: string): Promise<ViewingDto> {
-    return this.transition(
-      id,
-      { column: 'tenant_id', userId: tenantId },
-      `status = 'CANCELLED', cancel_reason = 'TENANT', cancelled_at = now()`,
-      (r) => ({
-        type: 'rental.viewing-cancelled',
-        payload: { ...basePayload(r), reason: 'TENANT' },
-      }),
-    );
+  /** Giữ tương thích nội bộ nếu có caller cũ gọi decline(). */
+  decline(ownerId: string, id: string, note = 'Chủ trọ từ chối yêu cầu xem nhà'): Promise<ViewingDto> {
+    return this.respond(ownerId, id, { decision: 'DECLINE', note });
   }
 
   /**
-   * Chạy TRONG transaction của handler `payment.deposited` (dùng chung `m`, chốt 2026-11-16): hủy mọi yêu cầu
-   * `REQUESTED` của NGƯỜI KHÁC trên tin, mỗi dòng một `rental.viewing-cancelled` (`LISTING_DEPOSITED`).
-   * Yêu cầu của người cọc và yêu cầu đã `CONFIRMED` giữ nguyên. Không gọi HTTP.
+   * Người thuê hủy lịch:
+   * - Đang `REQUESTED` (chủ trọ chưa xác nhận) → hủy ngay (`CANCELLED`).
+   * - Đang `CONFIRMED` (chủ trọ đã xác nhận) → chuyển `CANCEL_REQUESTED` chờ chủ trọ xác nhận hủy.
+   */
+  async cancelByTenant(tenantId: string, id: string): Promise<ViewingDto> {
+    return this.dataSource.transaction(async (m) => {
+      // Thử hủy ngay nếu đang REQUESTED
+      const [cancelled] = updatedRows(
+        await m.query(
+          `UPDATE viewings
+              SET status = 'CANCELLED', cancel_reason = 'TENANT', cancelled_at = now(), updated_at = now()
+            WHERE id = $1 AND tenant_id = $2 AND status = 'REQUESTED'
+            RETURNING *`,
+          [id, tenantId],
+        ),
+      );
+      if (cancelled) {
+        await this.outbox.add(m, 'rental.viewing-cancelled', {
+          ...basePayload(cancelled),
+          reason: 'TENANT',
+        });
+        return toDto(cancelled);
+      }
+
+      // Nếu đã CONFIRMED → gửi yêu cầu hủy chờ chủ trọ xác nhận
+      const [cancelReq] = updatedRows(
+        await m.query(
+          `UPDATE viewings
+              SET status = 'CANCEL_REQUESTED', cancel_requested_at = now(), updated_at = now()
+            WHERE id = $1 AND tenant_id = $2 AND status = 'CONFIRMED'
+            RETURNING *`,
+          [id, tenantId],
+        ),
+      );
+      if (cancelReq) {
+        await this.outbox.add(m, 'rental.viewing-cancel-requested', basePayload(cancelReq));
+        return toDto(cancelReq);
+      }
+
+      const found = await m.findOneBy(Viewing, { id });
+      if (!found) throw viewingNotFound();
+      if (found.tenantId !== tenantId) throw notRelated();
+      throw invalidTransition();
+    });
+  }
+
+  /**
+   * Chạy TRONG transaction của handler `payment.deposited`: hủy mọi lịch hẹn đang hoạt động
+   * (`REQUESTED`, `CONFIRMED`, `CANCEL_REQUESTED`) của NGƯỜI KHÁC trên tin đã được đặt cọc.
    */
   async cancelOthersOnDeposit(
     m: EntityManager,
@@ -150,7 +223,7 @@ export class ViewingService {
       await m.query(
         `UPDATE viewings
             SET status = 'CANCELLED', cancel_reason = 'LISTING_DEPOSITED', cancelled_at = now(), updated_at = now()
-          WHERE listing_id = $1 AND status = 'REQUESTED' AND tenant_id <> $2
+          WHERE listing_id = $1 AND status IN ('REQUESTED','CONFIRMED','CANCEL_REQUESTED') AND tenant_id <> $2
           RETURNING *`,
         [listingId, depositTenantId],
       ),
@@ -164,7 +237,6 @@ export class ViewingService {
     return rows.length;
   }
 
-  /** Route 4: người thuê thấy yêu cầu mình gửi; chủ trọ thấy yêu cầu trên tin của mình. 2 truy vấn. */
   async findMine(user: Caller, query: ListViewingsQuery): Promise<Paginated<ViewingDto>> {
     const isOwner = user.roles.includes('LANDLORD');
     const [rows, total] = await this.viewings.findAndCount({
@@ -182,17 +254,19 @@ export class ViewingService {
 
   private async transition(
     id: string,
-    actor: Actor,
-    set: string,
+    actor: { column: 'owner_id' | 'tenant_id'; userId: string },
+    expectedStatus: ViewingStatus,
+    setSql: string,
+    extraParams: unknown[],
     event: (r: ViewingRow) => { type: string; payload: Record<string, unknown> },
   ): Promise<ViewingDto> {
     return this.dataSource.transaction(async (m) => {
       const [r] = updatedRows(
         await m.query(
-          `UPDATE viewings SET ${set}, updated_at = now()
-            WHERE id = $1 AND ${actor.column} = $2 AND status = 'REQUESTED'
+          `UPDATE viewings SET ${setSql}, updated_at = now()
+            WHERE id = $1 AND ${actor.column} = $2 AND status = '${expectedStatus}'
             RETURNING *`,
-          [id, actor.userId],
+          [id, actor.userId, ...extraParams],
         ),
       );
       if (!r) {

@@ -2,6 +2,28 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v1.5] — 2026-12-04
+
+- **type:** MINOR
+- **author:** Claude (B yêu cầu và duyệt kế hoạch 2026-12-04; [cần xác nhận] A — task ngoài kế hoạch)
+- **summary:** Thêm 2 loại thông báo của luồng trả phòng: `MOVE_OUT_REQUESTED` (chủ trọ), `MOVED_OUT` (người thuê).
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md §2` (bảng sự kiện → thông báo) | Thêm |
+
+- **Lý do:** `RE.DEPOSIT_LIFECYCLE` v1.4, `RE.MESSAGING` v1.4.
+
+### File design đã sửa
+
+- `API_Spec.md §2`; header 3 file v1.4 → v1.5
+
+### Ảnh hưởng
+
+- `message-templates.ts`, `payload-rules.ts` và test. Không đổi route, DDL.
+
 ## [v1.4] — 2026-12-01
 
 - **type:** MINOR

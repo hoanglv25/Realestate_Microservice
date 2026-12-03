@@ -24,7 +24,7 @@ import { ViewingService } from '../services/viewing.service';
 
 const idPipe = createUuidParamPipe('id');
 
-/** Lịch xem nhà: /api/v1/viewings (`RE.VIEWING/API_Spec.md §1`, route 1–5). Người gọi luôn là `sub` của JWT. */
+/** Lịch hẹn xem nhà: /api/v1/viewings. */
 @ApiTags('viewings')
 @ApiBearerAuth()
 @Controller('viewings')
@@ -33,7 +33,7 @@ export class ViewingsController {
 
   @Post()
   @Roles('TENANT')
-  @ApiOperation({ summary: 'Đặt lịch xem (không chọn giờ; hai bên hẹn qua chat)' })
+  @ApiOperation({ summary: 'Đặt lịch hẹn xem nhà (trạng thái Đợi chủ trọ xác nhận)' })
   @ApiEnvelope(ViewingDto, { status: 201 })
   @ApiNotFoundResponse({ type: ErrorResponseDto, description: 'LISTING_NOT_FOUND' })
   @ApiForbiddenResponse({ type: ErrorResponseDto, description: 'RENTAL_VIEWING_OWN_LISTING' })
@@ -47,7 +47,7 @@ export class ViewingsController {
 
   @Get('mine')
   @Roles('TENANT', 'LANDLORD')
-  @ApiOperation({ summary: 'Lịch xem của tôi (người thuê: tôi gửi; chủ trọ: trên tin của tôi)' })
+  @ApiOperation({ summary: 'Lịch hẹn của tôi (người thuê: tôi gửi; chủ trọ: trên tin của tôi)' })
   @ApiEnvelope(ViewingDto, { isArray: true })
   findMine(
     @CurrentUser() user: AuthUser,
@@ -59,33 +59,25 @@ export class ViewingsController {
   @Post(':id/respond')
   @HttpCode(200)
   @Roles('LANDLORD')
-  @ApiOperation({ summary: 'Chủ tin từ chối yêu cầu xem (decision = DECLINE)' })
+  @ApiOperation({
+    summary: 'Chủ trọ phản hồi: ACCEPT (xác nhận), DECLINE (từ chối kèm lý do), APPROVE_CANCEL (xác nhận hủy)',
+  })
   @ApiEnvelope(ViewingDto)
   @ApiConflictResponse({ type: ErrorResponseDto, description: 'RENTAL_INVALID_TRANSITION' })
   respond(
     @CurrentUser('sub') ownerId: string,
     @Param('id', idPipe) id: string,
-    @Body() _dto: RespondViewingDto,
+    @Body() dto: RespondViewingDto,
   ): Promise<ViewingDto> {
-    return this.viewings.decline(ownerId, id);
-  }
-
-  @Post(':id/confirm-viewed')
-  @HttpCode(200)
-  @Roles('TENANT')
-  @ApiOperation({ summary: 'Người đặt xác nhận đã xem' })
-  @ApiEnvelope(ViewingDto)
-  confirmViewed(
-    @CurrentUser('sub') tenantId: string,
-    @Param('id', idPipe) id: string,
-  ): Promise<ViewingDto> {
-    return this.viewings.confirmViewed(tenantId, id);
+    return this.viewings.respond(ownerId, id, dto);
   }
 
   @Post(':id/cancel')
   @HttpCode(200)
   @Roles('TENANT')
-  @ApiOperation({ summary: 'Người đặt tự hủy yêu cầu đang mở' })
+  @ApiOperation({
+    summary: 'Người thuê hủy lịch (hủy ngay khi chưa xác nhận; chuyển chờ chủ trọ xác nhận hủy khi đã xác nhận)',
+  })
   @ApiEnvelope(ViewingDto)
   cancel(
     @CurrentUser('sub') tenantId: string,

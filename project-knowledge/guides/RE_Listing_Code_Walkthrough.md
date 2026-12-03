@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-02 (T1.7: tiền cọc tự tính 10% giá thuê; T2.9: `HoldReleaseJob` nhả giữ chỗ mồ côi, C28; T2.11: danh sách tin cho quản trị viên, C48) |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-02 (T1.7: tiền cọc tự tính 10% giá thuê; T2.9: `HoldReleaseJob` nhả giữ chỗ mồ côi, C28; T2.11: danh sách tin cho quản trị viên, C48); Đỗ Trung Thành — 2026-12-04 (RE.LISTING v2.5: cặp `RENTED → AVAILABLE` khi người thuê trả phòng) |
 | **Thành phần** | `services/listing/` (cổng 3002, `listing_db` PostGIS, bucket `listing-images`) |
 | **Task** | T2.2 (CRUD, duyệt, ảnh), T2.3 (tìm kiếm PostGIS, `/internal/*`, giữ chỗ), T2.4 (seed 30 tin) và T2.6 (danh mục tỉnh/quận, tin dùng `cityId`/`districtId`), T2.7 (loại tin `RENT`/`SALE`, tin cần bán không có cọc), T2.8 (`bedrooms`, `bathrooms`, lọc tối thiểu), T2.9 (job nhả giữ chỗ mồ côi, C28), T2.11 (route 13 danh sách tin cho quản trị viên, C48) — `implementation/PHASE-2.md`; T1.4 (S3 trên Cloudflare R2, bỏ tạo bucket lúc khởi động), T1.7 (tiền cọc tự tính, C33) — `PHASE-1.md` |
 | **Thiết kế** | `design/LISTING/RE.LISTING/` v2.4, `design/LISTING/RE.LOCATION/` v1.0, ADR-0010, ADR-0015 (Proposed), ADR-0016; `design/SHARED/RE.SERVICE_TEMPLATE/` v2.2 |
@@ -128,7 +128,7 @@ Phần chép nguyên từ `_template-nest` (`common/`, `health/`, `redis/`, `mes
 | `src/listing/dto/listing-summary.dto.ts` | `ListingSummaryDto`: bản gọn cho trang kết quả (`coverImageUrl`, `distanceM`), không `description`, `images[]`, `approvalStatus` | `ListingPresenter.presentSummaries` | `API_Spec §1.4` v1.4 |
 | `src/listing/dto/internal-listing.dto.ts` | Body `HoldListingDto`, `ChangeStatusDto` và kiểu response của 3 API nội bộ | `ListingsInternalController` | `heldUntil` bắt buộc có múi giờ, không kiểm "tương lai" (chốt 2026-11-20) |
 | `src/listing/services/listing-search.sql.ts` | Hàm thuần `buildSearchSql(query)` → `{ countSql, countParams, dataSql, dataParams }`; T2.6: lọc `l.city_id`, `l.district_id`, cột tên qua `locationColumns` | `ListingQueryService.search` | Mọi giá trị là tham số `$n`; count và data cùng `WHERE`; mỗi câu chỉ có tham số nó dùng (pg báo lỗi nếu thừa). Có spec 21 ca |
-| `src/listing/services/listing-hold.rules.ts` | Hàm thuần: `STATUS_TRANSITIONS` (4 cặp §2.2), `sourcesFor`, `decideWhenNoMatch` (`IDEMPOTENT` / `CONFLICT`) | `ListingHoldService` | Có spec 30 ca |
+| `src/listing/services/listing-hold.rules.ts` | Hàm thuần: `STATUS_TRANSITIONS` (5 cặp §2.2; v2.5 thêm `RENTED → AVAILABLE` cho trả phòng, cùng điều kiện `held_by_deposit_id = depositId`), `sourcesFor`, `decideWhenNoMatch` (`IDEMPOTENT` / `CONFLICT`) | `ListingHoldService` | Có spec 30 ca |
 | `src/listing/services/listing-hold.service.ts` | `hold` (§2.1) và `changeStatus` (§2.2): mỗi cái một `UPDATE ... WHERE`, 0 dòng thì đọc lại đúng một lần | `ListingsInternalController` | Không transaction nhiều câu, không khóa ứng dụng, không gọi service khác |
 | `src/listing/controllers/listings.controller.ts` | Route 1–8, 11, 12 và `mine` | | `mine` khai báo trước `:id`; `confirmImage` đặt `201` hoặc `200` bằng `@Res({ passthrough })`; route 11 là `@Public()` |
 | `src/listing/controllers/listings.internal.controller.ts` | `GET :id`, `POST :id/holds`, `PUT :id/status` dưới `/internal/listings` | rental (S1) | `@InternalApi('rental')` (T1.6, ADR-0017: chỉ rental, header `X-Internal-Token`) + `@ApiExcludeController()`: không lộ ở Swagger, không có prefix `/api/v1` |

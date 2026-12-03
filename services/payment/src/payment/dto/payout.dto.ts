@@ -185,8 +185,10 @@ export class AuditLogDto {
   @ApiProperty() action!: string;
   @ApiProperty({ enum: ['WITHDRAWAL', 'REFUND'] }) targetType!: string;
   @ApiProperty({ format: 'uuid' }) targetId!: string;
-  @ApiProperty({ type: Object, nullable: true }) before!: Record<string, unknown> | null;
-  @ApiProperty({ type: Object, nullable: true }) after!: Record<string, unknown> | null;
+  @ApiProperty({ type: 'object', additionalProperties: true, nullable: true })
+  before!: Record<string, unknown> | null;
+  @ApiProperty({ type: 'object', additionalProperties: true, nullable: true })
+  after!: Record<string, unknown> | null;
   @ApiProperty({ type: String, nullable: true }) correlationId!: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
 }

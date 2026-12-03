@@ -9,10 +9,11 @@ const row = {
   status: 'PENDING_VERIFICATION',
   phone: null,
   createdAt: new Date('2026-11-20T10:00:00.000Z'),
+  isSuperAdmin: false,
 } as const;
 
 describe('UserDto.from (API_Spec §1.12)', () => {
-  it('có đúng bảy trường, status và phone (null khi chưa khai)', () => {
+  it('trả đủ các trường cơ bản cùng isSuperAdmin', () => {
     expect(UserDto.from(row)).toEqual({
       id: row.id,
       email: 'a@example.com',
@@ -21,7 +22,14 @@ describe('UserDto.from (API_Spec §1.12)', () => {
       status: 'PENDING_VERIFICATION',
       phone: null,
       createdAt: '2026-11-20T10:00:00.000Z',
+      isSuperAdmin: false,
     });
+  });
+
+  it('chỉ role ADMIN với isSuperAdmin = true mới trả isSuperAdmin = true', () => {
+    expect(UserDto.from({ ...row, role: 'ADMIN', isSuperAdmin: true }).isSuperAdmin).toBe(true);
+    expect(UserDto.from({ ...row, role: 'ADMIN', isSuperAdmin: false }).isSuperAdmin).toBe(false);
+    expect(UserDto.from({ ...row, role: 'TENANT', isSuperAdmin: true }).isSuperAdmin).toBe(false);
   });
 
   it('giữ nguyên số điện thoại đã khai', () => {
@@ -38,6 +46,15 @@ describe('UserDto.from (API_Spec §1.12)', () => {
       lockReason: 'vi phạm',
     } as unknown as User;
     const keys = Object.keys(UserDto.from(entity)).sort();
-    expect(keys).toEqual(['createdAt', 'email', 'fullName', 'id', 'phone', 'role', 'status']);
+    expect(keys).toEqual([
+      'createdAt',
+      'email',
+      'fullName',
+      'id',
+      'isSuperAdmin',
+      'phone',
+      'role',
+      'status',
+    ]);
   });
 });

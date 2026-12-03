@@ -1,4 +1,4 @@
-import { IsIn, IsISO8601, IsUUID, Matches } from 'class-validator';
+import { IsBoolean, IsIn, IsISO8601, IsUUID, Matches } from 'class-validator';
 import {
   ListingStatus,
   ListingType,
@@ -57,4 +57,10 @@ export interface HoldResultDto {
 export interface ChangeStatusResultDto {
   listingId: string;
   status: ListingStatus;
+}
+
+/** Body của `PUT /internal/owners/:ownerId/restriction` (`listing-internal.v1.yaml`). */
+export class OwnerRestrictionDto {
+  @IsBoolean()
+  maintenanceBlocked!: boolean;
 }

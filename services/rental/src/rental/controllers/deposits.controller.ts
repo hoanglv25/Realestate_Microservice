@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiConflictResponse,
@@ -133,5 +143,60 @@ export class DepositsController {
   @ApiConflictResponse({ type: ErrorResponseDto, description: 'RENTAL_NOT_HANDED_OVER' })
   acknowledge(@CurrentUser() user: AuthUser, @Param('id', idPipe) id: string): Promise<DepositDto> {
     return this.lifecycle.acknowledge(user, id);
+  }
+  @Post(':id/move-out-request')
+  @HttpCode(200)
+  @Roles('TENANT')
+  @ApiOperation({
+    summary: 'Route 8 — Người thuê yêu cầu trả phòng (v1.4); đơn RELEASED/WITHDRAWN, chưa trả',
+  })
+  @ApiEnvelope(DepositDto)
+  @ApiNotFoundResponse({ type: ErrorResponseDto, description: 'RENTAL_DEPOSIT_NOT_FOUND' })
+  @ApiForbiddenResponse({ type: ErrorResponseDto, description: 'FORBIDDEN' })
+  @ApiConflictResponse({
+    type: ErrorResponseDto,
+    description: 'RENTAL_INVALID_TRANSITION, RENTAL_MOVE_OUT_MAINTENANCE_OPEN',
+  })
+  requestMoveOut(
+    @CurrentUser() user: AuthUser,
+    @Param('id', idPipe) id: string,
+  ): Promise<DepositDto> {
+    return this.lifecycle.requestMoveOut(user, id);
+  }
+
+  @Delete(':id/move-out-request')
+  @Roles('TENANT')
+  @ApiOperation({
+    summary: 'Route 9 — Người thuê hủy yêu cầu trả phòng khi chủ trọ chưa xác nhận (v1.4)',
+  })
+  @ApiEnvelope(DepositDto)
+  @ApiNotFoundResponse({ type: ErrorResponseDto, description: 'RENTAL_DEPOSIT_NOT_FOUND' })
+  @ApiForbiddenResponse({ type: ErrorResponseDto, description: 'FORBIDDEN' })
+  @ApiConflictResponse({ type: ErrorResponseDto, description: 'RENTAL_INVALID_TRANSITION' })
+  cancelMoveOut(
+    @CurrentUser() user: AuthUser,
+    @Param('id', idPipe) id: string,
+  ): Promise<DepositDto> {
+    return this.lifecycle.cancelMoveOut(user, id);
+  }
+
+  @Post(':id/confirm-move-out')
+  @HttpCode(200)
+  @Roles('LANDLORD')
+  @ApiOperation({
+    summary: 'Route 10 — Chủ trọ xác nhận người thuê đã trả phòng: tin RENTED → AVAILABLE (v1.4)',
+  })
+  @ApiEnvelope(DepositDto)
+  @ApiNotFoundResponse({ type: ErrorResponseDto, description: 'RENTAL_DEPOSIT_NOT_FOUND' })
+  @ApiForbiddenResponse({ type: ErrorResponseDto, description: 'FORBIDDEN' })
+  @ApiConflictResponse({
+    type: ErrorResponseDto,
+    description: 'RENTAL_INVALID_TRANSITION, RENTAL_MOVE_OUT_MAINTENANCE_OPEN',
+  })
+  confirmMoveOut(
+    @CurrentUser() user: AuthUser,
+    @Param('id', idPipe) id: string,
+  ): Promise<DepositDto> {
+    return this.lifecycle.confirmMoveOut(user, id);
   }
 }

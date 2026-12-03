@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
-import { In, IsNull, MoreThanOrEqual } from 'typeorm';
+import { In, IsNull, MoreThanOrEqual, Not } from 'typeorm';
 import { AppException } from '../../common/errors/app.exception';
 import { AuditLog } from '../entities/audit-log.entity';
 import { Deposit } from '../entities/deposit.entity';
@@ -35,6 +35,8 @@ const deposit = (over: Partial<Deposit> = {}): Deposit =>
     refundedAt: null,
     withdrawnAt: null,
     refundSyncedAt: null,
+    moveOutRequestedAt: null,
+    movedOutAt: null,
     createdAt: new Date(NOW.getTime() - 7200_000),
     ...over,
   }) as Deposit;
@@ -61,6 +63,8 @@ function setup(found: Deposit | null = deposit()) {
       calls.push('transaction');
       return cb(m);
     }),
+    // Chủ trọ còn yêu cầu bảo trì bị cảnh cáo chưa xong? (mặc định: không)
+    query: jest.fn().mockResolvedValue([]),
   };
   const payment = {
     createRefund: jest.fn(async () => {
@@ -132,7 +136,7 @@ describe('DepositLifecycleService (RE.DEPOSIT_LIFECYCLE)', () => {
       expect(res).toMatchObject({
         status: 'RELEASED',
         releaseTrigger: 'TENANT',
-        allowedActions: [],
+        allowedActions: ['REQUEST_MOVE_OUT'], // v1.4: đang ở phòng thì được yêu cầu trả phòng
       });
     });
 
@@ -404,6 +408,19 @@ describe('DepositLifecycleService (RE.DEPOSIT_LIFECYCLE)', () => {
       });
     });
 
+    it('chủ trọ còn yêu cầu bảo trì bị cảnh cáo chưa xong → không đủ, missing MAINTENANCE_WARNING', async () => {
+      const { service, dataSource } = setup(deposit({ status: 'RELEASED', adminConfirmedAt: NOW }));
+      dataSource.query.mockResolvedValue([{ id: 'x' }]);
+      await expect(service.withdrawalEligibility(ID)).resolves.toMatchObject({
+        eligible: false,
+        missing: ['MAINTENANCE_WARNING'],
+      });
+      expect(dataSource.query).toHaveBeenCalledWith(
+        expect.stringContaining('warned_at IS NOT NULL'),
+        [OWNER.sub],
+      );
+    });
+
     it('test 13a: REFUNDED chưa bàn giao -> eligible, missing rỗng', async () => {
       const { service } = setup(deposit({ status: 'REFUNDED' }));
       await expect(service.withdrawalEligibility(ID)).resolves.toMatchObject({
@@ -432,6 +449,264 @@ describe('DepositLifecycleService (RE.DEPOSIT_LIFECYCLE)', () => {
     it('không có đơn -> 404 RENTAL_DEPOSIT_NOT_FOUND', async () => {
       await expect(setup(null).service.withdrawalEligibility(ID)).rejects.toMatchObject({
         code: 'RENTAL_DEPOSIT_NOT_FOUND',
+      });
+    });
+  });
+
+  describe('trả phòng (v1.4, route 8, 9, 10)', () => {
+    const REQ = new Date(NOW.getTime() - 600_000);
+    const rented = (over: Partial<Deposit> = {}) =>
+      deposit({ status: 'RELEASED', adminConfirmedAt: NOW, sellerAcknowledgedAt: NOW, ...over });
+    const OPEN_SQL = expect.stringContaining('maintenance_requests');
+
+    describe('route 8 move-out-request (người thuê)', () => {
+      it.each(['RELEASED', 'WITHDRAWN'] as const)(
+        'đơn %s: đặt move_out_requested_at + outbox move-out-requested trong một transaction',
+        async (status) => {
+          const { service, m, outbox, dataSource } = setup(rented({ status }));
+          const res = await service.requestMoveOut(TENANT, ID);
+
+          expect(dataSource.query).toHaveBeenCalledWith(OPEN_SQL, [
+            ID,
+            ['PENDING_LANDLORD', 'WAITING_REPAIR', 'REPORTED'],
+          ]);
+          expect(m.update).toHaveBeenCalledWith(
+            Deposit,
+            {
+              id: ID,
+              status: In(['RELEASED', 'WITHDRAWN']),
+              moveOutRequestedAt: IsNull(),
+              movedOutAt: IsNull(),
+            },
+            { moveOutRequestedAt: NOW },
+          );
+          expect(outbox.add).toHaveBeenCalledWith(m, 'rental.move-out-requested', {
+            depositId: ID,
+            listingId: LISTING,
+            tenantId: TENANT.sub,
+            ownerId: OWNER.sub,
+            listingTitle: 'Phòng trọ',
+          });
+          expect(res).toMatchObject({
+            status,
+            moveOutRequestedAt: NOW.toISOString(),
+            movedOutAt: null,
+            allowedActions: ['CANCEL_MOVE_OUT'],
+          });
+        },
+      );
+
+      it.each([
+        'PAID',
+        'PENDING_PAYMENT',
+        'REFUND_REQUESTED',
+        'REFUNDED',
+        'EXPIRED',
+        'CANCELLED',
+      ] as const)(
+        'đơn %s (chưa nhận phòng hoặc đã hoàn) -> 409 RENTAL_INVALID_TRANSITION',
+        async (status) => {
+          const { service, m } = setup(deposit({ status }));
+          await expect(service.requestMoveOut(TENANT, ID)).rejects.toMatchObject({
+            code: 'RENTAL_INVALID_TRANSITION',
+            status: 409,
+          });
+          expect(m.update).not.toHaveBeenCalled();
+        },
+      );
+
+      it('đã trả phòng -> 409 RENTAL_INVALID_TRANSITION', async () => {
+        const { service } = setup(rented({ moveOutRequestedAt: REQ, movedOutAt: REQ }));
+        await expect(service.requestMoveOut(TENANT, ID)).rejects.toMatchObject({
+          code: 'RENTAL_INVALID_TRANSITION',
+        });
+      });
+
+      it('đã yêu cầu -> 200 không đổi, không phát sự kiện lần nữa', async () => {
+        const { service, m, outbox } = setup(rented({ moveOutRequestedAt: REQ }));
+        await expect(service.requestMoveOut(TENANT, ID)).resolves.toMatchObject({
+          moveOutRequestedAt: REQ.toISOString(),
+        });
+        expect(m.update).not.toHaveBeenCalled();
+        expect(outbox.add).not.toHaveBeenCalled();
+      });
+
+      it('còn yêu cầu bảo trì mở -> 409 RENTAL_MOVE_OUT_MAINTENANCE_OPEN, không ghi gì', async () => {
+        const { service, m, dataSource } = setup(rented());
+        dataSource.query.mockResolvedValueOnce([{ id: 'm1' }]);
+        await expect(service.requestMoveOut(TENANT, ID)).rejects.toMatchObject({
+          code: 'RENTAL_MOVE_OUT_MAINTENANCE_OPEN',
+          status: 409,
+        });
+        expect(m.update).not.toHaveBeenCalled();
+      });
+
+      it('UPDATE 0 dòng vì yêu cầu đồng thời -> 200 trả bản đã ghi', async () => {
+        const { service, m } = setup(rented());
+        m.update.mockResolvedValueOnce({ affected: 0 });
+        m.findOneBy.mockResolvedValueOnce(rented({ moveOutRequestedAt: REQ }));
+        await expect(service.requestMoveOut(TENANT, ID)).resolves.toMatchObject({
+          moveOutRequestedAt: REQ.toISOString(),
+        });
+      });
+
+      it('người thuê khác -> 403; không có đơn -> 404', async () => {
+        await expect(
+          setup(rented()).service.requestMoveOut({ sub: 'other', roles: ['TENANT'] }, ID),
+        ).rejects.toMatchObject({ status: 403 });
+        await expect(setup(null).service.requestMoveOut(TENANT, ID)).rejects.toMatchObject({
+          code: 'RENTAL_DEPOSIT_NOT_FOUND',
+        });
+      });
+    });
+
+    describe('route 9 hủy yêu cầu trả phòng (người thuê)', () => {
+      it('đã yêu cầu, chưa trả -> xóa mốc (chỉ khi chủ trọ chưa xác nhận)', async () => {
+        const { service, repo } = setup(rented({ moveOutRequestedAt: REQ }));
+        const res = await service.cancelMoveOut(TENANT, ID);
+        expect(repo.update).toHaveBeenCalledWith(
+          { id: ID, moveOutRequestedAt: Not(IsNull()), movedOutAt: IsNull() },
+          { moveOutRequestedAt: null },
+        );
+        expect(res).toMatchObject({
+          moveOutRequestedAt: null,
+          allowedActions: ['REQUEST_MOVE_OUT'],
+        });
+      });
+
+      it('chưa yêu cầu -> 200 không đổi', async () => {
+        const { service, repo } = setup(rented());
+        await expect(service.cancelMoveOut(TENANT, ID)).resolves.toMatchObject({
+          moveOutRequestedAt: null,
+        });
+        expect(repo.update).not.toHaveBeenCalled();
+      });
+
+      it('đã trả phòng -> 409; chủ trọ vừa xác nhận (UPDATE 0 dòng) -> 409', async () => {
+        await expect(
+          setup(rented({ moveOutRequestedAt: REQ, movedOutAt: NOW })).service.cancelMoveOut(
+            TENANT,
+            ID,
+          ),
+        ).rejects.toMatchObject({ code: 'RENTAL_INVALID_TRANSITION' });
+
+        const { service, repo } = setup(rented({ moveOutRequestedAt: REQ }));
+        repo.update.mockResolvedValueOnce({ affected: 0 });
+        repo.findOneBy
+          .mockResolvedValueOnce(rented({ moveOutRequestedAt: REQ }))
+          .mockResolvedValueOnce(rented({ moveOutRequestedAt: REQ, movedOutAt: NOW }));
+        await expect(service.cancelMoveOut(TENANT, ID)).rejects.toMatchObject({
+          code: 'RENTAL_INVALID_TRANSITION',
+        });
+      });
+
+      it('người thuê khác -> 403', async () => {
+        await expect(
+          setup(rented({ moveOutRequestedAt: REQ })).service.cancelMoveOut(
+            { sub: 'other', roles: ['TENANT'] },
+            ID,
+          ),
+        ).rejects.toMatchObject({ status: 403 });
+      });
+    });
+
+    describe('route 10 confirm-move-out (chủ tin)', () => {
+      it('đặt moved_out_at + đích AVAILABLE + outbox moved-out trong transaction; đẩy AVAILABLE SAU commit', async () => {
+        const { service, calls, m, outbox, sync } = setup(
+          rented({ status: 'WITHDRAWN', moveOutRequestedAt: REQ }),
+        );
+        const res = await service.confirmMoveOut(OWNER, ID);
+
+        expect(m.update).toHaveBeenCalledWith(
+          Deposit,
+          {
+            id: ID,
+            status: In(['RELEASED', 'WITHDRAWN']),
+            moveOutRequestedAt: Not(IsNull()),
+            movedOutAt: IsNull(),
+          },
+          { movedOutAt: NOW, listingTargetStatus: 'AVAILABLE', listingSyncedAt: null },
+        );
+        expect(outbox.add).toHaveBeenCalledWith(m, 'rental.moved-out', {
+          depositId: ID,
+          listingId: LISTING,
+          tenantId: TENANT.sub,
+          ownerId: OWNER.sub,
+          listingTitle: 'Phòng trọ',
+        });
+        expect(sync.push).toHaveBeenCalledWith({
+          id: ID,
+          listingId: LISTING,
+          listingTargetStatus: 'AVAILABLE',
+        });
+        expect(calls.indexOf('push')).toBeGreaterThan(calls.indexOf('tx.update'));
+        expect(res).toMatchObject({
+          status: 'WITHDRAWN',
+          movedOutAt: NOW.toISOString(),
+          allowedActions: [],
+        });
+      });
+
+      it('đẩy listing lỗi -> vẫn 200, log warn (SagaReconcileJob (b) đẩy lại)', async () => {
+        const { service, sync, logger } = setup(rented({ moveOutRequestedAt: REQ }));
+        sync.push.mockRejectedValueOnce(new Error('listing down'));
+        await expect(service.confirmMoveOut(OWNER, ID)).resolves.toMatchObject({
+          movedOutAt: NOW.toISOString(),
+        });
+        expect(logger.warn).toHaveBeenCalled();
+      });
+
+      it('người thuê chưa yêu cầu -> 409 RENTAL_INVALID_TRANSITION', async () => {
+        const { service, m } = setup(rented());
+        await expect(service.confirmMoveOut(OWNER, ID)).rejects.toMatchObject({
+          code: 'RENTAL_INVALID_TRANSITION',
+        });
+        expect(m.update).not.toHaveBeenCalled();
+      });
+
+      it('còn yêu cầu bảo trì mở -> 409 RENTAL_MOVE_OUT_MAINTENANCE_OPEN, không ghi, không đẩy listing', async () => {
+        const { service, m, sync, dataSource } = setup(rented({ moveOutRequestedAt: REQ }));
+        dataSource.query.mockResolvedValueOnce([{ id: 'm1' }]);
+        await expect(service.confirmMoveOut(OWNER, ID)).rejects.toMatchObject({
+          code: 'RENTAL_MOVE_OUT_MAINTENANCE_OPEN',
+        });
+        expect(dataSource.query).toHaveBeenCalledWith(OPEN_SQL, [
+          ID,
+          ['PENDING_LANDLORD', 'WAITING_REPAIR', 'REPORTED'],
+        ]);
+        expect(m.update).not.toHaveBeenCalled();
+        expect(sync.push).not.toHaveBeenCalled();
+      });
+
+      it('đã trả phòng -> 200 không đổi, không đẩy lần nữa', async () => {
+        const { service, m, sync } = setup(rented({ moveOutRequestedAt: REQ, movedOutAt: REQ }));
+        await expect(service.confirmMoveOut(OWNER, ID)).resolves.toMatchObject({
+          movedOutAt: REQ.toISOString(),
+        });
+        expect(m.update).not.toHaveBeenCalled();
+        expect(sync.push).not.toHaveBeenCalled();
+      });
+
+      it('người thuê vừa hủy yêu cầu (UPDATE 0 dòng) -> 409', async () => {
+        const { service, m, sync } = setup(rented({ moveOutRequestedAt: REQ }));
+        m.update.mockResolvedValueOnce({ affected: 0 });
+        m.findOneBy.mockResolvedValueOnce(rented());
+        await expect(service.confirmMoveOut(OWNER, ID)).rejects.toMatchObject({
+          code: 'RENTAL_INVALID_TRANSITION',
+        });
+        expect(sync.push).not.toHaveBeenCalled();
+      });
+
+      it('chủ trọ khác -> 403 (trước 409); không có đơn -> 404', async () => {
+        await expect(
+          setup(rented({ moveOutRequestedAt: REQ })).service.confirmMoveOut(
+            { sub: 'other', roles: ['LANDLORD'] },
+            ID,
+          ),
+        ).rejects.toMatchObject({ status: 403 });
+        await expect(setup(null).service.confirmMoveOut(OWNER, ID)).rejects.toMatchObject({
+          code: 'RENTAL_DEPOSIT_NOT_FOUND',
+        });
       });
     });
   });

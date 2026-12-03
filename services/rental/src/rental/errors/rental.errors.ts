@@ -20,6 +20,12 @@ export const RentalError = {
   NOT_HANDED_OVER: 'RENTAL_NOT_HANDED_OVER', // 409 (BR-11)
   LISTING_NOT_AVAILABLE: 'LISTING_NOT_AVAILABLE', // 409 (BR-05)
   LISTING_NOT_FOUND: 'LISTING_NOT_FOUND', // 404
+  MAINTENANCE_NOT_FOUND: 'RENTAL_MAINTENANCE_NOT_FOUND', // 404
+  MAINTENANCE_REPORT_NOT_FOUND: 'RENTAL_MAINTENANCE_REPORT_NOT_FOUND', // 404
+  MAINTENANCE_REPORT_ALREADY_OPEN: 'RENTAL_MAINTENANCE_REPORT_ALREADY_OPEN', // 409
+  MAINTENANCE_DEPOSIT_NOT_RENTED: 'RENTAL_MAINTENANCE_DEPOSIT_NOT_RENTED', // 409
+  MAINTENANCE_EVIDENCE_INVALID: 'RENTAL_MAINTENANCE_EVIDENCE_INVALID', // 400
+  MOVE_OUT_MAINTENANCE_OPEN: 'RENTAL_MOVE_OUT_MAINTENANCE_OPEN', // 409 (trả phòng, v1.4)
 } as const;
 
 export const depositInProgress = (): AppException =>
@@ -73,6 +79,14 @@ export const refundPending = (): AppException =>
 export const notHandedOver = (): AppException =>
   new AppException(RentalError.NOT_HANDED_OVER, 'Quản trị viên chưa bàn giao đơn', 409);
 
+/** Trả phòng (v1.4): đơn còn yêu cầu bảo trì chưa xong thì chưa trả phòng được (B chốt 2026-12-04). */
+export const moveOutMaintenanceOpen = (): AppException =>
+  new AppException(
+    RentalError.MOVE_OUT_MAINTENANCE_OPEN,
+    'Phòng còn yêu cầu bảo trì chưa xong, chưa thể trả phòng',
+    409,
+  );
+
 export const depositForbidden = (): AppException =>
   new AppException(ErrorCode.FORBIDDEN, 'Bạn không có quyền với đơn đặt cọc này', 403);
 
@@ -84,6 +98,43 @@ export const listingNotAvailable = (): AppException =>
 
 export const listingNotFound = (): AppException =>
   new AppException(RentalError.LISTING_NOT_FOUND, 'Không tìm thấy tin đăng', 404);
+
+export const maintenanceNotFound = (): AppException =>
+  new AppException(RentalError.MAINTENANCE_NOT_FOUND, 'Không tìm thấy yêu cầu bảo trì', 404);
+
+export const maintenanceReportNotFound = (): AppException =>
+  new AppException(RentalError.MAINTENANCE_REPORT_NOT_FOUND, 'Không tìm thấy báo cáo bảo trì', 404);
+
+/** Ảnh bằng chứng báo cáo bảo trì không hợp lệ; `reason` cho biết lỗi gì (giống `PAYMENT_RECEIPT_INVALID`). */
+export type EvidenceInvalidReason = 'MISSING' | 'TOO_MANY' | 'TOO_LARGE' | 'UNSUPPORTED_TYPE' | 'CONTENT_MISMATCH';
+
+const EVIDENCE_MESSAGES: Record<EvidenceInvalidReason, string> = {
+  MISSING: 'Cần đính kèm ít nhất một ảnh bằng chứng',
+  TOO_MANY: 'Chỉ được đính kèm tối đa 5 ảnh',
+  TOO_LARGE: 'Mỗi ảnh tối đa 5 MB',
+  UNSUPPORTED_TYPE: 'Chỉ nhận ảnh JPG, PNG hoặc WEBP',
+  CONTENT_MISMATCH: 'Nội dung tệp không khớp định dạng ảnh',
+};
+
+export const maintenanceEvidenceInvalid = (reason: EvidenceInvalidReason): AppException =>
+  new AppException(RentalError.MAINTENANCE_EVIDENCE_INVALID, EVIDENCE_MESSAGES[reason], 400, { reason });
+
+export const maintenanceReportAlreadyOpen = (): AppException =>
+  new AppException(
+    RentalError.MAINTENANCE_REPORT_ALREADY_OPEN,
+    'Yêu cầu này đã được báo cáo lên quản trị viên và đang chờ xử lý',
+    409,
+  );
+
+export const maintenanceDepositNotRented = (): AppException =>
+  new AppException(
+    RentalError.MAINTENANCE_DEPOSIT_NOT_RENTED,
+    'Chỉ có thể gửi yêu cầu bảo trì cho căn nhà bạn đã nhận phòng',
+    409,
+  );
+
+export const maintenanceForbidden = (): AppException =>
+  new AppException(ErrorCode.FORBIDDEN, 'Bạn không có quyền với yêu cầu bảo trì này', 403);
 
 /** Lỗi `23505` (unique_violation) của Postgres trên đúng ràng buộc `constraint`. */
 export function isUniqueViolation(err: unknown, constraint: string): boolean {

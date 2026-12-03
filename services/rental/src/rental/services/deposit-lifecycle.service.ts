@@ -1,20 +1,23 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, IsNull, MoreThanOrEqual, Repository } from 'typeorm';
+import { DataSource, In, IsNull, MoreThanOrEqual, Not, Repository } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { getCorrelationId } from '../../common/logging/correlation-id.middleware';
 import { OutboxService } from '../../messaging/outbox.service';
 import { PaymentClient } from '../clients/payment.client';
-import { canTransition } from '../domain/deposit-state';
+import { canTransition, isRented, RENTED_DEPOSIT_STATUSES } from '../domain/deposit-state';
 import type { Caller } from '../domain/deposit-state';
 import { DepositDto, WithdrawalEligibilityDto } from '../dto/deposit.dto';
 import type { WithdrawalMissing } from '../dto/deposit.dto';
 import { AuditLog } from '../entities/audit-log.entity';
 import { Deposit } from '../entities/deposit.entity';
+import type { DepositStatus } from '../entities/deposit.entity';
+import { MAINTENANCE_OPEN_STATUSES } from '../entities/maintenance-request.entity';
 import {
   depositForbidden,
   depositInvalidTransition,
   depositNotFound,
+  moveOutMaintenanceOpen,
   notHandedOver,
   refundPending,
   refundWindowClosed,
@@ -38,6 +41,24 @@ export interface DepositHandedOverPayload {
   ownerId: string;
   adminId: string;
 }
+
+/** Payload `rental.move-out-requested.v1` và `rental.moved-out.v1` (trả phòng, v1.4). */
+export interface MoveOutPayload {
+  depositId: string;
+  listingId: string;
+  tenantId: string;
+  ownerId: string;
+  listingTitle: string;
+}
+
+const RENTED: DepositStatus[] = [...RENTED_DEPOSIT_STATUSES];
+const moveOutPayload = (d: Deposit): MoveOutPayload => ({
+  depositId: d.id,
+  listingId: d.listingId,
+  tenantId: d.tenantId,
+  ownerId: d.ownerId,
+  listingTitle: d.listingTitle,
+});
 
 /**
  * Thao tác trên đơn sau `PAID` (`RE.DEPOSIT_LIFECYCLE/API_Spec.md §1` route 3, 4, 6, 7; `§2` điều kiện rút; chốt T3.5).
@@ -205,6 +226,95 @@ export class DepositLifecycleService {
   }
 
   /**
+   * Route 8 — người thuê yêu cầu trả phòng (v1.4): mốc `move_out_requested_at` + outbox
+   * `rental.move-out-requested` (báo chủ trọ) trong một transaction. Đơn phải đang ở phòng (`RELEASED`/`WITHDRAWN`),
+   * chưa trả; còn bảo trì mở → `409 RENTAL_MOVE_OUT_MAINTENANCE_OPEN`. Đã yêu cầu → `200` không đổi. 4 truy vấn.
+   */
+  async requestMoveOut(caller: Caller, id: string): Promise<DepositDto> {
+    const d = await this.loadForTenant(caller, id);
+    if (!isRented(d.status) || d.movedOutAt) throw depositInvalidTransition();
+    if (d.moveOutRequestedAt) return DepositDto.from(d, caller, new Date());
+    await this.assertNoOpenMaintenance(id);
+
+    const moveOutRequestedAt = new Date();
+    const result = await this.dataSource.transaction(async (m) => {
+      const { affected } = await m.update(
+        Deposit,
+        { id, status: In(RENTED), moveOutRequestedAt: IsNull(), movedOutAt: IsNull() },
+        { moveOutRequestedAt },
+      );
+      if (!affected) {
+        // Yêu cầu đồng thời (→ 200 bản đã ghi) hoặc đơn vừa đổi (→ 409)
+        const now = await m.findOneBy(Deposit, { id });
+        if (now?.moveOutRequestedAt && !now.movedOutAt) return now;
+        throw depositInvalidTransition();
+      }
+      await this.outbox.add<MoveOutPayload>(m, 'rental.move-out-requested', moveOutPayload(d));
+      return { ...d, moveOutRequestedAt } as Deposit;
+    });
+    return DepositDto.from(result, caller, new Date());
+  }
+
+  /**
+   * Route 9 — người thuê hủy yêu cầu trả phòng (v1.4), chỉ khi chủ trọ chưa xác nhận. Chưa yêu cầu → `200` không đổi;
+   * đã trả → `409`. Không phát sự kiện. 2–3 truy vấn.
+   */
+  async cancelMoveOut(caller: Caller, id: string): Promise<DepositDto> {
+    const d = await this.loadForTenant(caller, id);
+    if (d.movedOutAt) throw depositInvalidTransition();
+    if (!d.moveOutRequestedAt) return DepositDto.from(d, caller, new Date());
+
+    const { affected } = await this.deposits.update(
+      { id, moveOutRequestedAt: Not(IsNull()), movedOutAt: IsNull() },
+      { moveOutRequestedAt: null },
+    );
+    if (!affected) {
+      // Chủ trọ vừa xác nhận (→ 409) hoặc người thuê hủy đồng thời (→ 200)
+      const now = await this.deposits.findOneBy({ id });
+      if (!now || now.movedOutAt) throw depositInvalidTransition();
+      return DepositDto.from(now, caller, new Date());
+    }
+    return DepositDto.from({ ...d, moveOutRequestedAt: null } as Deposit, caller, new Date());
+  }
+
+  /**
+   * Route 10 — chủ tin xác nhận người thuê đã trả phòng (v1.4): mốc `moved_out_at`, đích listing `AVAILABLE`
+   * (`RENTED → AVAILABLE`, `RE.LISTING §2.2` v2.5), outbox `rental.moved-out` (báo người thuê) trong một
+   * transaction; sau commit đẩy `AVAILABLE` (lỗi → `SagaReconcileJob` (b)). Không đổi trạng thái tiền. 4 truy vấn.
+   */
+  async confirmMoveOut(owner: Caller, id: string): Promise<DepositDto> {
+    const d = await this.deposits.findOneBy({ id });
+    if (!d) throw depositNotFound();
+    if (d.ownerId !== owner.sub) throw depositForbidden();
+    if (d.movedOutAt) return DepositDto.from(d, owner, new Date());
+    if (!d.moveOutRequestedAt || !isRented(d.status)) throw depositInvalidTransition();
+    await this.assertNoOpenMaintenance(id);
+
+    const changes = {
+      movedOutAt: new Date(),
+      listingTargetStatus: 'AVAILABLE',
+      listingSyncedAt: null,
+    };
+    const result = await this.dataSource.transaction(async (m) => {
+      const { affected } = await m.update(
+        Deposit,
+        { id, status: In(RENTED), moveOutRequestedAt: Not(IsNull()), movedOutAt: IsNull() },
+        changes,
+      );
+      if (!affected) {
+        // Xác nhận đồng thời (→ 200 bản đã ghi) hoặc người thuê vừa hủy yêu cầu (→ 409)
+        const now = await m.findOneBy(Deposit, { id });
+        if (now?.movedOutAt) return { row: now, pushed: false };
+        throw depositInvalidTransition();
+      }
+      await this.outbox.add<MoveOutPayload>(m, 'rental.moved-out', moveOutPayload(d));
+      return { row: { ...d, ...changes } as Deposit, pushed: true };
+    });
+    if (result.pushed) await this.pushListing(d, 'AVAILABLE');
+    return DepositDto.from(result.row, owner, new Date());
+  }
+
+  /**
    * `GET /internal/deposits/:id/withdrawal-eligibility` (payment hỏi, BR-15 sửa 2026-11-12): `RELEASED` cần hai mốc;
    * `REFUNDED` luôn được (phần còn lại sau hoàn 70%); còn lại `NOT_RELEASED`. Payment tự kiểm "không có lệnh rút hay
    * hoàn đang mở, mỗi đơn một lệnh rút". 1 truy vấn.
@@ -219,6 +329,13 @@ export class DepositLifecycleService {
     } else if (d.status !== 'REFUNDED') {
       missing.push('NOT_RELEASED');
     }
+    // Cảnh cáo bảo trì: còn yêu cầu bị cảnh cáo chưa xong thì chưa cho rút (1 truy vấn, index một phần)
+    const warned: unknown[] = await this.dataSource.query(
+      `SELECT id FROM maintenance_requests
+        WHERE landlord_id = $1 AND warned_at IS NOT NULL AND status <> 'COMPLETED' LIMIT 1`,
+      [d.ownerId],
+    );
+    if (warned.length > 0) missing.push('MAINTENANCE_WARNING');
     return {
       depositId: d.id,
       ownerId: d.ownerId,
@@ -237,7 +354,16 @@ export class DepositLifecycleService {
     return d;
   }
 
-  private async pushListing(d: Deposit, target: 'RENTED'): Promise<void> {
+  /** Trả phòng (v1.4, B chốt Q1): đơn còn yêu cầu bảo trì mở thì chặn. 1 truy vấn, `IDX_maintenance_requests_deposit`. */
+  private async assertNoOpenMaintenance(depositId: string): Promise<void> {
+    const open: unknown[] = await this.dataSource.query(
+      `SELECT id FROM maintenance_requests WHERE deposit_id = $1 AND status = ANY($2) LIMIT 1`,
+      [depositId, MAINTENANCE_OPEN_STATUSES],
+    );
+    if (open.length > 0) throw moveOutMaintenanceOpen();
+  }
+
+  private async pushListing(d: Deposit, target: 'RENTED' | 'AVAILABLE'): Promise<void> {
     try {
       await this.sync.push({ id: d.id, listingId: d.listingId, listingTargetStatus: target });
     } catch (err) {

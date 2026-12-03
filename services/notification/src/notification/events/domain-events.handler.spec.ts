@@ -23,9 +23,9 @@ describe('DomainEventsHandler', () => {
   handler.onModuleInit();
   beforeEach(() => jest.clearAllMocks());
 
-  it('đăng ký đúng 18 loại sự kiện của API_Spec §2', () => {
+  it('đăng ký đúng 27 loại sự kiện của API_Spec §2', () => {
     expect(registry.eventTypes().sort()).toEqual([...HANDLED_EVENT_TYPES].sort());
-    expect(registry.eventTypes()).toHaveLength(18);
+    expect(registry.eventTypes()).toHaveLength(27);
   });
 
   const welcome = (): DomainEvent<Record<string, unknown>> => ({

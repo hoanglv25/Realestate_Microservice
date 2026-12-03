@@ -117,11 +117,11 @@ describe('ListingHoldService.changeStatus (API_Spec §2.2)', () => {
     expect(sql).not.toContain('held_until = NULL');
   });
 
-  it('đích AVAILABLE: nguồn [HELD, DEPOSITED] và xóa held_until, held_by_deposit_id', async () => {
+  it('đích AVAILABLE: nguồn [HELD, DEPOSITED, RENTED] (v2.5 trả phòng) và xóa held_until, held_by_deposit_id', async () => {
     const { service, query } = make(updated([{ status: 'AVAILABLE' }]));
     await service.changeStatus(ID, { depositId: DEP_A, status: 'AVAILABLE' });
     const [sql, params] = query.mock.calls[0] as [string, unknown[]];
-    expect((params[3] as string[]).slice().sort()).toEqual(['DEPOSITED', 'HELD']);
+    expect((params[3] as string[]).slice().sort()).toEqual(['DEPOSITED', 'HELD', 'RENTED']);
     expect(sql).toContain('held_until = NULL, held_by_deposit_id = NULL');
   });
 

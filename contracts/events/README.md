@@ -58,6 +58,8 @@ Theo Báo cáo v2 Bảng 3.13, chốt ở họp T0.1 (2026-11-12). Tên PascalCa
 | `rental.deposit-handed-over` (AdminConfirmedToSeller) | rental   | `depositId`, `listingId`, `tenantId`, `ownerId`, `adminId`                             | notification         |
 | `rental.deposit-released` (DepositReleased)           | rental   | `depositId`, `listingId`, `tenantId`, `ownerId`, `trigger` (`TENANT`/`AUTO`)           | notification         |
 | `rental.release-reminder` (không có trong báo cáo)    | rental   | `depositId`, `listingId`, `tenantId`, `ownerId`, `autoReleaseAt`                       | notification         |
+| `rental.move-out-requested` (không có trong báo cáo) | rental   | `depositId`, `listingId`, `tenantId`, `ownerId`, `listingTitle`                        | notification         |
+| `rental.moved-out` (không có trong báo cáo)          | rental   | `depositId`, `listingId`, `tenantId`, `ownerId`, `listingTitle`                        | notification         |
 | `payment.deposited` (DepositPaid)                     | payment  | `depositId`, `orderId`, `tenantId`, `ownerId`, `amountVnd`, `payosReference`, `paidAt` | rental, notification |
 | `payment.refunded` (DepositRefunded)                  | payment  | `depositId`, `refundRequestId`, `tenantId`, `ownerId`, `amountVnd`, `requesterType`    | rental, notification |
 | `payment.refund-rejected` (RefundRejected)            | payment  | `depositId`, `refundRequestId`, `tenantId`, `ownerId`, `reason`                        | rental, notification |

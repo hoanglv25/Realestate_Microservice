@@ -48,6 +48,7 @@ describe('ROUTES — bảng định tuyến (dữ liệu)', () => {
         'GET /api/v1/districts', // v1.4, RE.LOCATION
         'GET /api/v1/listings',
         'GET /api/v1/listings/:id',
+        'GET /api/v1/users/:id/public',
         'POST /api/v1/payments/payos/webhook',
       ].sort(),
     );

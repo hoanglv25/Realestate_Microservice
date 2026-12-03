@@ -7,13 +7,20 @@ import { RedisService } from '../redis/redis.service';
 import { RENTAL_CLIENT_CONFIG } from './clients/client-config';
 import type { RentalClientConfig } from './clients/client-config';
 import { ListingClient } from './clients/listing.client';
+import { MulterModule } from '@nestjs/platform-express';
+import { StorageService } from '../storage/storage.service';
+import { MaintenanceEvidenceService, MAX_EVIDENCE_FILES } from './services/maintenance-evidence.service';
 import { PaymentClient } from './clients/payment.client';
 import { DepositsAdminController } from './controllers/deposits.admin.controller';
 import { DepositsController } from './controllers/deposits.controller';
 import { DepositsInternalController } from './controllers/deposits.internal.controller';
+import { MaintenanceAdminController } from './controllers/maintenance.admin.controller';
+import { MaintenanceController } from './controllers/maintenance.controller';
 import { ViewingsController } from './controllers/viewings.controller';
 import { AuditLog } from './entities/audit-log.entity';
 import { Deposit } from './entities/deposit.entity';
+import { MaintenanceReport } from './entities/maintenance-report.entity';
+import { MaintenanceRequest } from './entities/maintenance-request.entity';
 import { SagaLog } from './entities/saga-log.entity';
 import { Viewing } from './entities/viewing.entity';
 import { PAYMENT_EVENTS_CONFIG, PaymentEventsHandler } from './events/payment-events.handler';
@@ -33,6 +40,7 @@ import { DepositQueryService } from './services/deposit-query.service';
 import { DEPOSIT_SAGA_CONFIG, DepositSagaService } from './services/deposit-saga.service';
 import type { DepositSagaConfig } from './services/deposit-saga.service';
 import { ListingSyncService } from './services/listing-sync.service';
+import { MaintenanceService } from './services/maintenance.service';
 import { ViewingService } from './services/viewing.service';
 
 /**
@@ -44,19 +52,47 @@ import { ViewingService } from './services/viewing.service';
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Deposit, SagaLog, Viewing, AuditLog]),
+    TypeOrmModule.forFeature([
+      Deposit,
+      SagaLog,
+      Viewing,
+      AuditLog,
+      MaintenanceRequest,
+      MaintenanceReport,
+    ]),
     ScheduleModule.forRoot(),
+    // Ảnh bằng chứng báo cáo bảo trì: nhận trong bộ nhớ, multer chặn ngay khi vượt cỡ / số tệp
+    MulterModule.registerAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<EnvVars, true>) => ({
+        limits: {
+          fileSize: config.get('MAINTENANCE_EVIDENCE_MAX_BYTES', { infer: true }),
+          files: MAX_EVIDENCE_FILES,
+        },
+      }),
+    }),
   ],
   controllers: [
     DepositsController,
     DepositsAdminController,
     DepositsInternalController,
     ViewingsController,
+    MaintenanceController,
+    MaintenanceAdminController,
   ],
   providers: [
     ListingClient,
     PaymentClient,
     ViewingService,
+    MaintenanceService,
+    {
+      // StorageModule là tùy chọn (chỉ nạp khi có S3_ENDPOINT): inject `optional` để Nest tạo xong StorageService
+      // trước (KHÔNG dùng ModuleRef.get lúc dựng: có thể nhận bản chưa khởi tạo, `client` undefined). Thiếu → 503.
+      provide: MaintenanceEvidenceService,
+      inject: [{ token: StorageService, optional: true }, ConfigService],
+      useFactory: (storage: StorageService | undefined, config: ConfigService<EnvVars, true>) =>
+        new MaintenanceEvidenceService(storage, config.get('MAINTENANCE_EVIDENCE_MAX_BYTES', { infer: true })),
+    },
     DepositSagaService,
     ListingSyncService,
     CompensationService,

@@ -11,6 +11,7 @@ import { BankAccountController } from './controllers/bank-account.controller';
 import { ProfileController } from './controllers/profile.controller';
 import { UsersAdminController } from './controllers/users.admin.controller';
 import { UsersInternalController } from './controllers/users.internal.controller';
+import { UsersPublicController } from './controllers/users.public.controller';
 import { UserAdminService } from './services/user-admin.service';
 import { ProfileService } from './services/profile.service';
 import { BankAccount } from './entities/bank-account.entity';
@@ -59,6 +60,7 @@ import { TokenService } from './services/token.service';
     AuthController,
     BankAccountController,
     ProfileController,
+    UsersPublicController,
     UsersAdminController,
     UsersInternalController,
   ],
