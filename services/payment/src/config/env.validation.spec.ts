@@ -140,6 +140,16 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ ...base, S3_BUCKETS: 'Anh_Phong' })).toThrow(/'Anh_Phong'/);
   });
 
+  it('DB_MIGRATIONS_RUN: mặc định false, nhận true, từ chối giá trị không phải boolean (v2.5)', () => {
+    expect(validateEnv({ SERVICE_NAME: 'x' }).DB_MIGRATIONS_RUN).toBe(false);
+    expect(validateEnv({ SERVICE_NAME: 'x', DB_MIGRATIONS_RUN: 'true' }).DB_MIGRATIONS_RUN).toBe(
+      true,
+    );
+    expect(() => validateEnv({ SERVICE_NAME: 'x', DB_MIGRATIONS_RUN: 'co' })).toThrow(
+      /DB_MIGRATIONS_RUN/,
+    );
+  });
+
   it('JWT_SECRET phải đủ dài (>= 16 ký tự)', () => {
     expect(() => validateEnv({ SERVICE_NAME: 'x', JWT_SECRET: 'ngan' })).toThrow(/JWT_SECRET/);
     expect(

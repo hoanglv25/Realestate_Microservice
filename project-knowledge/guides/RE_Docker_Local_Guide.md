@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-03 (BUG-001: image PostGIS đa kiến trúc, §7.1) |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-03 (BUG-009: service tự chạy migration khi khởi động, `DB_MIGRATIONS_RUN`); 2026-12-03 (BUG-001: image PostGIS đa kiến trúc, §7.1) |
 
 ## 1. Yêu cầu
 
@@ -43,7 +43,7 @@ pnpm contracts:check
 1. `secrets/jwt-private.pem`, `secrets/jwt-public.pem` có sẵn (`pnpm keys:generate`). Compose mount qua `secrets:` tại `/run/secrets/jwt_private_key` (chỉ identity) và `/run/secrets/jwt_public_key` (identity, gateway). Thiếu file thì `up` báo lỗi.
 2. `BANK_ACCOUNT_ENCRYPTION_KEY` trong `.env` đã có giá trị (khóa AES-256-GCM, base64 của đúng 32 byte; sinh ở mục 2 "Lần đầu"). Để trống hoặc sai thì `re-identity` in lỗi rồi dừng. Giữ nguyên khóa: mất hoặc đổi thì số tài khoản nhận tiền đã lưu không giải mã được. Chạy identity ngoài Docker (`pnpm dev`) thì đặt cùng giá trị trong `services/identity/.env`.
 3. `INTERNAL_TOKEN_RENTAL`, `INTERNAL_TOKEN_PAYMENT` trong `.env` đã có giá trị (token API nội bộ, ADR-0017; `.env.example` có sẵn giá trị chỉ cho local, môi trường khác sinh mới bằng `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`). Compose ghép vào `INTERNAL_AUTH_TOKEN`, `INTERNAL_CALLER_TOKENS` của identity, listing, rental, payment; trống thì các service đó in lỗi rồi dừng. Chạy service ngoài Docker (`pnpm dev`) thì `services/<service>/.env` phải có cùng giá trị (xem `.env.example` của service).
-4. Hạ tầng đang chạy (`pnpm infra:up`) và migration đã chạy từ laptop: `pnpm --filter @realestate/identity migration:run` (service để `migrationsRun=false`).
+4. Hạ tầng đang chạy (`pnpm infra:up`). Migration **tự chạy** khi container service khởi động: compose đặt `DB_MIGRATIONS_RUN=true` cho identity, listing, rental, payment, notification (C52). Migration lỗi thì container không lên, xem `docker logs re-<service>`. Chạy service ngoài Docker (`pnpm dev`, `.env` để `DB_MIGRATIONS_RUN=false`) thì chạy tay `pnpm --filter @realestate/<service> migration:run`.
 
 ```powershell
 docker compose --env-file .env -f infra/compose/docker-compose.yml --profile dev --profile apps up -d --build
@@ -82,7 +82,7 @@ Hạ tầng chỉ publish ra `127.0.0.1`.
 
 | Việc | Lệnh |
 |---|---|
-| Migration một service | `pnpm --filter @realestate/<service> migration:run` |
+| Migration một service (chạy tay; container tự chạy khi `DB_MIGRATIONS_RUN=true`) | `pnpm --filter @realestate/<service> migration:run` |
 | Tạo ADMIN | `$env:SEED_ADMIN_EMAIL='admin@example.com'; $env:SEED_ADMIN_PASSWORD='<≥12 ký tự>'; pnpm --filter @realestate/identity seed:admin` |
 | Seed người dùng dev (chạy **trước** seed tin) | `$env:SEED_USER_PASSWORD='<≥12 ký tự>'; pnpm --filter @realestate/identity seed:users` (thêm `$env:SEED_LOAD_TENANTS='50'` để có người thuê cho k6, C41, `infra/k6/README.md`) |
 | Seed tin đăng (cần `migration:run` của listing) | `pnpm --filter @realestate/listing seed:listings` |
@@ -185,7 +185,8 @@ Build từ gốc repo: `docker build -f services/<service>/Dockerfile -t realest
 | Đặt cọc, rút tiền trả `503 UPSTREAM_UNAVAILABLE`; log bên gọi có `từ chối xác thực nội bộ` | Token hai đầu không khớp: `INTERNAL_AUTH_TOKEN` của bên gọi phải bằng token sau `<tên>:` trong `INTERNAL_CALLER_TOKENS` của bên nhận; `code` trong log cho biết sai token (`INTERNAL_AUTH_INVALID`), sai bên gọi (`INTERNAL_CALLER_FORBIDDEN`) hay bên nhận chưa cấu hình (`INTERNAL_AUTH_NOT_CONFIGURED`) |
 | `up` profile `apps` báo thiếu file secret | Chưa chạy `pnpm keys:generate` |
 | Gateway trả `503 UPSTREAM_UNAVAILABLE` | Service đích chưa chạy hoặc chưa `healthy` (`docker compose ... ps`) |
-| Đăng ký lỗi 500 ngay sau `up` | Chưa chạy `migration:run` của identity (T2.5 thêm cột `users.status`, `phone`...) |
+| Đăng ký lỗi 500 ngay sau `up` | Container chạy với `DB_MIGRATIONS_RUN=false` (compose cũ hoặc ghi đè) nên chưa có migration mới (T2.5 thêm cột `users.status`, `phone`...). Compose hiện đặt `true`; chạy tay `migration:run` nếu tắt |
+| Container service khởi động lại liên tục, log có `Migration ... failed` | Một migration lỗi khi tự chạy (C52): cả lô rollback, service không lên. Sửa migration hoặc dữ liệu rồi `up` lại |
 | Đăng ký xong không thấy email OTP | Xem mục Spam; thư gửi nền nên có thể trễ vài giây; xem log identity có dòng `Gửi email thất bại` (lỗi `warn`): `responseCode` 535 là sai `SMTP_USER`/App Password hoặc chưa bật Xác minh 2 bước |
 | `POST /auth/google` trả 503 | `GOOGLE_CLIENT_ID` trống (đúng thiết kế khi chưa cấu hình Google) |
 | Identity dừng khi `pnpm dev` báo thiếu `SMTP_HOST`, `MAIL_FROM` | `services/identity/.env` cũ chưa có hai biến này: chép từ `services/identity/.env.example` |

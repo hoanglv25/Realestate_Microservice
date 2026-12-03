@@ -349,6 +349,8 @@ pnpm lint                                                # ở gốc repo
 
 Migration (cần `DATABASE_URL`): `pnpm migration:generate src/database/migrations/<tên>`,
 `pnpm migration:run`, `pnpm migration:revert`. `synchronize` luôn tắt, schema chỉ đổi qua migration.
+`DB_MIGRATIONS_RUN=true` (compose đặt cho service có DB): service tự chạy migration còn thiếu lúc khởi động,
+lỗi thì không lên. Mặc định `false` (RE.SERVICE_TEMPLATE v2.5, C52).
 UUID dùng `gen_random_uuid()` của PostgreSQL (TypeORM `uuidExtension: 'pgcrypto'`), không cần extension `uuid-ossp`.
 
 ### Kiểm tra từng tiêu chí

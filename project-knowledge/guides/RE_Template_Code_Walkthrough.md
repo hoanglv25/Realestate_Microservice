@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-01 (T4.4a: móc `AfterCommit` cho `EventConsumer`); 2026-11-30 (T1.8: vân tay idempotency gồm đường dẫn thật, C29) |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-03 (BUG-009: `DB_MIGRATIONS_RUN`, `buildTypeOrmOptions`); 2026-12-01 (T4.4a: móc `AfterCommit` cho `EventConsumer`); 2026-11-30 (T1.8: vân tay idempotency gồm đường dẫn thật, C29) |
 | **Thành phần** | `services/_template-nest/` (mọi service chép `src/common`, `src/messaging`, `src/storage`, `src/health`, `src/redis`, `src/database` từ đây, ADR-0014) |
 | **Task** | T1.6, T1.8 (`implementation/PHASE-1.md`), T4.4a (`PHASE-4.md`, phần messaging); các task trước: T1.1, T1.2, T1.4 |
 | **Thiết kế** | `design/SHARED/RE.SERVICE_TEMPLATE/` (v2.4), `design/SHARED/RE.MESSAGING/` (v1.3), ADR-0011, ADR-0013, ADR-0014, ADR-0016, ADR-0017 |
@@ -148,7 +148,8 @@ services/_template-nest/
 
 | File | Làm gì | Gọi tới / được gọi bởi | Ghi chú |
 |---|---|---|---|
-| `database/database.module.ts`, `data-source.ts`, `database.health.ts`, `transformers.ts` | TypeORM (không `synchronize`), data source cho CLI migration, health `db`, transformer `bigint` | `AppModule`, CLI | |
+| `database/database.module.ts`, `data-source.ts`, `database.health.ts`, `transformers.ts` | TypeORM (không `synchronize`), data source cho CLI migration, health `db`, transformer `bigint`. `buildTypeOrmOptions` (v2.5): `migrationsRun` lấy từ `DB_MIGRATIONS_RUN` | `AppModule`, CLI | Vì sao mặc định `false`: test e2e và `pnpm dev` không tự đổi schema; compose đặt `true` (C52). `true` thì TypeORM chạy migration còn thiếu khi mở kết nối, một transaction cho cả lô, xong mới tới `app.listen`; lỗi thì rollback, `retryAttempts` 5 lần rồi service dừng. Hạn chế: không khóa giữa tiến trình, nhiều bản sao cùng khởi động có thể cùng chạy migration |
+| `database/database.module.spec.ts` | v2.5: `migrationsRun` theo biến, `synchronize`, đường dẫn migrations không đổi | Jest | Tách factory thành hàm xuất để test không cần DB |
 | `database/entities/example-item.entity.ts`, `migrations/1730000000000-create-example-item.ts` | Mẫu, xóa khi tạo service | `example/` | |
 | `database/migrations/1730000000001-create-messaging-tables.ts` | `outbox_events`, `processed_events` | Messaging | Giữ khi service phát/nghe sự kiện |
 | `messaging/*.ts` (+ spec) | Kết nối RabbitMQ (confirm channel), `OutboxService.add` trong transaction, `OutboxRelay` (`SKIP LOCKED`), `EventConsumer` (inbox, retry, DLQ), envelope. T4.4a: `EventHandler` trả `Promise<void \| AfterCommit>`; transaction trả `{ duplicate, after }`, consumer gọi `after` qua `runAfterCommit` **sau** commit, chỉ khi không trùng; lỗi trong `after` → `warn` "Việc sau commit lỗi", kết quả vẫn `processed` (ack) | `RE.MESSAGING` (v1.3 §3) | Handler cũ trả `void` chạy như trước. `event.consumer.spec.ts` +6 ca: chạy sau commit đúng một lần, trùng không chạy, lỗi tạm thời rồi thành công chỉ chạy hàm của lần thành công, lỗi đến cùng không chạy, hàm lỗi vẫn `processed`, handler trả `void` |
@@ -217,11 +218,13 @@ services/_template-nest/
 | Token có lọt vào log không? | Không: logger redact `x-internal-token`; serializer lỗi axios bỏ `config` (chứa header); message lỗi parser không chứa token. Có test | `logging.e2e-spec.ts` |
 | Handler muốn làm gì đó chỉ khi dữ liệu đã lưu chắc chắn (đẩy WebSocket, gọi cache) thì viết thế nào? | Trả về một hàm: `return () => this.realtime.emitNotifications(rows)`. Consumer gọi sau commit, bỏ qua nếu sự kiện trùng hoặc transaction lỗi; không ghi DB trong hàm đó (lỗi chỉ được log) | `RE.MESSAGING` v1.3 §3, `event.consumer.spec.ts` |
 | Dùng lại một Idempotency-Key cho hai đơn khác nhau thì sao? | Khóa Redis theo mẫu route nên trùng nhau, nhưng vân tay có đường dẫn thật (`/deposits/A/...` khác `/deposits/B/...`) nên khác → `422 IDEMPOTENCY_KEY_REUSED`; đơn thứ hai không bị trả nhầm kết quả của đơn đầu | T1.8, C29, `test/idempotency.e2e-spec.ts` |
+| Migration chạy lúc nào? | Compose đặt `DB_MIGRATIONS_RUN=true`: lúc service mở kết nối DB, TypeORM chạy các migration chưa có trong bảng `migrations`, một transaction cho cả lô, xong mới mở cổng. Lỗi thì rollback, service không lên — không có DB nửa cũ nửa mới. Laptop và test để `false`, chạy tay `migration:run` (C52, QA BUG-009) | `database.module.spec.ts` |
 
 ## 6. Hạn chế đã biết
 
 | Hạn chế | Ảnh hưởng | Hướng xử lý |
 |---|---|---|
+| `DB_MIGRATIONS_RUN=true` không khóa giữa tiến trình | Nhiều bản sao một service cùng khởi động có thể cùng chạy một migration, bản thua lỗi rồi thử lại | Compose và VM deploy chạy một bản sao mỗi service; nhiều bản sao thì chạy migration bằng một job riêng trước khi bật service (C52) |
 | Token tĩnh, không hết hạn | Lộ `.env` là lộ token tới khi đổi | Xoay tay (đổi `.env` hai đầu, khởi động lại); sau này JWT service ngắn hạn (ADR-0017) |
 | Không mTLS, không mã hóa trong mạng nội bộ | Ai nghe được mạng nội bộ thấy token | Deploy: service con là mạng riêng (Render Private Service) |
 | `createTestApp` của các service lệch nhau (có/không `overrides`) | Test dùng chung phải tránh `overrides` | Đồng bộ helper test từ template (ADR-0014) |
