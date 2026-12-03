@@ -2,6 +2,31 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v2.5] — 2026-12-03
+
+- **type:** MINOR
+- **author:** Claude, theo quyết định của A (`implementation/van-de-can-quyet-dinh.md` C52, chốt 2026-12-03)
+- **summary:** Biến `DB_MIGRATIONS_RUN` cho service tự chạy migration lúc khởi động.
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md §5` | Thêm biến |
+
+- **Cũ:** `DatabaseModule` cố định `migrationsRun: false`; người chạy phải gõ `pnpm --filter @realestate/<service> migration:run` cho từng service.
+- **Mới:** `migrationsRun` lấy từ `DB_MIGRATIONS_RUN` (Joi boolean, mặc định `false`). `true` → TypeORM chạy migration còn thiếu khi khởi tạo kết nối, một transaction cho cả lô (`migrationsTransactionMode` mặc định `all`), xong mới mở cổng HTTP. Migration lỗi → rollback, `TypeOrmModule` thử lại 5 lần rồi service dừng. Compose đặt `true` cho identity, listing, rental, payment, notification. Lệnh tay `migration:run`/`revert` giữ nguyên.
+- **Lý do:** QA BUG-009: DB dev thiếu bảng chat (migration notification 1738, 1739 chưa chạy) → chat `500` trong khi `/health` xanh.
+
+### File design đã sửa
+
+- `API_Spec.md §5`; header 3 file v2.4 → v2.5
+
+### Ảnh hưởng
+
+- Mọi service copy template: `env.validation.ts`, `database.module.ts` chép lại (ADR-0014).
+- Hạn chế: TypeORM không khóa giữa tiến trình → nhiều bản sao cùng khởi động có thể cùng chạy migration. Compose và VM deploy chạy một bản sao mỗi service nên chấp nhận.
+
 ## [v2.4] — 2026-11-30
 
 - **type:** MINOR
