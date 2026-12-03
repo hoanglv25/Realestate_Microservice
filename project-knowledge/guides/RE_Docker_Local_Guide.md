@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-26 (T1.4: S3 chuyển sang Cloudflare R2, bỏ container Silo) |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-03 (BUG-001: image PostGIS đa kiến trúc, §7.1) |
 
 ## 1. Yêu cầu
 
@@ -155,6 +155,22 @@ docker compose --env-file .env -f infra/compose/docker-compose.yml --profile dem
 
 Áp lại topology RabbitMQ: `docker start -a re-rabbitmq-init`. Đổi tham số queue đã có → xóa queue hoặc volume `realestate_rabbitmq_data`.
 
+### 7.1 Chuyển volume cũ sang image PostGIS đa kiến trúc (BUG-001, C50)
+
+Từ 2026-12-03 compose dùng `imresamu/postgis:16-3.5` (có `amd64` và `arm64`, Debian 12, PostGIS 3.5.3) thay `postgis/postgis:16-3.5` (chỉ `amd64`, Debian 11, PostGIS 3.5.2). Volume trống thì không cần làm gì. Volume `realestate_postgres_data` tạo bằng image cũ vẫn chạy được, nhưng log báo `collation version mismatch` (glibc 2.31 → 2.36) và extension `postgis` còn ở 3.5.2. Làm một lần, không mất dữ liệu:
+
+```powershell
+pnpm infra:down                                       # giữ volume
+pnpm infra:up                                         # kéo image mới, dùng lại volume cũ
+$su = docker exec re-postgres printenv POSTGRES_USER
+foreach ($db in 'postgres','template1','identity_db','listing_db','rental_db','payment_db','notification_db') {
+  docker exec re-postgres psql -U $su -d $db -c "REINDEX DATABASE $db;" -c "ALTER DATABASE $db REFRESH COLLATION VERSION;"
+}
+docker exec re-postgres psql -U $su -d listing_db -c "SELECT postgis_extensions_upgrade();"   # 3.5.2 -> 3.5.3
+```
+
+Tên database theo `.env` gốc (`*_DB_NAME`). Xong thì bật lại profile `apps` như §3.1. Không muốn giữ dữ liệu dev: xóa volume như trên rồi seed lại (§5).
+
 ## 8. Dockerfile mỗi service
 
 Build từ gốc repo: `docker build -f services/<service>/Dockerfile -t realestate/<service> .`. Ảnh 3 stage `node:22-alpine`, user `node`, `HEALTHCHECK` gọi `/health`, tắt gọn khi SIGTERM, không chứa `.env`.
@@ -174,6 +190,7 @@ Build từ gốc repo: `docker build -f services/<service>/Dockerfile -t realest
 | `POST /auth/google` trả 503 | `GOOGLE_CLIENT_ID` trống (đúng thiết kế khi chưa cấu hình Google) |
 | Identity dừng khi `pnpm dev` báo thiếu `SMTP_HOST`, `MAIL_FROM` | `services/identity/.env` cũ chưa có hai biến này: chép từ `services/identity/.env.example` |
 | `DEPENDENCY_UNAVAILABLE` | `pnpm infra:check`; trên laptop dùng cổng 5433 |
+| Log Postgres báo `collation version mismatch` | Volume tạo bằng image cũ `postgis/postgis`: làm §7.1 |
 | Consumer không nhận | Queue có binding chưa (`definitions.json`), `RABBITMQ_URL` có `%2F` |
 | Presigned URL không mở được, upload từ trình duyệt lỗi CORS | CORS bucket `listing-images` có origin giao diện (`GET`, `PUT`, `HEAD`, header `Content-Type`); URL hết hạn sau `S3_PRESIGN_TTL_SECONDS` |
 | `/health` báo `s3` down | Ngay sau khi khởi động, mạng chậm: lần gọi R2 đầu (DNS + TLS) có thể vượt giới hạn 2 giây của health check, gọi lại sau vài giây. Vẫn down: `S3_ENDPOINT`, khóa R2 sai hoặc token bị thu hồi, token thiếu quyền trên bucket đầu của `S3_BUCKETS`, bucket chưa tạo trên R2 (service không tự tạo) |

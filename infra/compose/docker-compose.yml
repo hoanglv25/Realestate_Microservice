@@ -22,9 +22,11 @@ x-restart: &restart
 
 services:
   # PostGIS 16 (ban 3.5) - listing_db can postgis; ban Debian (khong alpine) cho tuong thich extension.
+  # Image da kien truc (amd64 + arm64): postgis/postgis chinh thuc chi co amd64, khong chay tren
+  # may ARM (Oracle Ampere, Mac chip M) - BUG-001, C50. Ghim ca digest de tai lap duoc.
   postgres:
     <<: *restart
-    image: postgis/postgis:16-3.5
+    image: imresamu/postgis:16-3.5@sha256:92031b614897082103c00729ea26e62f118ecb59b71e27b5c3ac3a8dc13bff23
     container_name: re-postgres
     profiles: [dev, demo]
     environment:
