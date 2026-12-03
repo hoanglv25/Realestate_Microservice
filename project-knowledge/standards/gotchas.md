@@ -69,6 +69,12 @@
 - **Cách xử lý:** sau khi client báo tải xong, `HeadObject` kiểm kích thước trước khi chấp nhận key.
 - **Nguồn:** template README §3, Báo cáo v2 §3.6.3.
 
+## Thử image `--platform linux/arm64` rồi chạy lại trên máy amd64
+- **Bối cảnh:** kiểm image đa kiến trúc cho VM ARM bằng giả lập (BUG-001, 2026-12-03).
+- **Vấn đề:** Docker giữ bản `arm64` vừa kéo dưới cùng tên; lần `docker run` sau không ghi `--platform` dùng lại bản đó qua giả lập (chậm, `uname -m` ra `aarch64`), chỉ in `WARNING ... does not match the detected host platform`.
+- **Cách xử lý:** luôn ghi `--platform` khi kiểm; muốn về bản của máy thì `docker pull --platform linux/amd64 <image>`.
+- **Nguồn:** BUG-001.
+
 ## Webhook payOS không tới máy local
 - **Cách xử lý:** chạy ngrok/cloudflared trỏ vào gateway 8080, cập nhật URL webhook trong trang payOS mỗi lần đường hầm đổi địa chỉ.
 - **Nguồn:** Báo cáo v2 §1.3.

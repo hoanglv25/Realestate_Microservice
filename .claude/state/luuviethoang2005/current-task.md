@@ -1,76 +1,60 @@
 ---
-task: T2.12 identity: quản trị viên tạo, sửa, xóa tài khoản quản trị viên (C49)
-created: 2026-12-02
-status: in_progress
-phase: implementation/PHASE-2.md#T2.12
+task: BUG-001 infra: image Postgres/PostGIS chạy được trên ARM (linux/arm64)
+created: 2026-12-03
+status: done
+phase: ngoài kế hoạch — QA `qa/QA_REPORT.md` BUG-001; chốt 2026-12-03 (C50 `van-de-can-quyet-dinh.md`)
 ---
 
 ## Mô tả
-Ba route ở identity cho tài khoản `ADMIN`: `POST /admin/users` (quản trị viên đặt mật khẩu, `ACTIVE` ngay), `PATCH /admin/users/:id` (`fullName`, `phone`), `DELETE /admin/users/:id` (xóa mềm `DELETED`, thu hồi phiên, không tự xóa, còn ≥ 1 ADMIN `ACTIVE`). A chốt C49 2026-12-02. Nhánh `feature/T2.12-admin-accounts` xếp chồng trên `feature/T2.11-admin-listing-list`. Người dùng yêu cầu viết unit test cho phần làm.
+`infra/compose/docker-compose.yml:27` dùng `postgis/postgis:16-3.5`, image này chỉ có `linux/amd64`. Trên VM Oracle Ampere (ARM) compose báo `no matching manifest for linux/arm64`, Postgres không lên, 5 service chết theo. Đổi sang image có cả `amd64` và `arm64`, giữ PostGIS 3.5, dùng chung cho laptop và máy ARM. Nhánh `fix/BUG-001-postgis-arm64` từ `develop` (`564d4f7`).
 
 ## Thiết kế liên quan
-`design/IDENTITY/RE.IDENTITY/` v2.9 (`API_Spec.md §1, §1.2, §1.7–1.9, §1.11–1.15, §4, §6, §10`; `Component_Class_Design.md §1` bảng v2.9, test 28–38; `Processing_Flow.md §3e`; `CHANGELOG.md` v2.9).
-
-## Đánh giá sơ bộ
-- Service: identity (A). Có migration (CHECK `CK_users_status`, 3 cột). Không đổi `contracts/`, sự kiện, gateway (`/api/v1/admin/users/*` đã có mức `admin`).
-- Phụ thuộc T2.1, T2.5 đã tick.
+Không có `design/` cho hạ tầng. Liên quan: ADR-0002 (tên image), ADR-0008 (script init), `PHASE-8.md` (deploy Render + Neon, lệch với mục tiêu Oracle ARM ở `qa/01_DISCOVERY_MAP.md` Q9 → C50).
 
 ## Definition of Done
-- [x] Test 28–38 pass: 28 `create-admin.dto.spec.ts` 12/12; 29–32 `user-admin.accounts.spec.ts` 25/25; 33–34 bốn spec auth/google/password-reset/profile 75/75; 35 `user-admin.*.spec.ts` 43/43; 36–38 `admin-accounts.infra-spec.ts` 11/11 (đồng thời 3 lượt)
-- [x] Mọi test identity pass: `test` 36 suite 479/479, `test:e2e` 13 suite 116/116, `test:infra` 15 suite 218/218
-- [x] lint identity sạch; format sạch trên file của task (6 cảnh báo còn lại là file cục bộ ngoài repo); `build` exit 0; `contracts:check` 4/4 OK; `tsc --noEmit` sạch
-- [x] `openapi:export` xuất lại (có `POST`, `PATCH`, `DELETE /api/v1/admin/users`)
-- [x] Walkthrough identity cập nhật (header, §1, §3 năm dòng, §4 năm quyết định, §5 năm câu, §6 ba hạn chế) + dòng §2.5
+- [x] C50 chốt 2026-12-03: deploy Oracle Cloud Always Free, VM ARM + compose; image (a)
+- [x] Image có `linux/amd64` + `linux/arm64/v8` (`docker buildx imagetools inspect`)
+- [x] ARM (`--platform linux/arm64`, `uname -m` = `aarch64`), volume trống: init đủ 5 DB + `postgis 3.5.3`, `pgcrypto`, `uuid-ossp`; `migration:run` exit 0 cả 5 service (identity 6, listing 9, rental 3, payment 5, notification 4 migration); `listings.location` kiểu `geography`, `ST_DWithin` chạy được
+- [x] amd64 (`x86_64`), bản sao `pg_basebackup` của volume dev (58 tin): Postgres lên, cảnh báo collation 2.31 → 2.36 như dự kiến; `REINDEX` + `REFRESH COLLATION VERSION` 7 DB, `postgis_extensions_upgrade()` 3.5.2 → 3.5.3; khởi động lại hết cảnh báo; `ST_DWithin` 5 km ra 25/58 tin. **Lệch kế hoạch:** không đổi volume thật, không chạy lại cả stack (stack dev đang chạy kèm override QA) — người dùng làm theo guide §7.1
+- [x] `pnpm build` exit 0; `pnpm contracts:check` 4 spec OK; `docker compose config --images` ra image mới. `pnpm lint` (127) và `format:check` (24 file) chỉ báo file chưa track/ignore (`qa/`, `Claude outputs/`, `.claude/logs`, `scripts/*-test-ui`), không file nào của thay đổi này
+- [x] ADR-0002, `RE_Docker_Local_Guide.md` §7.1 + bảng gỡ lỗi, `gotchas.md` (cache nhầm kiến trúc)
 
 ## Các bước thực hiện (tổng quan)
-- [x] 0. Tài liệu trước: C49, `PHASE-2.md` T2.12, `RE.IDENTITY` v2.9 + `CHANGELOG.md`, BR-01, thuật ngữ
-- [x] 1. Đọc context, đối chiếu thiết kế
-- [x] 2. Quét tái sử dụng + kế hoạch chi tiết (người dùng duyệt 2026-12-02)
-- [x] 3. Migration `1732000000003`
-- [x] 4. Code + unit test theo TDD (5 vòng RED → GREEN: DTO; create/update/delete; danh sách/khóa/mở khóa; auth/google/reset/profile; route)
-- [x] 5. Test hạ tầng, kiểm chứng PASS (lần đầu đỏ 1 ca do test đăng nhập sai mật khẩu, sửa test)
-- [x] 6. Walkthrough, `code-review` 5 chiều (2026-12-02: không CRITICAL/MAJOR; MINOR: `CreateAdminDto` import hằng từ `seed-admin.ts`, `updateAdmin` lặp phần gom trường của `ProfileService`), commit (chưa push)
+- [x] 1. Đọc context, thử nghiệm phương án (scratchpad, không sửa repo)
+- [x] 2. Kế hoạch chi tiết (duyệt 2026-12-03)
+- [x] 3. Sửa compose + tài liệu
+- [x] 4. Kiểm chứng ARM và amd64, xác nhận PASS
+- [x] 5. `code-review` 5 chiều (không CRITICAL/MAJOR; MINOR: image cá nhân duy trì — ghim digest giảm rủi ro, đổi lại không tự nhận bản vá; C50 đưa về đúng quy ước mục D), commit (không ghi công AI), push
 
 ## Tái sử dụng
-> Quét 2026-12-02 · Nguồn: `services/identity/src/` (gồm `common/`), `services/_template-nest/src/common/idempotency/` · Cách tra: Grep `PasswordService|uniqueViolationConstraint|UpdateProfileDto|ADMIN_PASSWORD_MIN_LENGTH|normalizeEmail|Idempotent|revokeAllForUser|cannotLockSelf|userNotFound`, đọc `user-admin.service.ts`, `profile.service.ts`, `register.dto.ts`, `seed/seed-admin.ts`, `auth.service.ts`, `idempotent.decorator.ts`
-> Từ khóa: admin, create user, soft delete, password hash, unique violation, idempotent · Vùng mù: không
+Không tạo thành phần dùng chung (không util, helper, client, hằng…). Không cần `reuse-scan`. Dùng lại nguyên `infra/compose/postgres/init/01-create-databases.sh`.
 
-| Thành phần cần | Nhóm | Vị trí đã có / lý do viết mới |
-|---|---|---|
-| Băm mật khẩu argon2id | DÙNG LẠI | `src/identity/services/password.service.ts#PasswordService.hash` |
-| Phân biệt trùng email / số | DÙNG LẠI | `src/identity/services/unique-violation.ts#uniqueViolationConstraint` + `emailTaken()`, `phoneTaken()` ở `errors/identity.errors.ts` |
-| Độ dài mật khẩu quản trị viên | DÙNG LẠI | `src/identity/seed/seed-admin.ts#ADMIN_PASSWORD_MIN_LENGTH`, `PASSWORD_MAX_LENGTH` (`dto/register.dto.ts`) |
-| Trường `email`, `fullName`, `phone` + chuẩn hóa | DÙNG LẠI | `PickType(RegisterDto, ['email','fullName','phone'])` (`@nestjs/swagger`), giữ `@Transform(normalizeEmail/trim)` |
-| Body sửa `{ fullName?, phone? }` | DÙNG LẠI | `src/identity/dto/update-profile.dto.ts#UpdateProfileDto` |
-| Chống gửi lặp khi tạo | DÙNG LẠI | `src/common/idempotency/idempotent.decorator.ts#Idempotent` |
-| Thu hồi mọi phiên | DÙNG LẠI | `RefreshTokenStore.revokeAllForUser` (như `lock`) |
-| Mã lỗi `404`, `409` cũ | DÙNG LẠI | `userNotFound()`, `phoneTaken()` |
-| `CreateAdminDto` | VIẾT MỚI (DTO, một chỗ dùng) | Ghép `PickType` + `password` 12–128; không sửa `RegisterDto` (có `role` tự đăng ký) |
-| 4 mã lỗi | VIẾT MỚI | `IDENTITY_ACCOUNT_DELETED`, `IDENTITY_NOT_ADMIN_ACCOUNT`, `IDENTITY_CANNOT_DELETE_SELF`, `IDENTITY_LAST_ADMIN` trong catalog `API_Spec.md §4` |
-| `createAdmin`, `updateAdmin`, `deleteAdmin` | VIẾT MỚI (method) | Trong `UserAdminService` cạnh `lock`/`unlock`; không dùng `ProfileService.update` cho route 18 vì cần điều kiện `role = 'ADMIN'` và `404`/`409` khác |
+## Kết quả thử nghiệm (2026-12-03, chạy thật trên máy A, Docker 29.4.0 amd64, buildx có `linux/arm64`)
+
+| Kiểm | Kết quả |
+|---|---|
+| `postgis/postgis:16-3.5` hiện tại | Chỉ `linux/amd64`; bên trong Debian 11 (bullseye), PG 16.9, PostGIS **3.5.2** |
+| `postgis/postgis:16-3.7` | Cũng chỉ `linux/amd64` → nâng tag chính thức không giải quyết |
+| Tự build `FROM postgres:16-bookworm` + apt `postgresql-16-postgis-3` (phương án cũ) | `postgres:16-bookworm` có `arm64`, nhưng kho apt PGDG **chỉ còn PostGIS 3.7.0** (`apt-cache madison`, arm64). Muốn 3.5 phải lấy từ `apt-archive.postgresql.org`, dễ gãy |
+| `imresamu/postgis:16-3.5` | Có `linux/amd64` + `linux/arm64/v8`; Debian 12 (bookworm), PG 16.10, PostGIS **3.5.3**. Digest `sha256:92031b614897082103c00729ea26e62f118ecb59b71e27b5c3ac3a8dc13bff23` |
+| Chạy `imresamu/postgis:16-3.5` `--platform linux/arm64` + script init thật | `uname -m` = `aarch64`; tạo đủ 5 DB + `postgis`, `pgcrypto`, `uuid-ossp`; `postgis_lib_version()` = `3.5.3`; `ST_DWithin` 2 điểm cách ~1 km, bán kính 2 km → `t` |
 
 ## Kế hoạch chi tiết
-Bám `RE.IDENTITY` v2.9. Playbook TDD bật: unit RED → GREEN cho từng hành vi (người dùng yêu cầu unit test), sau đó test hạ tầng.
+_Duyệt 2026-12-03._
 
-| # | File | Loại | Nội dung |
-|---|---|---|---|
-| 1 | `src/database/migrations/1732000000003-admin-account-management.ts` | Mới | §6 v2.9: CHECK thêm `DELETED`, `created_by`, `deleted_at`, `deleted_by`; `down` đưa `DELETED` về `LOCKED` |
-| 2 | `src/identity/entities/user.entity.ts` | Sửa | `USER_STATUSES` + `DELETED`; 3 cột |
-| 3 | `src/identity/errors/identity.errors.ts` | Sửa | 4 mã + hàm tạo lỗi |
-| 4 | `src/identity/dto/create-admin.dto.ts` + `.spec.ts` | Mới | Test 28 |
-| 5 | `src/identity/services/user-admin.service.ts` + `user-admin.service.spec.ts` (+ `user-admin.lock.spec.ts`) | Sửa | `createAdmin`, `updateAdmin`, `deleteAdmin` (transaction `FOR UPDATE`, commit rồi `revokeAllForUser`); `list` loại `DELETED`; `lock`/`unlock` `404` khi `DELETED`. Test 29–32, 35 |
-| 6 | `src/identity/services/auth.service.ts` + spec | Sửa | `login` `DELETED` → `403` sau mật khẩu; `refresh`, `me` coi `DELETED` như không còn. Test 33, 34 |
-| 7 | `src/identity/services/google-auth.service.ts` + spec | Sửa | `DELETED` → `403` (7a). Test 33 |
-| 8 | `src/identity/services/password-reset.service.ts` + spec | Sửa | `DELETED` không gửi. Test 34 |
-| 9 | `src/identity/services/profile.service.ts` + spec | Sửa | `WHERE status <> 'DELETED'`. Test 34 |
-| 10 | `src/identity/controllers/users.admin.controller.ts` | Sửa | Route 17 (`@Idempotent()`, `201`), 18 (`200`), 19 (`@HttpCode(204)`); Swagger |
-| 11 | `test/admin-accounts.infra-spec.ts` | Mới | Test 36–38 (HTTP qua app thật, Postgres + Redis; đồng thời; migration; số truy vấn) |
-| 12 | `openapi.json`, `guides/RE_Identity_Code_Walkthrough.md`, `project-knowledge/CLAUDE.md §2.5` | Sửa | Xuất lại; walkthrough |
+1. `infra/compose/docker-compose.yml` dòng 24–27: `image: imresamu/postgis:16-3.5@sha256:92031b61…` (ghim cả tag và digest để tái lập được); sửa chú thích dòng 24 (lý do: image chính thức không có arm64, C50).
+2. `project-knowledge/decisions/0002-moi-service-mot-database-chung-container.md`: tên image ở §Quyết định + dòng "Cập nhật 2026-12-03 (C50)".
+3. `project-knowledge/guides/RE_Docker_Local_Guide.md`: mục chuyển volume cũ sang image mới — `SELECT postgis_extensions_upgrade();` trong `listing_db` (3.5.2 → 3.5.3); nếu log báo lệch phiên bản collation (glibc bullseye → bookworm) thì `ALTER DATABASE <db> REFRESH COLLATION VERSION` cho từng DB; hoặc xóa volume nếu chấp nhận mất dữ liệu dev.
+4. Kiểm chứng ARM: container `--platform linux/arm64` volume trống, cổng tạm `127.0.0.1:5434`; `migration:run` 5 service trỏ cổng đó qua biến môi trường của phiên terminal; truy vấn `ST_DWithin`.
+5. Kiểm chứng amd64: chép volume `realestate_postgres_data` sang volume tạm (không đụng volume thật); chạy image mới trên bản sao; nâng extension; sau khi đạt mới đổi trên volume thật, chạy cả stack, health 6 service, tìm kiếm theo bán kính.
+6. `pnpm lint`, `format:check`, `build`, `contracts:check`.
+7. Walkthrough: không có code TypeScript, chỉ đổi 1 dòng cấu hình → cập nhật `RE_Docker_Local_Guide.md` thay cho file walkthrough mới `[cần xác nhận]`.
+8. `code-review` 5 chiều, commit `fix(infra): đổi image PostGIS có bản arm64 (BUG-001)`. Không push.
 
-**Số truy vấn** (ghi ≤ 6): tạo 1; sửa ≤ 3; xóa 3 trong transaction. Danh sách giữ ≤ 2.
-
-**Kiểm chứng:** lệnh ở `PHASE-2.md` T2.12. Không cần `pnpm add`.
+Playbook: `tdd` bật (`warn`) nhưng chỉ áp cho `.ts` trong `services/*/src/`; task này không chạm file đó.
+Số truy vấn: không đổi endpoint, không đổi truy vấn.
 
 ## Blockers / Ghi chú
-- Kiểm chứng compose qua gateway 2026-12-02 (người dùng đưa tài khoản ADMIN dev): migration `1732000000003` chạy trên DB dev bằng `migration:run`; build lại `re-identity`, `re-listing` từ nhánh này; script `verify-gateway.mjs` (scratchpad) 29/29 PASS: T2.11 (lọc 3 trạng thái, thứ tự, 400, 401) và T2.12 (tạo 201 + gọi lại cùng khóa, thiếu khóa 400, `role` 400, trùng email 409, đăng nhập được, sửa 200, TENANT 409, tự xóa 409, xóa 204, đăng nhập lại 403, refresh 401, danh sách không còn, sửa 404, xóa lại 204, không token 401). Chưa thử token LANDLORD qua gateway (không có mật khẩu chủ trọ; đã có ở test 36). DB dev còn tài khoản `t212-verify-4112fd3c@example.com` trạng thái `DELETED`.
-- Log identity có cảnh báo `query failed` kèm email + hash khi `INSERT` trùng email: hành vi có từ trước, ghi tech-debt #32.
+- T2.12 (PR #62 đã merge) còn `in_progress` trong file cũ; đã cất sang `current-task.T2.12.md`, `progress.T2.12.md`. File cũ ghi còn thiếu walkthrough identity và `code-review` — cần A kiểm lại.
+- Đích deploy chưa thống nhất: `PHASE-8.md` (A chốt 2026-12-01) là Render + Neon (Postgres managed, không chạy container Postgres → BUG-001 không chặn); `qa/01_DISCOVERY_MAP.md` Q9 (2026-12-03) là Oracle ARM + compose. Ghi C50.
+- `imresamu/postgis` do một cá nhân duy trì (theo hiểu biết là người tham gia duy trì `postgis/docker-postgis` `[cần xác nhận]`), không phải image chính thức. Ghim digest để không nhận bản build lạ.
