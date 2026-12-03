@@ -1,60 +1,87 @@
 ---
-task: BUG-001 infra: image Postgres/PostGIS chạy được trên ARM (linux/arm64)
+task: BUG-009 service tự chạy migration khi khởi động (DB_MIGRATIONS_RUN)
 created: 2026-12-03
 status: done
-phase: ngoài kế hoạch — QA `qa/QA_REPORT.md` BUG-001; chốt 2026-12-03 (C50 `van-de-can-quyet-dinh.md`)
+phase: ngoài kế hoạch — QA `qa/QA_REPORT.md` BUG-009; A chọn cách B 2026-12-03 (C52 `van-de-can-quyet-dinh.md`)
 ---
 
 ## Mô tả
-`infra/compose/docker-compose.yml:27` dùng `postgis/postgis:16-3.5`, image này chỉ có `linux/amd64`. Trên VM Oracle Ampere (ARM) compose báo `no matching manifest for linux/arm64`, Postgres không lên, 5 service chết theo. Đổi sang image có cả `amd64` và `arm64`, giữ PostGIS 3.5, dùng chung cho laptop và máy ARM. Nhánh `fix/BUG-001-postgis-arm64` từ `develop` (`564d4f7`).
+Hiện mọi service để `migrationsRun: false`, migration phải chạy tay từ laptop cho 5 service. QA thấy DB dev thiếu bảng chat (migration notification 1738, 1739 chưa chạy) → chat 500 dù health xanh. A chọn cách B (2026-12-03): service tự chạy migration lúc khởi động, bật/tắt bằng biến `DB_MIGRATIONS_RUN`. Nhánh `fix/BUG-009-migrations-run` từ `develop` (`5e83e80`).
 
 ## Thiết kế liên quan
-Không có `design/` cho hạ tầng. Liên quan: ADR-0002 (tên image), ADR-0008 (script init), `PHASE-8.md` (deploy Render + Neon, lệch với mục tiêu Oracle ARM ở `qa/01_DISCOVERY_MAP.md` Q9 → C50).
+`design/SHARED/RE.SERVICE_TEMPLATE/` (§5 biến môi trường) → v2.5 + CHANGELOG. `implementation/PHASE-8.md` D8 (deploy Render + Neon: bỏ bước chạy migration tay). ADR-0013 (migration TypeORM), ADR-0014 (sửa template trước).
 
 ## Definition of Done
-- [x] C50 chốt 2026-12-03: deploy Oracle Cloud Always Free, VM ARM + compose; image (a)
-- [x] Image có `linux/amd64` + `linux/arm64/v8` (`docker buildx imagetools inspect`)
-- [x] ARM (`--platform linux/arm64`, `uname -m` = `aarch64`), volume trống: init đủ 5 DB + `postgis 3.5.3`, `pgcrypto`, `uuid-ossp`; `migration:run` exit 0 cả 5 service (identity 6, listing 9, rental 3, payment 5, notification 4 migration); `listings.location` kiểu `geography`, `ST_DWithin` chạy được
-- [x] amd64 (`x86_64`), bản sao `pg_basebackup` của volume dev (58 tin): Postgres lên, cảnh báo collation 2.31 → 2.36 như dự kiến; `REINDEX` + `REFRESH COLLATION VERSION` 7 DB, `postgis_extensions_upgrade()` 3.5.2 → 3.5.3; khởi động lại hết cảnh báo; `ST_DWithin` 5 km ra 25/58 tin. **Lệch kế hoạch:** không đổi volume thật, không chạy lại cả stack (stack dev đang chạy kèm override QA) — người dùng làm theo guide §7.1
-- [x] `pnpm build` exit 0; `pnpm contracts:check` 4 spec OK; `docker compose config --images` ra image mới. `pnpm lint` (127) và `format:check` (24 file) chỉ báo file chưa track/ignore (`qa/`, `Claude outputs/`, `.claude/logs`, `scripts/*-test-ui`), không file nào của thay đổi này
-- [x] ADR-0002, `RE_Docker_Local_Guide.md` §7.1 + bảng gỡ lỗi, `gotchas.md` (cache nhầm kiến trúc)
+- [x] C52 ghi vào `van-de-can-quyet-dinh.md` (đã chốt B)
+- [x] `RE.SERVICE_TEMPLATE` v2.5: thêm `DB_MIGRATIONS_RUN` ở API_Spec §5, CHANGELOG
+- [x] Test viết trước (TDD) pass ở template và 6 service (dán output)
+- [x] Kiểm thật: DB nháp trống, service khởi động với `DB_MIGRATIONS_RUN=true` → bảng migration có đủ; `false` → không chạy (dán output)
+- [x] Stack compose `--profile dev --profile apps` 6 service `healthy` với `true`
+- [x] `pnpm lint`, `pnpm format:check`, `pnpm build`, `pnpm contracts:check` không lỗi
+- [x] Walkthrough template cập nhật; `RE_Docker_Local_Guide.md`, `PHASE-8.md` D8 sửa cho khớp
 
 ## Các bước thực hiện (tổng quan)
-- [x] 1. Đọc context, thử nghiệm phương án (scratchpad, không sửa repo)
-- [x] 2. Kế hoạch chi tiết (duyệt 2026-12-03)
-- [x] 3. Sửa compose + tài liệu
-- [x] 4. Kiểm chứng ARM và amd64, xác nhận PASS
-- [x] 5. `code-review` 5 chiều (không CRITICAL/MAJOR; MINOR: image cá nhân duy trì — ghim digest giảm rủi ro, đổi lại không tự nhận bản vá; C50 đưa về đúng quy ước mục D), commit (không ghi công AI), push
+- [x] 1. Đọc context, đối chiếu thiết kế
+- [x] 2. Kế hoạch chi tiết (A duyệt 2026-12-03 "ok")
+- [x] 3. Sửa thiết kế template (v2.5) + C52
+- [x] 4. TDD ở `_template-nest`, chép sang 6 service; compose, `.env.example`
+- [x] 5. Chạy test, kiểm thật trên DB nháp và stack
+- [x] 6. Walkthrough, `code-review` 5 chiều, commit (chưa push)
 
 ## Tái sử dụng
-Không tạo thành phần dùng chung (không util, helper, client, hằng…). Không cần `reuse-scan`. Dùng lại nguyên `infra/compose/postgres/init/01-create-databases.sh`.
-
-## Kết quả thử nghiệm (2026-12-03, chạy thật trên máy A, Docker 29.4.0 amd64, buildx có `linux/arm64`)
-
-| Kiểm | Kết quả |
-|---|---|
-| `postgis/postgis:16-3.5` hiện tại | Chỉ `linux/amd64`; bên trong Debian 11 (bullseye), PG 16.9, PostGIS **3.5.2** |
-| `postgis/postgis:16-3.7` | Cũng chỉ `linux/amd64` → nâng tag chính thức không giải quyết |
-| Tự build `FROM postgres:16-bookworm` + apt `postgresql-16-postgis-3` (phương án cũ) | `postgres:16-bookworm` có `arm64`, nhưng kho apt PGDG **chỉ còn PostGIS 3.7.0** (`apt-cache madison`, arm64). Muốn 3.5 phải lấy từ `apt-archive.postgresql.org`, dễ gãy |
-| `imresamu/postgis:16-3.5` | Có `linux/amd64` + `linux/arm64/v8`; Debian 12 (bookworm), PG 16.10, PostGIS **3.5.3**. Digest `sha256:92031b614897082103c00729ea26e62f118ecb59b71e27b5c3ac3a8dc13bff23` |
-| Chạy `imresamu/postgis:16-3.5` `--platform linux/arm64` + script init thật | `uname -m` = `aarch64`; tạo đủ 5 DB + `postgis`, `pgcrypto`, `uuid-ossp`; `postgis_lib_version()` = `3.5.3`; `ST_DWithin` 2 điểm cách ~1 km, bán kính 2 km → `t` |
+Không tạo thành phần dùng chung mới. MỞ RỘNG `src/database/database.module.ts` và `src/config/env.validation.ts` (phần kỹ thuật chung) → sửa `services/_template-nest` trước rồi chép sang service (ADR-0014). Tách `useFactory` hiện có thành hàm xuất `buildTypeOrmOptions(config)` cùng file để test được — không phải thành phần mới, là chính factory đang có.
 
 ## Kế hoạch chi tiết
-_Duyệt 2026-12-03._
 
-1. `infra/compose/docker-compose.yml` dòng 24–27: `image: imresamu/postgis:16-3.5@sha256:92031b61…` (ghim cả tag và digest để tái lập được); sửa chú thích dòng 24 (lý do: image chính thức không có arm64, C50).
-2. `project-knowledge/decisions/0002-moi-service-mot-database-chung-container.md`: tên image ở §Quyết định + dòng "Cập nhật 2026-12-03 (C50)".
-3. `project-knowledge/guides/RE_Docker_Local_Guide.md`: mục chuyển volume cũ sang image mới — `SELECT postgis_extensions_upgrade();` trong `listing_db` (3.5.2 → 3.5.3); nếu log báo lệch phiên bản collation (glibc bullseye → bookworm) thì `ALTER DATABASE <db> REFRESH COLLATION VERSION` cho từng DB; hoặc xóa volume nếu chấp nhận mất dữ liệu dev.
-4. Kiểm chứng ARM: container `--platform linux/arm64` volume trống, cổng tạm `127.0.0.1:5434`; `migration:run` 5 service trỏ cổng đó qua biến môi trường của phiên terminal; truy vấn `ST_DWithin`.
-5. Kiểm chứng amd64: chép volume `realestate_postgres_data` sang volume tạm (không đụng volume thật); chạy image mới trên bản sao; nâng extension; sau khi đạt mới đổi trên volume thật, chạy cả stack, health 6 service, tìm kiếm theo bán kính.
-6. `pnpm lint`, `format:check`, `build`, `contracts:check`.
-7. Walkthrough: không có code TypeScript, chỉ đổi 1 dòng cấu hình → cập nhật `RE_Docker_Local_Guide.md` thay cho file walkthrough mới `[cần xác nhận]`.
-8. `code-review` 5 chiều, commit `fix(infra): đổi image PostGIS có bản arm64 (BUG-001)`. Không push.
+**Hành vi**
+- Biến mới `DB_MIGRATIONS_RUN` (Joi boolean, mặc định `false` → giữ hành vi cũ cho test, laptop chạy `nest start`).
+- `true` → TypeORM `migrationsRun: true`: lúc khởi động chạy mọi migration chưa chạy trong `dist/database/migrations` (một transaction cho cả lô, `migrationsTransactionMode: 'all'` mặc định), xong mới mở cổng HTTP. Migration lỗi → transaction rollback, service không lên (retry 5 lần rồi thoát), log `error` có tên migration.
+- Compose (`infra/compose/docker-compose.yml`) đặt `DB_MIGRATIONS_RUN: 'true'` cho identity, listing, rental, payment, notification. Gateway không có `DATABASE_URL` nên không đổi.
+- Lệnh tay `pnpm --filter @realestate/<svc> migration:run` giữ nguyên (laptop, revert).
 
-Playbook: `tdd` bật (`warn`) nhưng chỉ áp cho `.ts` trong `services/*/src/`; task này không chạm file đó.
-Số truy vấn: không đổi endpoint, không đổi truy vấn.
+**File sửa** (template trước, rồi chép y nguyên sang `api-gateway`, `identity`, `listing`, `rental`, `payment`, `notification`)
+1. `src/config/env.validation.ts` — `DB_MIGRATIONS_RUN: boolean` trong `EnvVars` + Joi `boolean().default(false)`.
+2. `src/config/env.validation.spec.ts` — test: mặc định `false`; `'true'` → `true`; `'abc'` → lỗi.
+3. `src/database/database.module.ts` — tách `buildTypeOrmOptions(config)`, `migrationsRun: config.get('DB_MIGRATIONS_RUN')`.
+4. `src/database/database.module.spec.ts` (mới) — test: `false` → `migrationsRun: false`; `true` → `true`; các tùy chọn khác giữ nguyên (`synchronize: false`, đường dẫn migrations).
+5. `.env.example` của template và 5 service có DB: thêm dòng `DB_MIGRATIONS_RUN=false` kèm chú thích.
+6. `infra/compose/docker-compose.yml` — 5 service thêm `DB_MIGRATIONS_RUN: 'true'`; sửa comment dòng 221–222.
+
+**Tài liệu**
+7. `design/SHARED/RE.SERVICE_TEMPLATE/API_Spec.md §5` + header v2.5; `CHANGELOG.md` mục v2.5.
+8. `implementation/van-de-can-quyet-dinh.md` C52 (đã chốt B); `PHASE-8.md` D8: Render đặt `DB_MIGRATIONS_RUN=true`, bỏ chạy tay từ laptop.
+9. `guides/RE_Docker_Local_Guide.md` §3.1, §5, bảng lỗi dòng 172; `guides/RE_Template_Code_Walkthrough.md` mục database.
+10. `services/_template-nest/README.md` nếu có mục migration.
+
+**Playbook TDD (warn):** RED → GREEN cho từng test ở mục 2 và 4, chạy `pnpm --filter @realestate/<svc> test -- env.validation database.module`.
+
+**Kiểm chứng thật**
+- Postgres nháp riêng (container tạm, cổng riêng), chạy image `identity` với `DB_MIGRATIONS_RUN=true` → `select count(*) from migrations` = 6; chạy lại → không chạy thêm; `false` trên DB trống → 0 dòng.
+- Stack dev: `up -d --build` với compose mới, 6 service `healthy`, log có `migrations` (DB dev đã đủ → "No migrations are pending").
+
+**Số truy vấn:** không đụng endpoint.
+
+**Hạn chế ghi lại:** nhiều bản sao cùng khởi động có thể cùng chạy migration (TypeORM không khóa giữa tiến trình). Compose và Render đều một bản sao mỗi service → chấp nhận; ghi vào CHANGELOG và walkthrough.
 
 ## Blockers / Ghi chú
-- T2.12 (PR #62 đã merge) còn `in_progress` trong file cũ; đã cất sang `current-task.T2.12.md`, `progress.T2.12.md`. File cũ ghi còn thiếu walkthrough identity và `code-review` — cần A kiểm lại.
-- Đích deploy chưa thống nhất: `PHASE-8.md` (A chốt 2026-12-01) là Render + Neon (Postgres managed, không chạy container Postgres → BUG-001 không chặn); `qa/01_DISCOVERY_MAP.md` Q9 (2026-12-03) là Oracle ARM + compose. Ghi C50.
-- `imresamu/postgis` do một cá nhân duy trì (theo hiểu biết là người tham gia duy trì `postgis/docker-postgis` `[cần xác nhận]`), không phải image chính thức. Ghim digest để không nhận bản build lạ.
+- Thư mục chính có 2 thay đổi chưa commit của việc khác (`.env.example` gốc `RATE_LIMIT_IP=1000`, `van-de-can-quyet-dinh.md` C51). Không stage chúng; C52 commit bằng patch riêng chỉ chứa dòng của mình.
+
+## Kết quả kiểm chứng (2026-12-03)
+
+- TDD: RED (`TS2339 Property 'DB_MIGRATIONS_RUN' does not exist on type 'EnvVars'`) → GREEN template `env.validation` + `database.module`: 20/20.
+- Toàn bộ test (`qa/logs-bug009-tests.txt`): template unit 162/162, e2e 130/130; api-gateway 299 + 146; identity 483 + 116; listing 522 + 116; rental 713 + 116; payment 346 + 116; notification 276 + 116 — tất cả PASS.
+- Kiểm thật (image identity build mới, Postgres nháp trống, mạng `realestate-net`): `DB_MIGRATIONS_RUN=true` → `healthy`, `migrations` = 6, 9 bảng; khởi động lại → vẫn 6, `restarts=0`; `false` trên DB trống → 0 bảng. Container nháp đã xóa.
+- Stack `--profile dev --profile apps` dựng lại: 6 service `healthy`, 5 service `DB_MIGRATIONS_RUN=true`, số migration giữ nguyên (6/9/3/5/4), đăng nhập 200.
+- `pnpm build` xanh; `contracts:check` 4 spec OK; prettier + eslint sạch trên mọi file đã sửa. `pnpm lint`/`format:check` toàn repo báo lỗi chỉ ở file chưa track/ignored (`qa/`, `Claude outputs/`, `scripts/*-test-ui`, `.claude/logs`), không thuộc thay đổi này.
+
+## Code review 5 chiều
+
+| Chiều | Kết quả |
+|---|---|
+| Security | Không secret mới; migration chạy bằng user DB của chính service (như chạy tay), không cần superuser. OK |
+| Performance | Khởi động thêm 1 truy vấn đọc `migrations` khi không có gì mới. OK |
+| Correctness | Mặc định `false` giữ hành vi cũ; Joi nhận `'true'`/`'false'`, từ chối giá trị khác; transaction cả lô. Lỗi migration → `retryAttempts` 5 lần rồi service thoát, compose khởi động lại liên tục — có ghi ở guide. OK |
+| Style | Prettier, comment tiếng Việt theo template. OK |
+| Reuse | Không thành phần dùng chung mới; sửa template trước, `database.module.ts`/`.spec.ts` chép y nguyên sang 6 service (ADR-0014). OK |
+
+Không CRITICAL/MAJOR.
