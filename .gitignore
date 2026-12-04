@@ -30,7 +30,3 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
-
-# Claude Code: log hook và cấu hình riêng từng máy
-.claude/logs/
-.claude/settings.local.json

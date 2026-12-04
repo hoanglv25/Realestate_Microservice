@@ -82,7 +82,7 @@ cat > "$OUT/README.md" <<'MD'
 Nhánh `main` chỉ chứa mã nguồn để deploy, được **sinh tự động** từ `develop` bởi workflow
 `release-main.yml` (script `scripts/release/build-release-tree.sh` trên develop): workflow mở PR
 `release/main` → `main`, merge PR đó thì `deploy.yml` deploy lên VPS.
-**Không commit hay merge `develop` trực tiếp vào `main`.** Tài liệu, test, contracts, cấu hình Claude nằm ở `develop`.
+**Không commit hay merge `develop` trực tiếp vào `main`.** Tài liệu, test, contracts nằm ở `develop`.
 
 Chạy trên VPS (cần `.env` và `secrets/jwt-*.pem` có sẵn trên VPS, không nằm trong repo):
 
