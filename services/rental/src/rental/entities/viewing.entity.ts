@@ -6,13 +6,23 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-export const VIEWING_STATUSES = ['REQUESTED', 'DECLINED', 'CONFIRMED', 'CANCELLED'] as const;
+export const VIEWING_STATUSES = [
+  'REQUESTED',
+  'CONFIRMED',
+  'DECLINED',
+  'CANCEL_REQUESTED',
+  'CANCELLED',
+] as const;
 export type ViewingStatus = (typeof VIEWING_STATUSES)[number];
 export type ViewingCancelReason = 'TENANT' | 'LISTING_DEPOSITED';
 
 /**
- * Yêu cầu xem nhà (`RE.VIEWING/API_Spec.md §4`). Không có giờ hẹn: hai bên thống nhất qua chat. Bản chụp
- * `owner_id`, `listing_title` từ listing lúc đặt lịch.
+ * Yêu cầu xem nhà (`viewings`):
+ * - `REQUESTED`: đợi chủ trọ xác nhận.
+ * - `CONFIRMED`: chủ trọ đã xác nhận → user thấy "Đã đặt lịch hẹn".
+ * - `DECLINED`: chủ trọ từ chối kèm lý do (`responseNote`).
+ * - `CANCEL_REQUESTED`: user bấm hủy sau khi chủ trọ đã xác nhận → đợi chủ trọ xác nhận hủy.
+ * - `CANCELLED`: đã hủy (hủy ngay khi đang REQUESTED, hoặc chủ trọ xác nhận hủy, hoặc căn đã có người cọc).
  */
 @Entity('viewings')
 export class Viewing {
@@ -40,11 +50,17 @@ export class Viewing {
   @Column({ type: 'varchar', length: 500, nullable: true })
   note!: string | null;
 
+  @Column({ name: 'response_note', type: 'varchar', length: 500, nullable: true })
+  responseNote!: string | null;
+
   @Column({ name: 'declined_at', type: 'timestamptz', nullable: true })
   declinedAt!: Date | null;
 
   @Column({ name: 'confirmed_at', type: 'timestamptz', nullable: true })
   confirmedAt!: Date | null;
+
+  @Column({ name: 'cancel_requested_at', type: 'timestamptz', nullable: true })
+  cancelRequestedAt!: Date | null;
 
   @Column({ name: 'cancelled_at', type: 'timestamptz', nullable: true })
   cancelledAt!: Date | null;

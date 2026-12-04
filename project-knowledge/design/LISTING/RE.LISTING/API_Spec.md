@@ -7,7 +7,7 @@
 | **Quy tắc** | BR-03, BR-04 (v2.2), BR-05, BR-06, BR-09 (v2.3), BR-14 |
 | **Quyết định** | ADR-0010 (gộp sản phẩm vào listing), ADR-0016 (S3 trên Cloudflare R2, thay ADR-0007) |
 | **CSDL** | `listing_db` / `listing_user` (PostGIS, pgcrypto); S3 bucket `listing-images` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-02 — v2.4 (v1.5: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33; v2.3 job nhả giữ chỗ mồ côi: C28; v2.4 danh sách tin cho quản trị viên: C48 — `implementation/van-de-can-quyet-dinh.md`) |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-04 — v2.5 (v1.5: C25; v2.0 `listingType`: C31, v2.1 `bedrooms`/`bathrooms`: C32 — A chốt 2026-11-30; v2.2 tiền cọc tự tính: C33; v2.3 job nhả giữ chỗ mồ côi: C28; v2.4 danh sách tin cho quản trị viên: C48; v2.5 trả phòng `RENTED → AVAILABLE`: B 2026-12-04 — `implementation/van-de-can-quyet-dinh.md`) |
 
 > Báo cáo v2 Bảng 3.8 chỉ liệt kê **thao tác**. Đường dẫn chốt 2026-11-12 (A6); tên trường, giá trị chốt 2026-11-16.
 
@@ -232,6 +232,7 @@ Mỗi chuyển là một `UPDATE ... WHERE id AND deleted_at IS NULL AND status 
 | `HELD` | `DEPOSITED` | Đơn `PAID` | như trên |
 | `DEPOSITED` | `RENTED` | Đơn `RELEASED` | như trên |
 | `DEPOSITED` | `AVAILABLE` | Đơn `REFUNDED` | như trên |
+| `RENTED` | `AVAILABLE` | Trả phòng: chủ trọ xác nhận người thuê đã trả phòng (v2.5, `RE.DEPOSIT_LIFECYCLE` v1.4 route 10) | như trên |
 
 Sai cặp → `409 LISTING_INVALID_STATUS`. Về `AVAILABLE` thì xóa `held_until`, `held_by_deposit_id`.
 

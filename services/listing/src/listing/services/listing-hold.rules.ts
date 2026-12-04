@@ -1,7 +1,7 @@
 import { ListingStatus, TargetStatus } from '../entities/listing.enums';
 
 /**
- * Bảng chuyển trạng thái BĐS theo đơn đặt cọc (`RE.LISTING/API_Spec.md §2.2`). Chỉ bốn cặp này hợp lệ,
+ * Bảng chuyển trạng thái BĐS theo đơn đặt cọc (`RE.LISTING/API_Spec.md §2.2`). Chỉ năm cặp này hợp lệ,
  * điều kiện chung `held_by_deposit_id = depositId`.
  */
 export const STATUS_TRANSITIONS: ReadonlyArray<{ from: ListingStatus; to: TargetStatus }> = [
@@ -9,6 +9,7 @@ export const STATUS_TRANSITIONS: ReadonlyArray<{ from: ListingStatus; to: Target
   { from: 'HELD', to: 'DEPOSITED' }, // đơn PAID
   { from: 'DEPOSITED', to: 'RENTED' }, // đơn RELEASED
   { from: 'DEPOSITED', to: 'AVAILABLE' }, // đơn REFUNDED
+  { from: 'RENTED', to: 'AVAILABLE' }, // trả phòng: chủ trọ xác nhận người thuê đã trả (v2.5)
 ];
 
 /** Các trạng thái nguồn hợp lệ của một đích (dùng cho `status = ANY($n)` trong câu `UPDATE`). */

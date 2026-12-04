@@ -7,16 +7,18 @@ import { ErrorCode } from '../../common/errors/error-codes';
 import { Paginated } from '../../common/response/response-meta';
 import { CreateAdminDto } from '../dto/create-admin.dto';
 import { ListUsersQuery } from '../dto/list-users.query';
-import { UpdateProfileDto } from '../dto/update-profile.dto';
+import { UpdateAdminDto } from '../dto/update-admin.dto';
 import { UserDto } from '../dto/user.dto';
 import { User } from '../entities/user.entity';
 import {
   cannotDeleteSelf,
+  cannotDemoteSelf,
   cannotLockSelf,
   emailTaken,
   lastAdmin,
   notAdminAccount,
   phoneTaken,
+  superAdminRequired,
   userNotFound,
 } from '../errors/identity.errors';
 import { REFRESH_TOKEN_STORE } from '../stores/refresh-token.store';
@@ -27,16 +29,22 @@ import { uniqueViolationConstraint } from './unique-violation';
 const PHONE_CONSTRAINT = 'UQ_users_phone';
 
 /** Cột trả về khi ghi bằng SQL thô, đúng các trường `UserDto.from` cần (không bao giờ có `password_hash`). */
-const USER_DTO_COLUMNS = `id, email, full_name AS "fullName", role, status, phone, created_at AS "createdAt"`;
+const USER_DTO_COLUMNS = `id, email, full_name AS "fullName", role, status, phone, created_at AS "createdAt", is_super_admin AS "isSuperAdmin"`;
 
 type UserDtoRow = Pick<
   User,
-  'id' | 'email' | 'fullName' | 'role' | 'status' | 'phone' | 'createdAt'
+  'id' | 'email' | 'fullName' | 'role' | 'status' | 'phone' | 'createdAt' | 'isSuperAdmin'
 >;
 
 /**
  * Thao tác quản trị trên người dùng: danh sách (T2.1), khóa và mở khóa (T2.5); tạo, sửa, xóa mềm tài khoản
  * quản trị viên (T2.12, v2.9, C49).
+ *
+ * Chỉ có 2 cấp quản trị viên:
+ * - **Super Admin** (`role = ADMIN`, `is_super_admin = true`): toàn quyền như nhau, được thêm/sửa/phân quyền/khóa/xóa
+ *   các tài khoản ADMIN khác (trừ tự khóa, tự xóa, tự gỡ quyền chính mình, và luôn giữ ≥ 1 Super Admin ACTIVE).
+ * - **Quản trị viên** (`role = ADMIN`, `is_super_admin = false`): toàn quyền ở các trang nghiệp vụ khác
+ *   (gồm khóa/mở khóa TENANT & LANDLORD — không xóa được TENANT/LANDLORD), bị chặn 403 trên thao tác quản lý ADMIN.
  */
 @Injectable()
 export class UserAdminService {
@@ -49,11 +57,21 @@ export class UserAdminService {
     this.logger.setContext(UserAdminService.name);
   }
 
+  private isSuperAdmin(user: Pick<User, 'role' | 'isSuperAdmin'>): boolean {
+    return user.role === 'ADMIN' && Boolean(user.isSuperAdmin);
+  }
+
+  private async requireSuperAdmin(adminId: string): Promise<User> {
+    const actor = await this.users.findOneBy({ id: adminId });
+    if (!actor || actor.status !== 'ACTIVE' || !this.isSuperAdmin(actor)) {
+      throw superAdminRequired();
+    }
+    return actor;
+  }
+
   /**
    * Danh sách người dùng cho quản trị viên (route 8). Đúng 2 truy vấn (data + count, do `findAndCount`).
-   * Chỉ chọn cột của `UserDto`, không bao giờ đọc `password_hash`. Sắp `created_at DESC, id DESC`
-   * (khóa phụ `id` để trang không trùng, không sót khi nhiều người cùng `created_at`); index
-   * `IDX_users_created_at_id`, `IDX_users_role_created_at_id`. Trang vượt quá: `items` rỗng, `total` đúng.
+   * Chỉ chọn cột của `UserDto`, không bao giờ đọc `password_hash`.
    */
   async list(query: ListUsersQuery): Promise<Paginated<UserDto>> {
     const [rows, total] = await this.users.findAndCount({
@@ -65,6 +83,7 @@ export class UserAdminService {
         status: true,
         phone: true,
         createdAt: true,
+        isSuperAdmin: true,
       },
       // v2.9: không trả tài khoản đã xóa mềm
       where: query.role ? { role: query.role, status: Not('DELETED') } : { status: Not('DELETED') },
@@ -76,23 +95,25 @@ export class UserAdminService {
   }
 
   /**
-   * Khóa tài khoản (route 16, `API_Spec §1.9`). Chỉ đổi trạng thái identity: tin, đơn, tiền của người đó
-   * không bị động tới.
-   *
-   * Thứ tự quan trọng: (1) commit `LOCKED` trước, để chặn đăng nhập mới; (2) rồi mới thu hồi mọi phiên.
-   * Redis lỗi ở bước 2 thì `503`, trạng thái vẫn là `LOCKED`; quản trị viên gọi lại để thu hồi nốt
-   * (idempotent: UPDATE 0 dòng vì đã khóa vẫn chạy bước 2). Access token còn hạn tối đa 15 phút.
-   * Đúng 2 truy vấn DB (UPDATE, SELECT).
+   * Khóa tài khoản (route 16, `API_Spec §1.9`).
+   * - Quản trị viên thường được khóa TENANT / LANDLORD, nhưng KHÔNG được khóa tài khoản ADMIN (403).
+   * - Super Admin khóa được mọi ADMIN khác (trừ tự khóa chính mình → 409).
    */
   async lock(adminId: string, userId: string, reason: string): Promise<UserDto> {
     if (adminId === userId) throw cannotLockSelf();
+
+    const target = await this.users.findOneBy({ id: userId });
+    if (!target || target.status === 'DELETED') throw userNotFound();
+
+    if (target.role === 'ADMIN') {
+      await this.requireSuperAdmin(adminId);
+    }
 
     // v2.9: không khóa tài khoản đã xóa mềm (giữ DELETED, trả 404)
     await this.users.update(
       { id: userId, status: Not(In(['LOCKED', 'DELETED'])) },
       { status: 'LOCKED', lockedAt: () => 'now()', lockedBy: adminId, lockReason: reason },
     );
-    // Đọc lại: phân biệt "không tồn tại" (404) với "đã khóa" (UPDATE 0 dòng), và có dữ liệu để trả
     const user = await this.users.findOneBy({ id: userId });
     if (!user || user.status === 'DELETED') throw userNotFound();
 
@@ -101,11 +122,17 @@ export class UserAdminService {
   }
 
   /**
-   * Mở khóa (route 16): về trạng thái TRƯỚC khi khóa, suy ra từ `email_verified_at`: có thì `ACTIVE`, chưa
-   * có thì `PENDING_VERIFICATION` (phải nhập OTP; dùng `resend-otp`). Xóa `locked_*`. Không phải tài khoản bị
-   * khóa thì không đổi gì (vẫn 200). Không đụng phiên: phiên cũ đã bị thu hồi lúc khóa.
+   * Mở khóa (route 16): về trạng thái TRƯỚC khi khóa, suy ra từ `email_verified_at`.
+   * - Quản trị viên thường được mở khóa TENANT / LANDLORD, nhưng KHÔNG được mở khóa tài khoản ADMIN (403).
    */
-  async unlock(userId: string): Promise<UserDto> {
+  async unlock(adminId: string, userId: string): Promise<UserDto> {
+    const target = await this.users.findOneBy({ id: userId });
+    if (!target || target.status === 'DELETED') throw userNotFound();
+
+    if (target.role === 'ADMIN') {
+      await this.requireSuperAdmin(adminId);
+    }
+
     await this.users.update(
       { id: userId, status: 'LOCKED' },
       {
@@ -117,24 +144,26 @@ export class UserAdminService {
       },
     );
     const user = await this.users.findOneBy({ id: userId });
-    if (!user || user.status === 'DELETED') throw userNotFound(); // v2.9: UPDATE chỉ nhắm LOCKED
+    if (!user || user.status === 'DELETED') throw userNotFound();
     return UserDto.from(user);
   }
 
   /**
-   * Route 17 (`API_Spec.md §1.13`): tạo tài khoản ADMIN, `ACTIVE` ngay (không OTP, không email, không sự kiện).
-   * Băm mật khẩu ngoài truy vấn, rồi một `INSERT ... RETURNING`. Trùng email (kể cả tài khoản đã xóa) hay
-   * số điện thoại do ràng buộc duy nhất của DB quyết định, không `SELECT` trước. 1 truy vấn.
+   * Route 17 (`API_Spec.md §1.13`): tạo tài khoản ADMIN, `ACTIVE` ngay.
+   * Chỉ Super Admin mới được phép tạo.
    */
   async createAdmin(adminId: string, dto: CreateAdminDto): Promise<UserDto> {
+    await this.requireSuperAdmin(adminId);
+
     const passwordHash = await this.passwords.hash(dto.password);
+    const grantSuperAdmin = Boolean(dto.isSuperAdmin);
     let rows: UserDtoRow[];
     try {
       rows = await this.users.query(
-        `INSERT INTO users (email, password_hash, full_name, phone, role, status, email_verified_at, created_by)
-         VALUES ($1, $2, $3, $4, 'ADMIN', 'ACTIVE', now(), $5)
+        `INSERT INTO users (email, password_hash, full_name, phone, role, status, email_verified_at, created_by, is_super_admin)
+         VALUES ($1, $2, $3, $4, 'ADMIN', 'ACTIVE', now(), $5, $6)
          RETURNING ${USER_DTO_COLUMNS}`,
-        [dto.email, passwordHash, dto.fullName, dto.phone ?? null, adminId],
+        [dto.email, passwordHash, dto.fullName, dto.phone ?? null, adminId, grantSuperAdmin],
       );
     } catch (err) {
       const constraint = uniqueViolationConstraint(err);
@@ -145,32 +174,36 @@ export class UserAdminService {
     }
     const created = rows[0];
     this.logger.info(
-      { adminId, userId: created.id, action: 'ADMIN_CREATED' },
+      { adminId, userId: created.id, isSuperAdmin: grantSuperAdmin, action: 'ADMIN_CREATED' },
       'Tạo tài khoản quản trị viên',
     );
     return UserDto.from(created);
   }
 
   /**
-   * Route 18 (`API_Spec.md §1.14`): sửa `fullName`, `phone` của tài khoản ADMIN (kể cả chính mình, kể cả đang
-   * khóa). `UPDATE` có điều kiện `role = ADMIN AND status <> DELETED` để lời xóa chen vào giữa không bị ghi đè.
-   * Tối đa 3 truy vấn (đọc, `UPDATE`, đọc lại).
+   * Route 18 (`API_Spec.md §1.14`): sửa `fullName`, `phone`, `isSuperAdmin` của tài khoản ADMIN.
+   * Chỉ Super Admin mới được phép sửa; không tự gỡ quyền Super Admin của chính mình.
    */
-  async updateAdmin(userId: string, dto: UpdateProfileDto): Promise<UserDto> {
-    const changes: Partial<Pick<User, 'fullName' | 'phone'>> = {};
+  async updateAdmin(adminId: string, userId: string, dto: UpdateAdminDto): Promise<UserDto> {
+    const changes: Partial<Pick<User, 'fullName' | 'phone' | 'isSuperAdmin'>> = {};
     if (dto.fullName !== undefined) changes.fullName = dto.fullName;
     if (dto.phone !== undefined) changes.phone = dto.phone;
+    if (dto.isSuperAdmin !== undefined) changes.isSuperAdmin = dto.isSuperAdmin;
     if (Object.keys(changes).length === 0) {
       throw new AppException(
         ErrorCode.VALIDATION_FAILED,
-        'Cần ít nhất một trường để sửa: fullName hoặc phone',
+        'Cần ít nhất một trường để sửa: fullName, phone hoặc isSuperAdmin',
         400,
       );
     }
 
+    await this.requireSuperAdmin(adminId);
+
     const user = await this.users.findOneBy({ id: userId });
     if (!user || user.status === 'DELETED') throw userNotFound();
     if (user.role !== 'ADMIN') throw notAdminAccount();
+
+    if (adminId === userId && dto.isSuperAdmin === false) throw cannotDemoteSelf();
 
     let affected: number | undefined;
     try {
@@ -183,33 +216,38 @@ export class UserAdminService {
       throw err;
     }
     const updated = affected ? await this.users.findOneBy({ id: userId }) : null;
-    if (!updated) throw userNotFound(); // bị xóa giữa lúc đọc và UPDATE
+    if (!updated) throw userNotFound();
     return UserDto.from(updated);
   }
 
   /**
-   * Route 19 (`API_Spec.md §1.15`, `Processing_Flow.md §3e`): xóa mềm tài khoản ADMIN.
-   *
-   * Trong một transaction: khóa MỌI dòng quản trị viên `ACTIVE` theo thứ tự `id` (hai lời xóa đồng thời xếp
-   * hàng, cùng thứ tự khóa nên không deadlock), đọc mục tiêu, kiểm "còn ít nhất một ADMIN ACTIVE", rồi
-   * `UPDATE ... DELETED`. Commit RỒI mới thu hồi phiên (như khóa): Redis lỗi thì lỗi lan ra (503), trạng thái
-   * vẫn `DELETED`; gọi lại thì nhánh "đã DELETED" chỉ thu hồi phiên (idempotent). 3 truy vấn + Redis.
+   * Route 19 (`API_Spec.md §1.15`, `Processing_Flow.md §3e`): xóa mềm tài khoản ADMIN (chỉ ADMIN, không xóa TENANT/LANDLORD).
+   * Chỉ Super Admin mới được phép xóa; không tự xóa chính mình; phải còn ≥ 1 ADMIN ACTIVE (và ≥ 1 Super Admin ACTIVE).
    */
   async deleteAdmin(adminId: string, userId: string): Promise<void> {
     if (adminId === userId) throw cannotDeleteSelf();
 
+    await this.requireSuperAdmin(adminId);
+
     await this.users.manager.transaction(async (manager) => {
-      const active: Array<{ id: string }> = await manager.query(
-        `SELECT id FROM users WHERE role = 'ADMIN' AND status = 'ACTIVE' ORDER BY id FOR UPDATE`,
+      const active: Array<{ id: string; isSuperAdmin?: boolean }> = await manager.query(
+        `SELECT id, is_super_admin AS "isSuperAdmin" FROM users WHERE role = 'ADMIN' AND status = 'ACTIVE' ORDER BY id FOR UPDATE`,
       );
-      const [target]: Array<Pick<User, 'role' | 'status'>> = await manager.query(
-        `SELECT role, status FROM users WHERE id = $1`,
+      const [target]: Array<Pick<User, 'role' | 'status' | 'isSuperAdmin'>> = await manager.query(
+        `SELECT role, status, is_super_admin AS "isSuperAdmin" FROM users WHERE id = $1`,
         [userId],
       );
       if (!target) throw userNotFound();
       if (target.role !== 'ADMIN') throw notAdminAccount();
       if (target.status === 'DELETED') return; // gọi lại: chỉ thu hồi phiên
       if (target.status === 'ACTIVE' && !active.some((a) => a.id !== userId)) throw lastAdmin();
+      if (
+        target.status === 'ACTIVE' &&
+        target.isSuperAdmin &&
+        !active.some((a) => a.id !== userId && a.isSuperAdmin)
+      ) {
+        throw lastAdmin();
+      }
       await manager.query(
         `UPDATE users SET status = 'DELETED', deleted_at = now(), deleted_by = $2
           WHERE id = $1 AND status <> 'DELETED'`,

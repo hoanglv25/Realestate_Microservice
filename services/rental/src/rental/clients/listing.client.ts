@@ -61,4 +61,16 @@ export class ListingClient {
       { timeoutMs: this.config.timeouts.listingMs },
     );
   }
+
+  /**
+   * Bật / tắt cờ chặn đăng tin của chủ trọ (cảnh cáo bảo trì). PUT ghi đè trạng thái → idempotent, retry được.
+   * `PUT /internal/owners/:ownerId/restriction` (`listing-internal.v1.yaml`).
+   */
+  setOwnerRestriction(ownerId: string, maintenanceBlocked: boolean): Promise<unknown> {
+    return this.http.put(
+      `${this.config.urls.listing}/internal/owners/${ownerId}/restriction`,
+      { maintenanceBlocked },
+      { timeoutMs: this.config.timeouts.listingMs },
+    );
+  }
 }

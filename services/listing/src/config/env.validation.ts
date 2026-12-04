@@ -48,6 +48,8 @@ export interface EnvVars {
   INTERNAL_AUTH_TOKEN?: string;
   /** Bên được gọi API nội bộ của service này: `<tên>:<token>,...` (ADR-0017). */
   INTERNAL_CALLER_TOKENS?: string;
+  /** URL nội bộ identity-service (kiểm tra chủ trọ đã khai báo SĐT khi đăng tin). */
+  INTERNAL_IDENTITY_URL?: string;
   // listing-service: ảnh tin đăng (RE.LISTING/API_Spec.md §5)
   /** Kích thước ảnh tối đa (byte), kiểm bằng HeadObject. */
   LISTING_IMAGE_MAX_BYTES: number;
@@ -90,6 +92,7 @@ export const envSchema = Joi.object<EnvVars>({
   JWT_PUBLIC_KEY_PATH: optionalString,
   JWT_SECRET: optionalString.min(16),
   JWT_ISSUER: optionalString,
+  INTERNAL_IDENTITY_URL: optionalString.uri({ scheme: ['http', 'https'] }),
 
   // --- API nội bộ (ADR-0017). Service có route /internal hoặc gọi ra bắt buộc ở config/<miền>.env.ts ---
   INTERNAL_AUTH_TOKEN: optionalString

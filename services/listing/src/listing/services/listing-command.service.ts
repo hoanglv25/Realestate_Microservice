@@ -1,7 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { DataSource, EntityManager } from 'typeorm';
 import { AppException } from '../../common/errors/app.exception';
 import { ErrorCode } from '../../common/errors/error-codes';
+import type { EnvVars } from '../../config/env.validation';
 import { CreateListingDto } from '../dto/create-listing.dto';
 import { ListingDto } from '../dto/listing.dto';
 import { UpdateListingDto } from '../dto/update-listing.dto';
@@ -16,6 +18,7 @@ import { classifyEdit, EditableFields, resubmits } from './listing-edit.rules';
 import { ListingPresenter } from './listing.presenter';
 import { listingColumns, ListingRow, pointSql, rowsOf } from './listing.sql';
 import { LocationQueryService } from './location-query.service';
+import { OwnerRestrictionService } from './owner-restriction.service';
 
 /**
  * Trường sửa được → cột DB (tên cột cố định ở đây, không lấy từ input). `lat`, `lng` đi qua `location`.
@@ -80,10 +83,39 @@ export class ListingCommandService {
     private readonly dataSource: DataSource,
     private readonly presenter: ListingPresenter,
     private readonly locations: LocationQueryService,
+    private readonly restrictions: OwnerRestrictionService,
+    @Optional() private readonly config?: ConfigService<EnvVars>,
   ) {}
+
+  /** Bắt buộc chủ trọ phải khai báo số điện thoại trong hồ sơ trước khi đăng tin mới. */
+  private async assertLandlordHasPhone(ownerId: string): Promise<void> {
+    const baseUrl = this.config?.get('INTERNAL_IDENTITY_URL', { infer: true });
+    if (!baseUrl) return;
+    let phone: string | null = null;
+    try {
+      const res = await fetch(`${baseUrl.replace(/\/$/, '')}/api/v1/users/${ownerId}/public`, {
+        signal: AbortSignal.timeout(2500),
+      });
+      if (!res.ok) return;
+      const body = (await res.json()) as { data?: { phone?: string | null } };
+      phone = body.data?.phone ?? null;
+    } catch {
+      // Nếu identity tạm lỗi mạng, không chặn sai; FE đã kiểm trước.
+      return;
+    }
+    if (!phone || !phone.trim()) {
+      throw new AppException(
+        ErrorCode.VALIDATION_FAILED,
+        'Bạn phải khai báo số điện thoại trong hồ sơ để người dùng có thể liên hệ trước khi đăng tin',
+        400,
+      );
+    }
+  }
 
   /** Route 1. `PENDING_REVIEW` + `AVAILABLE`: chưa hiện ở tìm kiếm cho tới khi quản trị viên duyệt. */
   async create(ownerId: string, dto: CreateListingDto): Promise<ListingDto> {
+    await this.restrictions.assertCanPost(ownerId);
+    await this.assertLandlordHasPhone(ownerId);
     if (!(await this.locations.isDistrictInCity(dto.cityId, dto.districtId))) {
       throw districtNotInCity();
     }

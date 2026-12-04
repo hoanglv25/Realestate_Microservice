@@ -45,6 +45,7 @@ describe('UserAdminService.list', () => {
         status: true,
         phone: true,
         createdAt: true,
+        isSuperAdmin: true,
       },
       where: { status: Not('DELETED') }, // v2.9: không trả tài khoản đã xóa (test 35)
       order: { createdAt: 'DESC', id: 'DESC' },
@@ -62,6 +63,7 @@ describe('UserAdminService.list', () => {
       'email',
       'fullName',
       'id',
+      'isSuperAdmin',
       'phone',
       'role',
       'status',
@@ -99,7 +101,10 @@ describe('UserAdminService.list', () => {
         email: 'an@example.com',
         fullName: 'Nguyễn Văn An',
         role: 'TENANT',
+        status: undefined,
+        phone: undefined,
         createdAt: '2026-11-19T03:00:00.000Z',
+        isSuperAdmin: false,
       },
     ]);
   });

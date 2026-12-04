@@ -10,12 +10,13 @@ const DEP_A = '3f9a1c2e-8b4d-4e6f-a1b2-c3d4e5f60718';
 const DEP_B = '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a';
 
 describe('listing-hold.rules (RE.LISTING/API_Spec.md §2.2)', () => {
-  it('bảng chuyển hợp lệ đúng bốn cặp của thiết kế', () => {
+  it('bảng chuyển hợp lệ đúng năm cặp của thiết kế (v2.5 thêm trả phòng RENTED → AVAILABLE)', () => {
     expect([...STATUS_TRANSITIONS].map((t) => `${t.from}>${t.to}`).sort()).toEqual([
       'DEPOSITED>AVAILABLE',
       'DEPOSITED>RENTED',
       'HELD>AVAILABLE',
       'HELD>DEPOSITED',
+      'RENTED>AVAILABLE',
     ]);
   });
 
@@ -25,7 +26,7 @@ describe('listing-hold.rules (RE.LISTING/API_Spec.md §2.2)', () => {
 
   describe('sourcesFor', () => {
     it.each([
-      ['AVAILABLE', ['HELD', 'DEPOSITED']],
+      ['AVAILABLE', ['HELD', 'DEPOSITED', 'RENTED']],
       ['DEPOSITED', ['HELD']],
       ['RENTED', ['DEPOSITED']],
     ] as const)('đích %s có nguồn %j', (target, sources) => {
@@ -42,7 +43,7 @@ describe('listing-hold.rules (RE.LISTING/API_Spec.md §2.2)', () => {
       ['HELD', 'RENTED', false],
       ['AVAILABLE', 'DEPOSITED', false],
       ['AVAILABLE', 'RENTED', false],
-      ['RENTED', 'AVAILABLE', false],
+      ['RENTED', 'AVAILABLE', true], // trả phòng (v2.5)
       ['RENTED', 'DEPOSITED', false],
       ['HIDDEN', 'AVAILABLE', false],
       ['DEPOSITED', 'DEPOSITED', false],

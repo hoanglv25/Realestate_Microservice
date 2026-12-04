@@ -2,6 +2,32 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v2.5] — 2026-12-04
+
+- **type:** MINOR
+- **author:** Claude (B yêu cầu và duyệt kế hoạch 2026-12-04; [cần xác nhận] A — task ngoài kế hoạch)
+- **summary:** API nội bộ đổi trạng thái nhận thêm cặp `RENTED → AVAILABLE` (trả phòng).
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md §2.2` (bảng chuyển) | Thêm |
+
+- **Cũ:** tin `RENTED` không có đường về `AVAILABLE`; gọi đích `AVAILABLE` → `409 LISTING_INVALID_STATUS`.
+- **Mới:** `RENTED → AVAILABLE` khi `held_by_deposit_id = depositId` (đúng đơn đang thuê), xóa `held_until`,
+  `held_by_deposit_id` như các đích `AVAILABLE` khác. Quy tắc idempotent §2.2 giữ nguyên.
+- **Lý do:** luồng trả phòng ở rental (`RE.DEPOSIT_LIFECYCLE` v1.4): người thuê rời đi thì phòng cho thuê lại được.
+
+### File design đã sửa
+
+- `API_Spec.md §2.2`; header 3 file v2.4 → v2.5
+
+### Ảnh hưởng
+
+- `listing-hold.rules.ts` (bảng `STATUS_TRANSITIONS`), test; `contracts/openapi/listing-internal.v1.yaml` (mô tả cặp mới).
+  Không đổi route, body, mã lỗi, DDL. Bên gọi duy nhất là rental.
+
 ## [v2.4] — 2026-12-02
 
 - **type:** MINOR

@@ -3,17 +3,21 @@ import { ConfigService } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { EnvVars } from '../config/env.validation';
+import { FavoritesController } from './controllers/favorites.controller';
 import { ListingsAdminController } from './controllers/listings.admin.controller';
 import { ListingsController } from './controllers/listings.controller';
 import { ListingsInternalController } from './controllers/listings.internal.controller';
 import { LocationsController } from './controllers/locations.controller';
+import { OwnersInternalController } from './controllers/owners.internal.controller';
 import { City } from './entities/city.entity';
 import { District } from './entities/district.entity';
 import { ListingImage } from './entities/listing-image.entity';
 import { Listing } from './entities/listing.entity';
 import { HOLD_RELEASE_CONFIG, HoldReleaseConfig, HoldReleaseJob } from './jobs/hold-release.job';
+import { FavoritesService } from './services/favorites.service';
 import { ListingCommandService } from './services/listing-command.service';
 import { ListingHoldService } from './services/listing-hold.service';
+import { OwnerRestrictionService } from './services/owner-restriction.service';
 import { ListingImageService } from './services/listing-image.service';
 import { ListingQueryService } from './services/listing-query.service';
 import { ListingReviewService } from './services/listing-review.service';
@@ -41,7 +45,9 @@ import { LocationQueryService } from './services/location-query.service';
     ListingsController,
     ListingsAdminController,
     ListingsInternalController,
+    OwnersInternalController,
     LocationsController,
+    FavoritesController,
   ],
   providers: [
     ListingPresenter,
@@ -51,6 +57,8 @@ import { LocationQueryService } from './services/location-query.service';
     ListingImageService,
     ListingHoldService,
     LocationQueryService,
+    FavoritesService,
+    OwnerRestrictionService,
     HoldReleaseJob,
     {
       provide: HOLD_RELEASE_CONFIG,

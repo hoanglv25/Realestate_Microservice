@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `src/messaging/` (từ `_template-nest`), `contracts/events/`, `infra/rabbitmq/definitions.json` |
 | **Quy ước** | `standards/coding-convention.md §4`, `standards/reliability-standard.md §2` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-01 — v1.3 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-04 — v1.4 |
 
 ## 1. Cấu trúc
 

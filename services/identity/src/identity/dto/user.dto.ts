@@ -30,9 +30,17 @@ export class UserDto {
   @ApiProperty({ format: 'date-time', example: '2026-11-06T10:00:00.000Z' })
   createdAt!: string;
 
+  @ApiProperty({
+    example: false,
+    description:
+      'true khi là Super Admin (được thêm/sửa/phân quyền/khóa/xóa tài khoản quản trị viên khác)',
+  })
+  isSuperAdmin!: boolean;
+
   /** Chỉ copy từng trường cần thiết (danh sách trắng), nên thêm cột nhạy cảm vào entity cũng không lộ ra API. */
   static from(
-    user: Pick<User, 'id' | 'email' | 'fullName' | 'role' | 'status' | 'phone' | 'createdAt'>,
+    user: Pick<User, 'id' | 'email' | 'fullName' | 'role' | 'status' | 'phone' | 'createdAt'> &
+      Partial<Pick<User, 'isSuperAdmin'>>,
   ): UserDto {
     return {
       id: user.id,
@@ -42,6 +50,7 @@ export class UserDto {
       status: user.status,
       phone: user.phone,
       createdAt: user.createdAt.toISOString(),
+      isSuperAdmin: user.role === 'ADMIN' && Boolean(user.isSuperAdmin),
     };
   }
 }

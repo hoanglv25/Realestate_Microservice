@@ -38,9 +38,11 @@ const recipients = (drafts: NotificationDraft[]): Who[] =>
 // Bảng §2 của API_Spec.md: người nhận (tên trường trong payload hoặc ADMIN), type, deepLink
 const TABLE: Array<[string, Array<string>, string, string[]]> = [
   ['identity.registered', ['userId'], 'WELCOME', ['/account']],
+  ['identity.profile-updated', [], 'WELCOME', []],
   ['rental.viewing-requested', ['ownerId'], 'VIEWING_REQUESTED', ['/viewings/:viewingId']],
   ['rental.viewing-responded', ['tenantId'], 'VIEWING_RESPONDED', ['/viewings/:viewingId']],
   ['rental.viewing-confirmed', ['ownerId'], 'VIEWING_CONFIRMED', ['/viewings/:viewingId']],
+  ['rental.viewing-cancel-requested', ['ownerId'], 'VIEWING_CANCELLED', ['/viewings/:viewingId']],
   // ví dụ trong contracts có reason = LISTING_DEPOSITED
   ['rental.viewing-cancelled', ['tenantId'], 'VIEWING_CANCELLED', ['/viewings/:viewingId']],
   ['rental.deposit-created', ['tenantId'], 'DEPOSIT_CREATED', ['/deposits/:depositId']],
@@ -71,6 +73,28 @@ const TABLE: Array<[string, Array<string>, string, string[]]> = [
   ],
   ['payment.withdrawal-completed', ['ownerId'], 'WITHDRAWAL_COMPLETED', ['/withdrawals']],
   ['payment.withdrawal-failed', ['ownerId'], 'WITHDRAWAL_FAILED', ['/withdrawals']],
+  ['rental.maintenance-created', ['ownerId'], 'MAINTENANCE_CREATED', ['/landlord/maintenance']],
+  ['rental.maintenance-confirmed', ['tenantId'], 'MAINTENANCE_CONFIRMED', ['/my-properties']],
+  ['rental.maintenance-completed', ['ownerId'], 'MAINTENANCE_COMPLETED', ['/landlord/maintenance']],
+  [
+    'rental.maintenance-reported',
+    ['ADMIN', 'ownerId'],
+    'MAINTENANCE_REPORTED',
+    ['/admin/maintenance', '/landlord/maintenance'],
+  ],
+  [
+    'rental.maintenance-resolved',
+    ['tenantId', 'ownerId'],
+    'MAINTENANCE_RESOLVED',
+    ['/my-properties', '/landlord/maintenance'],
+  ],
+  [
+    'rental.move-out-requested',
+    ['ownerId'],
+    'MOVE_OUT_REQUESTED',
+    ['/landlord/rooms?id=:listingId'],
+  ],
+  ['rental.moved-out', ['tenantId'], 'MOVED_OUT', ['/my-properties']],
 ];
 
 /** `/deposits/:depositId` → `/deposits/<giá trị trong payload>`. */
@@ -78,7 +102,7 @@ const fill = (link: string, p: Payload): string =>
   link.replace(/:([A-Za-z]+)/g, (_, k: string) => String(p[k]));
 
 describe('message-templates (test 1)', () => {
-  it('xử lý đúng 18 loại sự kiện, khớp danh sách ví dụ trong contracts/events/examples', () => {
+  it('xử lý đúng 27 loại sự kiện, khớp danh sách ví dụ trong contracts/events/examples', () => {
     const contractTypes = readdirSync(EXAMPLES_DIR)
       .map((f) => f.replace(/\.v1\.json$/, ''))
       .sort();

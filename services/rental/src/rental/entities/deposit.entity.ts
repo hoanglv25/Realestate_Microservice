@@ -102,6 +102,14 @@ export class Deposit {
   @Column({ name: 'cancelled_reason', type: 'varchar', length: 200, nullable: true })
   cancelledReason!: string | null;
 
+  /** Người thuê yêu cầu trả phòng (v1.4 route 8); hủy (route 9) thì về `null`. Mốc, không phải trạng thái. */
+  @Column({ name: 'move_out_requested_at', type: 'timestamptz', nullable: true })
+  moveOutRequestedAt!: Date | null;
+
+  /** Chủ trọ xác nhận đã trả phòng (v1.4 route 10); tin về `AVAILABLE`, trạng thái tiền giữ nguyên. */
+  @Column({ name: 'moved_out_at', type: 'timestamptz', nullable: true })
+  movedOutAt!: Date | null;
+
   /** Trạng thái listing cần đồng bộ (A8); `listing_synced_at = null` = chưa đẩy sang listing. */
   @Column({ name: 'listing_target_status', type: 'varchar', length: 20, nullable: true })
   listingTargetStatus!: string | null;

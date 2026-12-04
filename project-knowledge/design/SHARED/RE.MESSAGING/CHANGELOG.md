@@ -2,6 +2,28 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v1.4] — 2026-12-04
+
+- **type:** MINOR
+- **author:** Claude (B yêu cầu và duyệt kế hoạch 2026-12-04; [cần xác nhận] A — task ngoài kế hoạch)
+- **summary:** Danh mục sự kiện thêm `rental.move-out-requested`, `rental.moved-out` (luồng trả phòng, `RE.DEPOSIT_LIFECYCLE` v1.4).
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md §3` (bảng danh mục sự kiện) | Thêm |
+
+- **Lý do:** báo chủ trọ khi người thuê yêu cầu trả phòng, báo người thuê khi chủ trọ xác nhận. Routing key `rental.*` đã bind cho notification, không đổi topology.
+
+### File design đã sửa
+
+- `API_Spec.md §3`; header 3 file v1.3 → v1.4
+
+### Ảnh hưởng
+
+- `contracts/events/`: 2 schema + 2 example. notification: `message-templates.ts`, `payload-rules.ts`.
+
 ## [v1.3] — 2026-12-01
 
 - **type:** MINOR

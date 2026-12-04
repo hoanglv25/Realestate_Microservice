@@ -21,7 +21,14 @@ export type NotificationType =
   | 'LATE_PAYMENT'
   | 'WITHDRAWAL_REQUESTED'
   | 'WITHDRAWAL_COMPLETED'
-  | 'WITHDRAWAL_FAILED';
+  | 'WITHDRAWAL_FAILED'
+  | 'MAINTENANCE_CREATED'
+  | 'MAINTENANCE_CONFIRMED'
+  | 'MAINTENANCE_COMPLETED'
+  | 'MAINTENANCE_REPORTED'
+  | 'MAINTENANCE_RESOLVED'
+  | 'MOVE_OUT_REQUESTED'
+  | 'MOVED_OUT';
 
 /** Thông báo chưa lưu: gửi một người (`userId`) hoặc theo vai trò (`recipientRole = 'ADMIN'`, `userId = null`). */
 export interface NotificationDraft {
@@ -50,6 +57,8 @@ const DATA_KEYS = [
   'viewingId',
   'withdrawalId',
   'refundRequestId',
+  'requestId',
+  'reportId',
 ] as const;
 
 const vnd = new Intl.NumberFormat('vi-VN');
@@ -76,6 +85,7 @@ const TEMPLATES: Record<string, Template> = {
       deepLink: '/account',
     },
   ],
+  'identity.profile-updated': () => [],
   'rental.viewing-requested': (p) => [
     {
       to: user(p, 'ownerId'),
@@ -85,12 +95,48 @@ const TEMPLATES: Record<string, Template> = {
       deepLink: viewingLink(p),
     },
   ],
-  'rental.viewing-responded': (p) => [
+  'rental.viewing-responded': (p) => {
+    const decision = String(p.decision ?? 'DECLINED');
+    if (decision === 'ACCEPTED') {
+      return [
+        {
+          to: user(p, 'tenantId'),
+          type: 'VIEWING_RESPONDED',
+          title: 'Chủ trọ đã xác nhận lịch hẹn',
+          body: 'Chủ trọ đã xác nhận lịch xem nhà của bạn. Trạng thái hiện tại: Đã đặt lịch hẹn.',
+          deepLink: viewingLink(p),
+        },
+      ];
+    }
+    if (decision === 'CANCEL_APPROVED') {
+      return [
+        {
+          to: user(p, 'tenantId'),
+          type: 'VIEWING_CANCELLED',
+          title: 'Chủ trọ đã xác nhận hủy lịch hẹn',
+          body: 'Yêu cầu hủy lịch xem nhà của bạn đã được chủ trọ xác nhận.',
+          deepLink: viewingLink(p),
+        },
+      ];
+    }
+    const reason =
+      typeof p.reason === 'string' && p.reason.trim() ? ` Lý do: ${p.reason.trim()}` : '';
+    return [
+      {
+        to: user(p, 'tenantId'),
+        type: 'VIEWING_RESPONDED',
+        title: 'Chủ trọ đã từ chối lịch xem',
+        body: `Chủ trọ đã từ chối yêu cầu xem nhà của bạn.${reason}`,
+        deepLink: viewingLink(p),
+      },
+    ];
+  },
+  'rental.viewing-cancel-requested': (p) => [
     {
-      to: user(p, 'tenantId'),
-      type: 'VIEWING_RESPONDED',
-      title: 'Chủ trọ đã từ chối lịch xem',
-      body: 'Chủ trọ đã từ chối yêu cầu xem nhà của bạn. Bạn có thể tìm phòng khác.',
+      to: user(p, 'ownerId'),
+      type: 'VIEWING_CANCELLED',
+      title: 'Người thuê yêu cầu hủy lịch hẹn',
+      body: 'Người thuê muốn hủy lịch xem nhà đã được xác nhận. Hãy vào mục Lịch xem để xác nhận hủy.',
       deepLink: viewingLink(p),
     },
   ],
@@ -257,9 +303,101 @@ const TEMPLATES: Record<string, Template> = {
       deepLink: '/withdrawals',
     },
   ],
+  'rental.maintenance-created': (p) => [
+    {
+      to: user(p, 'ownerId'),
+      type: 'MAINTENANCE_CREATED',
+      title: 'Có yêu cầu báo sự cố / sửa chữa mới',
+      body: 'Người thuê vừa gửi yêu cầu sửa chữa cho căn phòng đang thuê. Hãy kiểm tra và xác nhận lịch thợ.',
+      deepLink: '/landlord/maintenance',
+    },
+  ],
+  'rental.maintenance-confirmed': (p) => [
+    {
+      to: user(p, 'tenantId'),
+      type: 'MAINTENANCE_CONFIRMED',
+      title: 'Chủ trọ đã xác nhận yêu cầu sửa chữa',
+      body: 'Chủ trọ đã tiếp nhận yêu cầu bảo trì của bạn. Trạng thái đã chuyển sang Đợi sửa chữa.',
+      deepLink: '/my-properties',
+    },
+  ],
+  'rental.maintenance-completed': (p) => [
+    {
+      to: user(p, 'ownerId'),
+      type: 'MAINTENANCE_COMPLETED',
+      title: 'Người thuê xác nhận đã sửa xong',
+      body: 'Yêu cầu bảo trì đã được người thuê xác nhận hoàn tất.',
+      deepLink: '/landlord/maintenance',
+    },
+  ],
+  'rental.maintenance-reported': (p) => [
+    {
+      to: ADMIN,
+      type: 'MAINTENANCE_REPORTED',
+      title: 'Có báo cáo chủ trọ không sửa chữa',
+      body: `Người thuê phản hồi: ${String(p.reason ?? '')}`,
+      deepLink: '/admin/maintenance',
+    },
+    {
+      to: user(p, 'ownerId'),
+      type: 'MAINTENANCE_REPORTED',
+      title: 'Yêu cầu bảo trì bị người thuê báo cáo Admin',
+      body: `Lý do: ${String(p.reason ?? '')}. Quản trị viên sẽ xem xét xử lý.`,
+      deepLink: '/landlord/maintenance',
+    },
+  ],
+  'rental.maintenance-resolved': (p) => {
+    const action = String(p.penaltyAction ?? 'NONE');
+    const note = String(p.adminNote ?? '');
+    const landlordTitle =
+      action === 'LOCK_ACCOUNT'
+        ? 'Tài khoản bị khóa do vi phạm bảo trì'
+        : action === 'WARNING'
+          ? 'Cảnh cáo chính thức về vi phạm bảo trì'
+          : 'Báo cáo bảo trì đã được quản trị viên xem xét';
+    const tenantTitle =
+      action === 'NONE'
+        ? 'Quản trị viên đã phản hồi báo cáo bảo trì'
+        : 'Quản trị viên đã xử phạt chủ trọ theo báo cáo của bạn';
+    return [
+      {
+        to: user(p, 'tenantId'),
+        type: 'MAINTENANCE_RESOLVED',
+        title: tenantTitle,
+        body: `Kết luận: ${note}`,
+        deepLink: '/my-properties',
+      },
+      {
+        to: user(p, 'ownerId'),
+        type: 'MAINTENANCE_RESOLVED',
+        title: landlordTitle,
+        body: `Ghi chú từ Admin: ${note}`,
+        deepLink: '/landlord/maintenance',
+      },
+    ];
+  },
+  // Trả phòng (RE.DEPOSIT_LIFECYCLE v1.4)
+  'rental.move-out-requested': (p) => [
+    {
+      to: user(p, 'ownerId'),
+      type: 'MOVE_OUT_REQUESTED',
+      title: 'Người thuê yêu cầu trả phòng',
+      body: `Người thuê phòng "${String(p.listingTitle ?? '')}" muốn trả phòng. Hãy kiểm tra phòng rồi xác nhận để mở cho thuê lại.`,
+      deepLink: `/landlord/rooms?id=${String(p.listingId)}`,
+    },
+  ],
+  'rental.moved-out': (p) => [
+    {
+      to: user(p, 'tenantId'),
+      type: 'MOVED_OUT',
+      title: 'Chủ trọ đã xác nhận trả phòng',
+      body: `Bạn đã trả phòng "${String(p.listingTitle ?? '')}". Cảm ơn bạn đã sử dụng dịch vụ.`,
+      deepLink: '/my-properties',
+    },
+  ],
 };
 
-/** 18 loại sự kiện notification nghe (`API_Spec.md §2`; queue `notification.events`). */
+/** 27 loại sự kiện notification nghe (`API_Spec.md §2`; queue `notification.events`). */
 export const HANDLED_EVENT_TYPES: readonly string[] = Object.keys(TEMPLATES);
 
 /** Hàm thuần: một sự kiện -> các thông báo cần tạo. Loại không xử lý hoặc payload sai quy tắc (`payload-rules.ts`) -> DLQ. */

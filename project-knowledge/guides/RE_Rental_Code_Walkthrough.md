@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-25 (T3.5: vòng đời đơn — route 1–7, `withdrawal-eligibility`, `AutoReleaseJob`, `DeadlineJob`, job (c), 3 sự kiện) |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-25 (T3.5: vòng đời đơn — route 1–7, `withdrawal-eligibility`, `AutoReleaseJob`, `DeadlineJob`, job (c), 3 sự kiện); Đỗ Trung Thành — 2026-12-04 (`RE.DEPOSIT_LIFECYCLE` v1.4: trả phòng — route 8–10, 2 mốc, chặn khi còn bảo trì mở, 2 sự kiện) |
 | **Thành phần** | `services/rental/` (cổng 3003); phần chép từ `services/_template-nest/` ghi rõ ở §3.3 |
 | **Task** | `T3.2` (khung, lịch xem, saga luồng thành công), `T3.3` (bù trừ, đối soát, đồng bộ listing; C20), `T3.4b` (hết hạn giữ chỗ, BR-09), `T3.5` (vòng đời đơn: BR-11, 12, 13, 15, 16, 18, 19); `implementation/PHASE-3.md` |
 | **Thiết kế** | `design/RENTAL/RE.DEPOSIT_SAGA/` (v1.4), `design/RENTAL/RE.VIEWING/` (v1.1), `design/RENTAL/RE.DEPOSIT_LIFECYCLE/` (v1.2), ADR-0004 |
@@ -102,6 +102,26 @@ sequenceDiagram
     end
 ```
 
+Trả phòng (`RE.DEPOSIT_LIFECYCLE` v1.4) — mốc trên đơn, không đổi trạng thái tiền:
+
+```mermaid
+sequenceDiagram
+    participant T as Người thuê
+    participant O as Chủ trọ
+    participant R as rental
+    participant L as listing
+    T->>R: POST /deposits/:id/move-out-request
+    R->>R: còn bảo trì mở? → 409 RENTAL_MOVE_OUT_MAINTENANCE_OPEN
+    R->>R: BEGIN; UPDATE move_out_requested_at WHERE status IN (RELEASED, WITHDRAWN) AND chưa yêu cầu AND chưa trả; outbox move-out-requested; COMMIT
+    opt đổi ý (chủ trọ chưa xác nhận)
+      T->>R: DELETE /deposits/:id/move-out-request → move_out_requested_at = NULL
+    end
+    O->>R: POST /deposits/:id/confirm-move-out
+    R->>R: kiểm bảo trì mở lần nữa
+    R->>R: BEGIN; UPDATE moved_out_at, đích AVAILABLE WHERE đã yêu cầu AND chưa trả; outbox moved-out; COMMIT
+    R->>L: PUT status AVAILABLE (RENTED → AVAILABLE; lỗi → job (b))
+```
+
 ## 2. Cây thư mục
 
 ```text
@@ -157,12 +177,12 @@ services/rental/
 | `controllers/viewings.controller.ts` | 5 route lịch xem | `ViewingService` | `:id` qua `createUuidParamPipe` |
 | `dto/deposit.dto.ts`, `dto/viewing.dto.ts` | Body chỉ có `listingId` (trường lạ như `amountVnd` → 400); view lịch xem | Controller | `note` cắt khoảng trắng, ≤ 500 |
 | `entities/*.ts` | `deposits` (đủ cột DDL, kể cả vòng đời đơn), `saga_log`, `viewings` | TypeORM | Tiền `bigint` → number qua `bigintToNumber` |
-| `errors/rental.errors.ts` | Mã `RENTAL_*` (T3.5 thêm `RENTAL_REFUND_WINDOW_CLOSED`, `RENTAL_REFUND_PENDING`, `RENTAL_NOT_HANDED_OVER`; `depositNotFound`, `depositInvalidTransition`, `depositForbidden`); `LISTING_NOT_AVAILABLE`/`LISTING_NOT_FOUND` khi rental tự kết luận từ bản chụp; `isUniqueViolation` | Service | Catalog `RE.DEPOSIT_LIFECYCLE/API_Spec §5` |
-| `domain/deposit-state.ts` (T3.5) | `canTransition(from, to, actor)` đúng 10 dòng bảng `RE.BUSINESS_RULES §5`; `allowedActions(d, user, now)`: `CONFIRM_MOVE_IN`, `REQUEST_REFUND` (còn hạn), `ACKNOWLEDGE` (chủ tin, đã bàn giao, chưa xác nhận), `HAND_OVER` (admin, `PAID`/`RELEASED` chưa bàn giao) | `DepositDto.from`, `DepositLifecycleService` | Hàm thuần; không thay chống đua (vẫn `UPDATE ... WHERE`) |
+| `errors/rental.errors.ts` | Mã `RENTAL_*` (T3.5 thêm `RENTAL_REFUND_WINDOW_CLOSED`, `RENTAL_REFUND_PENDING`, `RENTAL_NOT_HANDED_OVER`; v1.4 thêm `RENTAL_MOVE_OUT_MAINTENANCE_OPEN` 409; `depositNotFound`, `depositInvalidTransition`, `depositForbidden`); `LISTING_NOT_AVAILABLE`/`LISTING_NOT_FOUND` khi rental tự kết luận từ bản chụp; `isUniqueViolation` | Service | Catalog `RE.DEPOSIT_LIFECYCLE/API_Spec §5` |
+| `domain/deposit-state.ts` (T3.5) | `canTransition(from, to, actor)` đúng 10 dòng bảng `RE.BUSINESS_RULES §5`; `allowedActions(d, user, now)`: `CONFIRM_MOVE_IN`, `REQUEST_REFUND` (còn hạn), `ACKNOWLEDGE` (chủ tin, đã bàn giao, chưa xác nhận), `HAND_OVER` (admin, `PAID`/`RELEASED` chưa bàn giao); v1.4: `RENTED_DEPOSIT_STATUSES` + `isRented`, `REQUEST_MOVE_OUT`/`CANCEL_MOVE_OUT` (người thuê chủ đơn, đơn đang ở phòng chưa trả, theo có/không `moveOutRequestedAt`), `CONFIRM_MOVE_OUT` (chủ tin, đã có yêu cầu) | `DepositDto.from`, `DepositLifecycleService` | Hàm thuần; không thay chống đua (vẫn `UPDATE ... WHERE`) |
 | `services/deposit-query.service.ts` (T3.5) | Route 1 (`findMine`: người thuê đơn mình; chủ trọ đơn đã xác nhận hoặc `REFUNDED`), 2 (`findOne`: `404` → `403` theo `canView`), 5 (`adminList`: mặc định `PAID` chưa bàn giao) | `DepositsController`, `DepositsAdminController` | `canView`: admin; người thuê chủ đơn; chủ tin khi đã bàn giao hoặc `REFUNDED` (B2) |
-| `services/deposit-lifecycle.service.ts` (T3.5) | Route 3 `confirmMoveIn`, 4 `requestRefund`, 6 `handOver` (+ `audit_log`), 7 `acknowledge`, `withdrawalEligibility` | 3 controller | `404` → `403` → `409`; `UPDATE ... WHERE` trạng thái cũ, 0 dòng → `409`; gọi payment/listing **ngoài** transaction |
-| `dto/deposit.dto.ts` (T3.5) | `ListDepositsQuery` (phân trang + `status`), `DepositDto.from` (danh sách trắng; link thanh toán chỉ cho người thuê khi `PENDING_PAYMENT`), `WithdrawalEligibilityDto` | Service | |
-| `controllers/deposits.controller.ts` | `POST /deposits` (saga); T3.5: `GET mine`, `GET :id`, `POST :id/confirm-move-in`, `POST :id/refund-request` (`@Idempotent()`), `POST :id/acknowledge` | Saga, query, lifecycle | `GET mine` khai trước `GET :id` |
+| `services/deposit-lifecycle.service.ts` (T3.5) | Route 3 `confirmMoveIn`, 4 `requestRefund`, 6 `handOver` (+ `audit_log`), 7 `acknowledge`, `withdrawalEligibility`; v1.4: route 8 `requestMoveOut`, 9 `cancelMoveOut`, 10 `confirmMoveOut`, `assertNoOpenMaintenance` (1 truy vấn `maintenance_requests ... status = ANY($2) LIMIT 1`) | 3 controller | `404` → `403` → `409`; `UPDATE ... WHERE` trạng thái cũ, 0 dòng → đọc lại: bên kia làm cùng việc → `200` bản đã ghi, khác → `409`; gọi payment/listing **ngoài** transaction |
+| `dto/deposit.dto.ts` (T3.5) | `ListDepositsQuery` (phân trang + `status`), `DepositDto.from` (danh sách trắng; v1.4 thêm `moveOutRequestedAt`, `movedOutAt`; link thanh toán chỉ cho người thuê khi `PENDING_PAYMENT`), `WithdrawalEligibilityDto` | Service | |
+| `controllers/deposits.controller.ts` | `POST /deposits` (saga); T3.5: `GET mine`, `GET :id`, `POST :id/confirm-move-in`, `POST :id/refund-request` (`@Idempotent()`), `POST :id/acknowledge`; v1.4: `POST`/`DELETE :id/move-out-request` (TENANT), `POST :id/confirm-move-out` (LANDLORD) | Saga, query, lifecycle | `GET mine` khai trước `GET :id` |
 | `controllers/deposits.admin.controller.ts` (T3.5) | `GET /admin/deposits`, `POST /admin/deposits/:id/hand-over`; `@Roles('ADMIN')` cấp lớp | Query, lifecycle | Gateway đã định tuyến `/api/v1/admin/deposits/*` mức admin |
 | `controllers/deposits.internal.controller.ts` (T3.5) | `GET /internal/deposits/:id/withdrawal-eligibility`; `@InternalApi('payment')` (T1.6, ADR-0017), `@ApiExcludeController()` | payment (S4) | Khớp `rental-internal.v1.yaml` (test kiểm bằng `expectResponseMatchesOpenApi`) |
 | `entities/audit-log.entity.ts` (T3.5) | Bảng `audit_log` (B12): `HAND_OVER` trên `DEPOSIT`, `before`/`after` jsonb, `correlation_id` | `handOver` | Ghi cùng transaction với mốc bàn giao |
@@ -232,6 +252,9 @@ services/rental/
 | Test E7 có thêm khe đua cố định | Chạy đồng thời ngẫu nhiên gần như không bao giờ trúng khe giữa "đọc" và "ghi" (đã thử: bỏ điều kiện vẫn xanh) | Chỉ chạy ngẫu nhiên nhiều lần | T3.5 |
 | `payment.refunded` chỉ đặt đích `AVAILABLE`; route 3, `AutoReleaseJob` đẩy `RENTED` ngay | Handler nằm trong transaction inbox, không gọi HTTP; route và job thì gọi được | Đẩy ngay trong handler | A duyệt B5 |
 | `DeadlineJob` đánh dấu `release_reminded_at` trong cùng transaction với outbox | Đúng một nhắc mỗi đơn dù job chạy lại | Nhắc theo khoảng thời gian (dễ trùng hoặc sót) | A duyệt B6 |
+| Trả phòng là **mốc** (`move_out_requested_at`, `moved_out_at`), không phải trạng thái đơn mới | Trạng thái đơn là trạng thái tiền: chủ trọ vẫn rút được, `withdrawal-eligibility`, ví không phải biết trả phòng; giống bàn giao là mốc | Thêm trạng thái `MOVED_OUT` (phải sửa máy trạng thái, payment, mọi bộ lọc) | v1.4, B chốt 2026-12-04 |
+| Kiểm bảo trì mở ở cả yêu cầu và xác nhận, ngoài transaction | Q1: phòng phải hết việc sửa mới trả được; người thuê đã yêu cầu trả thì không tạo bảo trì mới, nên khe đua chỉ còn với yêu cầu tạo đúng lúc — chủ trọ kiểm lại lúc xác nhận | Khóa dòng `maintenance_requests` | v1.4 |
+| Tin về `AVAILABLE` theo cơ chế đồng bộ có sẵn (`listing_target_status` + job (b)) | Listing sập lúc xác nhận thì đơn vẫn ghi xong, job đẩy lại; không viết đường gọi mới | Gọi listing trong transaction | v1.4 |
 | `isRentalEnabled` đòi cả DB, Redis, RabbitMQ | Thiếu một trong ba thì saga, idempotency hoặc consumer không chạy được | Chỉ đòi DB | |
 
 ## 5. Câu hỏi vấn đáp
@@ -258,6 +281,9 @@ services/rental/
 | Vì sao chủ trọ chưa thấy đơn ngay khi khách trả tiền? | BR-11: đơn chỉ vào danh sách của chủ trọ sau khi quản trị viên bàn giao và chủ trọ xác nhận; bàn giao ghi `audit_log` | Test 12, 14a |
 | Chủ trọ rút được tiền khi nào? | Đơn `RELEASED` có đủ hai mốc; hoặc đơn `REFUNDED` (phần còn lại 30%) không cần mốc; payment hỏi rental qua `withdrawal-eligibility` | Test 13, 13a |
 | Nhắc giải ngân có bị gửi hai lần không? | Không: `UPDATE release_reminded_at ... WHERE release_reminded_at IS NULL` cùng transaction với outbox | Test 15 |
+| Người thuê trả phòng thế nào? | Bấm Trả phòng (route 8) → chủ trọ nhận thông báo → kiểm phòng, bấm Xác nhận (route 10) → tin `RENTED → AVAILABLE`, người khác đặt cọc được. Tiền cọc không đổi | v1.4 |
+| Còn yêu cầu sửa chữa chưa xong mà bấm trả phòng? | `409 RENTAL_MOVE_OUT_MAINTENANCE_OPEN`, cả lúc yêu cầu lẫn lúc chủ trọ xác nhận | Q1 |
+| Người thuê hủy đúng lúc chủ trọ xác nhận? | Hai `UPDATE` có điều kiện `moved_out_at IS NULL`/`move_out_requested_at IS NOT NULL`; một bên đổi 0 dòng, đọc lại: hủy thua → `409`, xác nhận thua → `409` | Spec route 9, 10 |
 | Đơn vừa `PAID` giữa lúc job hủy link và ghi `EXPIRED`? | `UPDATE ... WHERE status='PENDING_PAYMENT'` đổi 0 dòng → job dừng, không phát sự kiện, không nhả chỗ | B7 |
 
 ## 6. Hạn chế đã biết
@@ -275,4 +301,6 @@ services/rental/
 | Job dừng quá mốc tự giải ngân thì không nhắc | `DeadlineJob` chỉ chọn `auto_release_at > now()`; đơn đã quá thì giải ngân luôn | Chấp nhận |
 | `refunded_at`, `withdrawn_at` lấy theo `occurredAt` của sự kiện | Payload không có thời điểm riêng | Chấp nhận |
 | Một bản sao rental | `SagaReconcileJob`, `HoldExpiryJob`, `AutoReleaseJob`, `DeadlineJob` không chống chạy song song giữa nhiều bản sao (không `SKIP LOCKED`); mọi thay đổi là `UPDATE ... WHERE` trạng thái nên chạy trùng vẫn an toàn | Chốt 2026-11-16 |
+| Trả phòng chỉ có unit test (v1.4) | Chưa có infra-spec chạy Postgres thật cho route 8–10 | Thêm vào `deposit-lifecycle.infra-spec` khi có thời gian |
+| Danh sách đơn của chủ trọ (route 1) chỉ có đơn đã xác nhận | Đơn chủ trọ chưa xác nhận mà người thuê đã ở (tự giải ngân) thì chủ trọ phải xác nhận đơn trước mới thấy nút trả phòng | Chấp nhận, như BR-11 |
 | Test hạ tầng viết sau code (T3.3, T3.4b, T3.5) | TDD chưa trọn ở tầng infra (unit vẫn đỏ trước, xanh sau); bù: cố ý bỏ hủy lịch xem và điều kiện `PENDING_PAYMENT` trong handler → 2 test đỏ | tech-debt #21 |

@@ -156,6 +156,7 @@ describe('AuthService.register', () => {
       status: 'PENDING_VERIFICATION',
       phone: null,
       createdAt: '2026-11-06T10:00:00.000Z',
+      isSuperAdmin: false,
     });
     expect(result).not.toHaveProperty('passwordHash');
   });

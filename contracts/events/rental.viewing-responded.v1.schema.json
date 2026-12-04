@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://realestate.local/contracts/events/rental.viewing-responded.v1.schema.json",
   "title": "rental.viewing-responded",
-  "description": "ViewingResponded: chủ trọ từ chối yêu cầu xem (không có bước đồng ý, chốt 2026-11-16)",
+  "description": "ViewingResponded: chủ trọ xác nhận lịch hẹn (ACCEPTED), từ chối kèm lý do (DECLINED), hoặc xác nhận hủy (CANCEL_APPROVED)",
   "x-producer": "rental",
   "allOf": [
     {
@@ -26,27 +26,26 @@
       "properties": {
         "viewingId": {
           "type": "string",
-          "format": "uuid",
-          "description": "Lịch xem (rental sở hữu)"
+          "format": "uuid"
         },
         "listingId": {
           "type": "string",
-          "format": "uuid",
-          "description": "Tin đăng (listing sở hữu)"
+          "format": "uuid"
         },
         "tenantId": {
           "type": "string",
-          "format": "uuid",
-          "description": "Người thuê (identity)"
+          "format": "uuid"
         },
         "ownerId": {
           "type": "string",
-          "format": "uuid",
-          "description": "Chủ trọ (identity)"
+          "format": "uuid"
         },
         "decision": {
-          "enum": ["DECLINED"],
-          "description": "Trạng thái lịch xem sau phản hồi; chỉ còn DECLINED"
+          "enum": ["ACCEPTED", "DECLINED", "CANCEL_APPROVED"]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 500
         }
       }
     }

@@ -2,6 +2,37 @@
 
 > Tạo ở lần sửa đầu tiên sau baseline v1.0 (`standards/design-standards.md §9`). Mục mới lên đầu, không sửa mục cũ.
 
+## [v1.4] — 2026-12-04
+
+- **type:** MINOR
+- **author:** Claude (B yêu cầu và duyệt kế hoạch 2026-12-04; [cần xác nhận] A — task ngoài kế hoạch)
+- **summary:** Thêm luồng trả phòng: người thuê yêu cầu, chủ trọ xác nhận, tin `RENTED → AVAILABLE`. Không đổi trạng thái tiền của đơn.
+
+### Thay đổi
+
+| # | Vị trí | Loại |
+|---|---|---|
+| 1 | `API_Spec.md` §1: route 8, 9, 10; thứ tự kiểm tra; mục "Trả phòng" trong phần chốt | Thêm |
+| 2 | `API_Spec.md` §3 (listing `AVAILABLE` sau trả phòng), §4 (2 sự kiện phát), §5 (mã lỗi), §7 (2 cột) | Thêm |
+
+- **Cũ:** đơn `RELEASED`/`WITHDRAWN` giữ tin `RENTED` mãi, không có đường cho thuê lại.
+- **Mới:** `POST/DELETE /deposits/:id/move-out-request` (người thuê), `POST /deposits/:id/confirm-move-out` (chủ tin);
+  cột `move_out_requested_at`, `moved_out_at`; `allowedActions` thêm `REQUEST_MOVE_OUT`, `CANCEL_MOVE_OUT`,
+  `CONFIRM_MOVE_OUT`; mã `409 RENTAL_MOVE_OUT_MAINTENANCE_OPEN`; sự kiện `rental.move-out-requested`, `rental.moved-out`.
+- **Lý do:** B cần hoàn thiện vòng đời thuê cho demo (người thuê rời đi thì phòng cho thuê lại được). Chặn trả phòng khi
+  còn bảo trì mở theo chốt của B: phòng phải hết việc sửa chữa mới được trả.
+
+### File design đã sửa
+
+- `API_Spec.md` §1, §3, §4, §5, §7
+- Header 3 file: v1.3 → v1.4
+- Liên quan: `RE.LISTING/API_Spec.md §2.2` (cặp `RENTED → AVAILABLE`), `RE.MESSAGING/API_Spec.md §3`, `RE.NOTIFICATION/API_Spec.md §2`
+
+### Ảnh hưởng
+
+- rental: migration, entity, `deposit-state.ts`, `DepositLifecycleService`, controller, DTO, lỗi, bảo trì (chặn tạo mới).
+- listing: bảng chuyển trạng thái. notification: 2 mẫu thông báo. `contracts/`: listing-internal, 2 schema sự kiện.
+
 ## [v1.3] — 2026-11-28
 
 - **type:** PATCH

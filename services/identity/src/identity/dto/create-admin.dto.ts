@@ -1,5 +1,5 @@
-import { ApiProperty, PickType } from '@nestjs/swagger';
-import { IsString, MaxLength, MinLength } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import { IsBoolean, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { ADMIN_PASSWORD_MIN_LENGTH } from '../seed/seed-admin';
 import { PASSWORD_MAX_LENGTH, RegisterDto } from './register.dto';
 
@@ -20,4 +20,13 @@ export class CreateAdminDto extends PickType(RegisterDto, ['email', 'fullName', 
   @MinLength(ADMIN_PASSWORD_MIN_LENGTH)
   @MaxLength(PASSWORD_MAX_LENGTH)
   password!: string;
+
+  @ApiPropertyOptional({
+    example: false,
+    default: false,
+    description: 'Cấp quyền Super Admin (được phép thêm/sửa/khóa/xóa nhân viên quản trị khác)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  isSuperAdmin?: boolean;
 }

@@ -10,6 +10,7 @@ export const ListingError = {
   ALREADY_REVIEWED: 'LISTING_ALREADY_REVIEWED', // 409
   IMAGE_INVALID: 'LISTING_IMAGE_INVALID', // 400
   IMAGE_LIMIT_REACHED: 'LISTING_IMAGE_LIMIT_REACHED', // 409
+  OWNER_RESTRICTED: 'LISTING_OWNER_RESTRICTED', // 403 (cảnh cáo bảo trì, 2026-12-03)
 } as const;
 
 export const listingNotFound = (): AppException =>
@@ -35,6 +36,13 @@ export const listingImageInvalid = (reason: string): AppException =>
   new AppException(ListingError.IMAGE_INVALID, 'Ảnh không hợp lệ hoặc vượt kích thước', 400, {
     reason,
   });
+
+export const listingOwnerRestricted = (): AppException =>
+  new AppException(
+    ListingError.OWNER_RESTRICTED,
+    'Bạn đang bị cảnh cáo vì chưa xử lý yêu cầu sửa chữa. Hoàn tất sửa chữa để đăng tin tiếp',
+    403,
+  );
 
 export const listingImageLimitReached = (max: number): AppException =>
   new AppException(ListingError.IMAGE_LIMIT_REACHED, `Tin đã đủ ${max} ảnh`, 409);

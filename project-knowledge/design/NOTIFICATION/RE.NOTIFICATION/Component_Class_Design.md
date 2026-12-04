@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/notification/src/notification/` |
 | **Quy ước** | `standards/coding-convention.md`, `design/SHARED/RE.MESSAGING/` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-01 — v1.4 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-04 — v1.5 |
 
 ## 1. Cấu trúc
 

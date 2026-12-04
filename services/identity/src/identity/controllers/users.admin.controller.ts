@@ -31,7 +31,7 @@ import type { Paginated } from '../../common/response/response-meta';
 import { CreateAdminDto } from '../dto/create-admin.dto';
 import { ListUsersQuery } from '../dto/list-users.query';
 import { LockUserDto } from '../dto/lock-user.dto';
-import { UpdateProfileDto } from '../dto/update-profile.dto';
+import { UpdateAdminDto } from '../dto/update-admin.dto';
 import { UserDto } from '../dto/user.dto';
 import { UserAdminService } from '../services/user-admin.service';
 
@@ -79,10 +79,16 @@ export class UsersAdminController {
   })
   @ApiEnvelope(UserDto)
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
-  @ApiForbiddenResponse({ type: ErrorResponseDto, description: 'FORBIDDEN_ROLE' })
+  @ApiForbiddenResponse({
+    type: ErrorResponseDto,
+    description: 'FORBIDDEN_ROLE, IDENTITY_SUPER_ADMIN_REQUIRED',
+  })
   @ApiNotFoundResponse({ type: ErrorResponseDto, description: 'IDENTITY_USER_NOT_FOUND' })
-  unlock(@Param('id', createUuidParamPipe('id')) id: string): Promise<UserDto> {
-    return this.admin.unlock(id);
+  unlock(
+    @CurrentUser('sub') adminId: string,
+    @Param('id', createUuidParamPipe('id')) id: string,
+  ): Promise<UserDto> {
+    return this.admin.unlock(adminId, id);
   }
 
   @Post()
@@ -106,32 +112,41 @@ export class UsersAdminController {
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Sửa họ tên, số điện thoại của tài khoản quản trị viên' })
+  @ApiOperation({
+    summary: 'Sửa họ tên, số điện thoại hoặc quyền Super Admin của tài khoản quản trị viên',
+  })
   @ApiEnvelope(UserDto)
   @ApiBadRequestResponse({ type: ErrorResponseDto, description: 'VALIDATION_FAILED' })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
-  @ApiForbiddenResponse({ type: ErrorResponseDto, description: 'FORBIDDEN_ROLE' })
+  @ApiForbiddenResponse({
+    type: ErrorResponseDto,
+    description: 'FORBIDDEN_ROLE, IDENTITY_SUPER_ADMIN_REQUIRED',
+  })
   @ApiNotFoundResponse({ type: ErrorResponseDto, description: 'IDENTITY_USER_NOT_FOUND' })
   @ApiConflictResponse({
     type: ErrorResponseDto,
-    description: 'IDENTITY_NOT_ADMIN_ACCOUNT, IDENTITY_PHONE_TAKEN',
+    description: 'IDENTITY_NOT_ADMIN_ACCOUNT, IDENTITY_PHONE_TAKEN, IDENTITY_CANNOT_DEMOTE_SELF',
   })
   update(
+    @CurrentUser('sub') adminId: string,
     @Param('id', createUuidParamPipe('id')) id: string,
-    @Body() dto: UpdateProfileDto,
+    @Body() dto: UpdateAdminDto,
   ): Promise<UserDto> {
-    return this.admin.updateAdmin(id, dto);
+    return this.admin.updateAdmin(adminId, id, dto);
   }
 
   @Delete(':id')
   @HttpCode(204)
   @ApiOperation({
     summary:
-      'Xóa mềm tài khoản quản trị viên, thu hồi mọi phiên (không tự xóa, phải còn ≥ 1 quản trị viên ACTIVE)',
+      'Xóa mềm tài khoản quản trị viên, thu hồi mọi phiên (chỉ Super Admin; không tự xóa, phải còn ≥ 1 Super Admin ACTIVE)',
   })
   @ApiNoContentResponse({ description: 'Đã xóa (gọi lại tài khoản đã xóa cũng 204)' })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
-  @ApiForbiddenResponse({ type: ErrorResponseDto, description: 'FORBIDDEN_ROLE' })
+  @ApiForbiddenResponse({
+    type: ErrorResponseDto,
+    description: 'FORBIDDEN_ROLE, IDENTITY_SUPER_ADMIN_REQUIRED',
+  })
   @ApiNotFoundResponse({ type: ErrorResponseDto, description: 'IDENTITY_USER_NOT_FOUND' })
   @ApiConflictResponse({
     type: ErrorResponseDto,

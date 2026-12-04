@@ -33,7 +33,19 @@ export function canTransition(
 }
 
 /** Nút người gọi được bấm trên đơn (chốt T3.5 B1, `API_Spec §1`). Rút tiền thuộc payment. */
-export type DepositAction = 'CONFIRM_MOVE_IN' | 'REQUEST_REFUND' | 'ACKNOWLEDGE' | 'HAND_OVER';
+export type DepositAction =
+  | 'CONFIRM_MOVE_IN'
+  | 'REQUEST_REFUND'
+  | 'ACKNOWLEDGE'
+  | 'HAND_OVER'
+  | 'REQUEST_MOVE_OUT'
+  | 'CANCEL_MOVE_OUT'
+  | 'CONFIRM_MOVE_OUT';
+
+/** Đơn đang ở phòng (đã nhận phòng): trả phòng được (v1.4). Trả phòng không đổi trạng thái tiền. */
+export const RENTED_DEPOSIT_STATUSES = ['RELEASED', 'WITHDRAWN'] as const;
+export const isRented = (s: DepositStatus): boolean =>
+  (RENTED_DEPOSIT_STATUSES as readonly DepositStatus[]).includes(s);
 
 export type DepositView = Pick<
   Deposit,
@@ -43,6 +55,8 @@ export type DepositView = Pick<
   | 'refundDeadlineAt'
   | 'adminConfirmedAt'
   | 'sellerAcknowledgedAt'
+  | 'moveOutRequestedAt'
+  | 'movedOutAt'
 >;
 export interface Caller {
   sub: string;
@@ -71,6 +85,15 @@ export function allowedActions(d: DepositView, user: Caller, now: Date): Deposit
     !d.adminConfirmedAt
   ) {
     actions.push('HAND_OVER');
+  }
+  // Trả phòng (v1.4): người thuê yêu cầu / hủy, chủ tin xác nhận; đã trả thì hết nút
+  if (isRented(d.status) && !d.movedOutAt) {
+    if (user.roles.includes('TENANT') && d.tenantId === user.sub) {
+      actions.push(d.moveOutRequestedAt ? 'CANCEL_MOVE_OUT' : 'REQUEST_MOVE_OUT');
+    }
+    if (user.roles.includes('LANDLORD') && d.ownerId === user.sub && d.moveOutRequestedAt) {
+      actions.push('CONFIRM_MOVE_OUT');
+    }
   }
   return actions;
 }

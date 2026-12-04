@@ -50,7 +50,7 @@ function payloadSchema(eventType: string): JsonSchema {
 }
 
 describe('payload-rules (test 3)', () => {
-  it('có quy tắc cho đúng 18 loại notification nghe', () => {
+  it('có quy tắc cho đúng 27 loại notification nghe', () => {
     expect(Object.keys(PAYLOAD_RULES).sort()).toEqual([...HANDLED_EVENT_TYPES].sort());
   });
 

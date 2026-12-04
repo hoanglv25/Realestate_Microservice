@@ -36,7 +36,10 @@ export class DomainEventsHandler implements OnModuleInit {
     event: DomainEvent<Payload>,
     manager: EntityManager,
   ): Promise<AfterCommit | undefined> {
-    if (event.eventType === 'identity.registered') {
+    if (
+      event.eventType === 'identity.registered' ||
+      event.eventType === 'identity.profile-updated'
+    ) {
       // Chat (T4.4b): bản chụp tên cho hội thoại, cùng transaction với thông báo chào mừng (C36)
       await upsertUserSnapshot(manager, event.payload as unknown as UserSnapshotInput);
     }

@@ -75,6 +75,8 @@ export interface EnvVars {
   RELEASE_REMINDER_SECONDS: number;
   /** Chu kỳ `AutoReleaseJob`, `DeadlineJob` (ms); `0` tắt job (test gọi `runOnce` trực tiếp). */
   AUTO_RELEASE_INTERVAL_MS: number;
+  /** Cỡ tối đa mỗi ảnh bằng chứng báo cáo bảo trì (byte). */
+  MAINTENANCE_EVIDENCE_MAX_BYTES: number;
   DEADLINE_INTERVAL_MS: number;
 }
 
@@ -177,6 +179,7 @@ export const envSchema = Joi.object<EnvVars>({
   RELEASE_REMINDER_SECONDS: Joi.number().integer().min(10).default(86400),
   AUTO_RELEASE_INTERVAL_MS: Joi.number().integer().min(0).max(3600000).default(10000),
   DEADLINE_INTERVAL_MS: Joi.number().integer().min(0).max(3600000).default(10000),
+  MAINTENANCE_EVIDENCE_MAX_BYTES: Joi.number().integer().min(1).max(20971520).default(5242880),
 })
   // Outbox và inbox nằm trong DB của service, nên bật RabbitMQ thì bắt buộc có DB.
   .with('RABBITMQ_URL', 'DATABASE_URL')
