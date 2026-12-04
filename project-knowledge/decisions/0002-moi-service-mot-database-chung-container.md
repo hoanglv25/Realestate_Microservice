@@ -13,7 +13,9 @@ Database per service là yêu cầu của kiến trúc. Máy phát triển của
 
 ## Quyết định
 
-Chúng tôi sẽ chạy **một container `postgis/postgis:16-3.5`** chứa năm database `identity_db`, `listing_db`, `rental_db`, `payment_db`, `notification_db`. Mỗi database một user riêng, không phải superuser, `REVOKE CONNECT` từ `PUBLIC`. Không khóa ngoại, không JOIN xuyên database.
+Chúng tôi sẽ chạy **một container PostGIS 16 (bản 3.5)** chứa năm database `identity_db`, `listing_db`, `rental_db`, `payment_db`, `notification_db`. Mỗi database một user riêng, không phải superuser, `REVOKE CONNECT` từ `PUBLIC`. Không khóa ngoại, không JOIN xuyên database.
+
+> Cập nhật 2026-12-03 (C50, BUG-001): image đổi từ `postgis/postgis:16-3.5` (chỉ `amd64`) sang `imresamu/postgis:16-3.5` ghim digest (`amd64` + `arm64`) để chạy được trên VM ARM của Oracle Cloud. Quyết định của ADR này không đổi.
 
 ### Phương án đã loại
 

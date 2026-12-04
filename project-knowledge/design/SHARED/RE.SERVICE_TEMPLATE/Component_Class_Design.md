@@ -4,7 +4,7 @@
 |---|---|
 | **Service** | `services/_template-nest/src/` |
 | **Quy ước** | `standards/coding-convention.md`, `standards/reliability-standard.md` |
-| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-11-30 — v2.4 |
+| **Chủ sở hữu / Cập nhật / Phiên bản** | hoang.lv — 2026-12-03 — v2.5 |
 
 ## 1. Cấu trúc
 
@@ -139,4 +139,6 @@ Làm theo `services/_template-nest/README.md §1` (PowerShell, robocopy). Việc
 | `test/internal-auth.e2e-spec.ts` | Route mẫu nội bộ qua HTTP: không/sai token `401`, bên khác `403`, đúng `200`, chưa cấu hình `503`, route `/internal` thiếu `@InternalApi` `403`; route công khai không đổi (v2.3) |
 | `test/messaging.infra-spec.ts` | Outbox, inbox, DLQ với RabbitMQ thật |
 | `src/storage/storage.service.spec.ts` | `headObject`: có object → `{ contentLength, contentType }`; `NotFound`/`NoSuchKey` → `null`; lỗi khác ném lại (v2.1). Khởi động app có `S3_BUCKETS` không gửi lệnh S3 nào (v2.2) |
+| `src/config/env.validation.spec.ts` | v2.5: `DB_MIGRATIONS_RUN` mặc định `false`; `'true'` → `true`; giá trị không phải boolean → lỗi |
+| `src/database/database.module.spec.ts` | v2.5: `buildTypeOrmOptions`: `migrationsRun` theo `DB_MIGRATIONS_RUN`; `synchronize: false`, đường dẫn `migrations` không đổi |
 | `test/storage.infra-spec.ts` | Health `s3`, presign PUT/GET, `headObject` với S3 thật, bucket có sẵn `S3_TEST_BUCKET`, chỉ xóa key của lượt chạy. `.env` gốc thiếu `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` hoặc `S3_TEST_BUCKET` → bỏ qua cả file (v2.2) |

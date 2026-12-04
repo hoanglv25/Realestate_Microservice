@@ -1,21 +1,21 @@
 ---
-task: T2.12 identity: quản trị viên tạo, sửa, xóa tài khoản quản trị viên (C49)
-updated: 2026-12-02
-percent: 85
+task: BUG-001 infra: image Postgres/PostGIS chạy được trên ARM
+updated: 2026-12-03
+percent: 100
 ---
 
 ## Đang làm
-- Bước hiện tại: 6. Walkthrough, code-review, commit
-- Tóm tắt: Code, migration, unit và test hạ tầng xanh; còn walkthrough identity, review 5 chiều, commit.
+- Bước hiện tại: xong — commit và push nhánh `fix/BUG-001-postgis-arm64`, chờ PR vào `develop`
+- Tóm tắt: compose dùng `imresamu/postgis:16-3.5` ghim digest; kiểm init + migration 5 service trên arm64, dữ liệu dev trên amd64.
 
 ## Đã xong (phiên này)
-- C49, `PHASE-2.md` T2.12, `RE.IDENTITY` v2.9 + `CHANGELOG.md`, BR-01, thuật ngữ `DELETED`
-- Migration `1732000000003`; `CreateAdminDto`; `UserAdminService.createAdmin/updateAdmin/deleteAdmin`; chặn `DELETED` ở login, Google, refresh, me, quên mật khẩu, `PATCH /users/me`, danh sách, khóa/mở khóa; route 17–19
-- Unit 479, e2e 116, infra 218 xanh; build, contracts, lint sạch
+- C50 chốt: Oracle Cloud Always Free, VM ARM + compose; image (a)
+- `infra/compose/docker-compose.yml`, ADR-0002, `RE_Docker_Local_Guide.md` §7.1, `gotchas.md`, `van-de-can-quyet-dinh.md` C50 + mục D
+- Kiểm chứng: xem `current-task.md` DoD
 
 ## Còn lại
-- Walkthrough identity + `project-knowledge/CLAUDE.md §2.5`
-- `code-review` 5 chiều, commit (chưa push)
+- Máy dev: làm `RE_Docker_Local_Guide.md` §7.1 cho volume cũ
+- `PHASE-8.md` viết lại cho Oracle (ngoài phạm vi BUG-001)
 
 ## Blockers
-_không có_
+_không_

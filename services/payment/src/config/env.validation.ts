@@ -18,6 +18,8 @@ export interface EnvVars {
   IDEMPOTENCY_TTL_SECONDS: number;
   // Tùy chọn: có biến thì bật module tương ứng
   DATABASE_URL?: string;
+  /** true: tự chạy migration còn thiếu lúc khởi động (RE.SERVICE_TEMPLATE v2.5, C52). */
+  DB_MIGRATIONS_RUN: boolean;
   REDIS_URL?: string;
   RABBITMQ_URL?: string;
   // Messaging (chỉ dùng khi có RABBITMQ_URL)
@@ -83,6 +85,7 @@ export const envSchema = Joi.object<EnvVars>({
 
   // --- Tùy chọn ---
   DATABASE_URL: optionalString.uri({ scheme: ['postgres', 'postgresql'] }),
+  DB_MIGRATIONS_RUN: Joi.boolean().default(false),
   REDIS_URL: optionalString.uri({ scheme: ['redis', 'rediss'] }),
   RABBITMQ_URL: optionalString.uri({ scheme: ['amqp', 'amqps'] }),
   JWT_PUBLIC_KEY: optionalString,

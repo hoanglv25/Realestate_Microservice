@@ -22,9 +22,11 @@ x-restart: &restart
 
 services:
   # PostGIS 16 (ban 3.5) - listing_db can postgis; ban Debian (khong alpine) cho tuong thich extension.
+  # Image da kien truc (amd64 + arm64): postgis/postgis chinh thuc chi co amd64, khong chay tren
+  # may ARM (Oracle Ampere, Mac chip M) - BUG-001, C50. Ghim ca digest de tai lap duoc.
   postgres:
     <<: *restart
-    image: postgis/postgis:16-3.5
+    image: imresamu/postgis:16-3.5@sha256:92031b614897082103c00729ea26e62f118ecb59b71e27b5c3ac3a8dc13bff23
     container_name: re-postgres
     profiles: [dev, demo]
     environment:
@@ -218,7 +220,8 @@ services:
   # - Khoa JWT dua vao bang `secrets:` (mount tai /run/secrets/<ten>, chi doc).
   #   identity nhan ca khoa rieng (ky token) lan khoa cong khai (kiem /me);
   #   api-gateway chi nhan khoa cong khai.
-  # - Migration KHONG tu chay (migrationsRun=false): chay tu host truoc khi up, vi du
+  # - Migration TU CHAY luc khoi dong (DB_MIGRATIONS_RUN=true, C52): service chay migration con thieu
+  #   roi moi mo cong; migration loi thi service khong len. Chay tay van duoc:
   #   pnpm --filter @realestate/identity migration:run
   # ---------------------------------------------------------------------------
 
@@ -236,6 +239,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       HTTP_TIMEOUT_MS: ${HTTP_TIMEOUT_MS:-3000}
       DATABASE_URL: postgres://${IDENTITY_DB_USER:?thieu IDENTITY_DB_USER}:${IDENTITY_DB_PASSWORD:?thieu IDENTITY_DB_PASSWORD}@postgres:5432/${IDENTITY_DB_NAME:?thieu IDENTITY_DB_NAME}
+      # Tu chay migration con thieu luc khoi dong (C52, RE.SERVICE_TEMPLATE v2.5)
+      DB_MIGRATIONS_RUN: 'true'
       REDIS_URL: redis://:${REDIS_PASSWORD:?thieu REDIS_PASSWORD}@redis:6379
       # vhost "/" phai viet %2F
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?thieu RABBITMQ_USER}:${RABBITMQ_PASSWORD:?thieu RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
@@ -293,6 +298,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       HTTP_TIMEOUT_MS: ${HTTP_TIMEOUT_MS:-3000}
       DATABASE_URL: postgres://${LISTING_DB_USER:?thieu LISTING_DB_USER}:${LISTING_DB_PASSWORD:?thieu LISTING_DB_PASSWORD}@postgres:5432/${LISTING_DB_NAME:?thieu LISTING_DB_NAME}
+      # Tu chay migration con thieu luc khoi dong (C52, RE.SERVICE_TEMPLATE v2.5)
+      DB_MIGRATIONS_RUN: 'true'
       # Cloudflare R2 (ADR-0016): service va trinh duyet cung goi mot endpoint cong khai, khong can S3_PUBLIC_ENDPOINT
       S3_ENDPOINT: ${S3_ENDPOINT:?thieu S3_ENDPOINT}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?thieu S3_ACCESS_KEY}
@@ -333,6 +340,8 @@ services:
       HTTP_TIMEOUT_MS: ${HTTP_TIMEOUT_MS:-3000}
       HTTP_MAX_RETRIES: ${HTTP_MAX_RETRIES:-2}
       DATABASE_URL: postgres://${RENTAL_DB_USER:?thieu RENTAL_DB_USER}:${RENTAL_DB_PASSWORD:?thieu RENTAL_DB_PASSWORD}@postgres:5432/${RENTAL_DB_NAME:?thieu RENTAL_DB_NAME}
+      # Tu chay migration con thieu luc khoi dong (C52, RE.SERVICE_TEMPLATE v2.5)
+      DB_MIGRATIONS_RUN: 'true'
       REDIS_URL: redis://:${REDIS_PASSWORD:?thieu REDIS_PASSWORD}@redis:6379
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?thieu RABBITMQ_USER}:${RABBITMQ_PASSWORD:?thieu RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-domain.events}
@@ -391,6 +400,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       HTTP_TIMEOUT_MS: ${HTTP_TIMEOUT_MS:-3000}
       DATABASE_URL: postgres://${PAYMENT_DB_USER:?thieu PAYMENT_DB_USER}:${PAYMENT_DB_PASSWORD:?thieu PAYMENT_DB_PASSWORD}@postgres:5432/${PAYMENT_DB_NAME:?thieu PAYMENT_DB_NAME}
+      # Tu chay migration con thieu luc khoi dong (C52, RE.SERVICE_TEMPLATE v2.5)
+      DB_MIGRATIONS_RUN: 'true'
       # T3.4a: webhook phat payment.deposited, payment.late-payment-credited qua outbox (chi phat, khong nghe queue)
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?thieu RABBITMQ_USER}:${RABBITMQ_PASSWORD:?thieu RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-domain.events}
@@ -444,6 +455,8 @@ services:
       PORT: '3005'
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: postgres://${NOTIFICATION_DB_USER:?thieu NOTIFICATION_DB_USER}:${NOTIFICATION_DB_PASSWORD:?thieu NOTIFICATION_DB_PASSWORD}@postgres:5432/${NOTIFICATION_DB_NAME:?thieu NOTIFICATION_DB_NAME}
+      # Tu chay migration con thieu luc khoi dong (C52, RE.SERVICE_TEMPLATE v2.5)
+      DB_MIGRATIONS_RUN: 'true'
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?thieu RABBITMQ_USER}:${RABBITMQ_PASSWORD:?thieu RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-domain.events}
       RABBITMQ_QUEUE: notification.events

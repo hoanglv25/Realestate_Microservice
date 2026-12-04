@@ -1,76 +1,87 @@
 ---
-task: T2.12 identity: quản trị viên tạo, sửa, xóa tài khoản quản trị viên (C49)
-created: 2026-12-02
-status: in_progress
-phase: implementation/PHASE-2.md#T2.12
+task: BUG-009 service tự chạy migration khi khởi động (DB_MIGRATIONS_RUN)
+created: 2026-12-03
+status: done
+phase: ngoài kế hoạch — QA `qa/QA_REPORT.md` BUG-009; A chọn cách B 2026-12-03 (C52 `van-de-can-quyet-dinh.md`)
 ---
 
 ## Mô tả
-Ba route ở identity cho tài khoản `ADMIN`: `POST /admin/users` (quản trị viên đặt mật khẩu, `ACTIVE` ngay), `PATCH /admin/users/:id` (`fullName`, `phone`), `DELETE /admin/users/:id` (xóa mềm `DELETED`, thu hồi phiên, không tự xóa, còn ≥ 1 ADMIN `ACTIVE`). A chốt C49 2026-12-02. Nhánh `feature/T2.12-admin-accounts` xếp chồng trên `feature/T2.11-admin-listing-list`. Người dùng yêu cầu viết unit test cho phần làm.
+Hiện mọi service để `migrationsRun: false`, migration phải chạy tay từ laptop cho 5 service. QA thấy DB dev thiếu bảng chat (migration notification 1738, 1739 chưa chạy) → chat 500 dù health xanh. A chọn cách B (2026-12-03): service tự chạy migration lúc khởi động, bật/tắt bằng biến `DB_MIGRATIONS_RUN`. Nhánh `fix/BUG-009-migrations-run` từ `develop` (`5e83e80`).
 
 ## Thiết kế liên quan
-`design/IDENTITY/RE.IDENTITY/` v2.9 (`API_Spec.md §1, §1.2, §1.7–1.9, §1.11–1.15, §4, §6, §10`; `Component_Class_Design.md §1` bảng v2.9, test 28–38; `Processing_Flow.md §3e`; `CHANGELOG.md` v2.9).
-
-## Đánh giá sơ bộ
-- Service: identity (A). Có migration (CHECK `CK_users_status`, 3 cột). Không đổi `contracts/`, sự kiện, gateway (`/api/v1/admin/users/*` đã có mức `admin`).
-- Phụ thuộc T2.1, T2.5 đã tick.
+`design/SHARED/RE.SERVICE_TEMPLATE/` (§5 biến môi trường) → v2.5 + CHANGELOG. `implementation/PHASE-8.md` D8 (deploy Render + Neon: bỏ bước chạy migration tay). ADR-0013 (migration TypeORM), ADR-0014 (sửa template trước).
 
 ## Definition of Done
-- [x] Test 28–38 pass: 28 `create-admin.dto.spec.ts` 12/12; 29–32 `user-admin.accounts.spec.ts` 25/25; 33–34 bốn spec auth/google/password-reset/profile 75/75; 35 `user-admin.*.spec.ts` 43/43; 36–38 `admin-accounts.infra-spec.ts` 11/11 (đồng thời 3 lượt)
-- [x] Mọi test identity pass: `test` 36 suite 479/479, `test:e2e` 13 suite 116/116, `test:infra` 15 suite 218/218
-- [x] lint identity sạch; format sạch trên file của task (6 cảnh báo còn lại là file cục bộ ngoài repo); `build` exit 0; `contracts:check` 4/4 OK; `tsc --noEmit` sạch
-- [x] `openapi:export` xuất lại (có `POST`, `PATCH`, `DELETE /api/v1/admin/users`)
-- [x] Walkthrough identity cập nhật (header, §1, §3 năm dòng, §4 năm quyết định, §5 năm câu, §6 ba hạn chế) + dòng §2.5
+- [x] C52 ghi vào `van-de-can-quyet-dinh.md` (đã chốt B)
+- [x] `RE.SERVICE_TEMPLATE` v2.5: thêm `DB_MIGRATIONS_RUN` ở API_Spec §5, CHANGELOG
+- [x] Test viết trước (TDD) pass ở template và 6 service (dán output)
+- [x] Kiểm thật: DB nháp trống, service khởi động với `DB_MIGRATIONS_RUN=true` → bảng migration có đủ; `false` → không chạy (dán output)
+- [x] Stack compose `--profile dev --profile apps` 6 service `healthy` với `true`
+- [x] `pnpm lint`, `pnpm format:check`, `pnpm build`, `pnpm contracts:check` không lỗi
+- [x] Walkthrough template cập nhật; `RE_Docker_Local_Guide.md`, `PHASE-8.md` D8 sửa cho khớp
 
 ## Các bước thực hiện (tổng quan)
-- [x] 0. Tài liệu trước: C49, `PHASE-2.md` T2.12, `RE.IDENTITY` v2.9 + `CHANGELOG.md`, BR-01, thuật ngữ
 - [x] 1. Đọc context, đối chiếu thiết kế
-- [x] 2. Quét tái sử dụng + kế hoạch chi tiết (người dùng duyệt 2026-12-02)
-- [x] 3. Migration `1732000000003`
-- [x] 4. Code + unit test theo TDD (5 vòng RED → GREEN: DTO; create/update/delete; danh sách/khóa/mở khóa; auth/google/reset/profile; route)
-- [x] 5. Test hạ tầng, kiểm chứng PASS (lần đầu đỏ 1 ca do test đăng nhập sai mật khẩu, sửa test)
-- [x] 6. Walkthrough, `code-review` 5 chiều (2026-12-02: không CRITICAL/MAJOR; MINOR: `CreateAdminDto` import hằng từ `seed-admin.ts`, `updateAdmin` lặp phần gom trường của `ProfileService`), commit (chưa push)
+- [x] 2. Kế hoạch chi tiết (A duyệt 2026-12-03 "ok")
+- [x] 3. Sửa thiết kế template (v2.5) + C52
+- [x] 4. TDD ở `_template-nest`, chép sang 6 service; compose, `.env.example`
+- [x] 5. Chạy test, kiểm thật trên DB nháp và stack
+- [x] 6. Walkthrough, `code-review` 5 chiều, commit (chưa push)
 
 ## Tái sử dụng
-> Quét 2026-12-02 · Nguồn: `services/identity/src/` (gồm `common/`), `services/_template-nest/src/common/idempotency/` · Cách tra: Grep `PasswordService|uniqueViolationConstraint|UpdateProfileDto|ADMIN_PASSWORD_MIN_LENGTH|normalizeEmail|Idempotent|revokeAllForUser|cannotLockSelf|userNotFound`, đọc `user-admin.service.ts`, `profile.service.ts`, `register.dto.ts`, `seed/seed-admin.ts`, `auth.service.ts`, `idempotent.decorator.ts`
-> Từ khóa: admin, create user, soft delete, password hash, unique violation, idempotent · Vùng mù: không
-
-| Thành phần cần | Nhóm | Vị trí đã có / lý do viết mới |
-|---|---|---|
-| Băm mật khẩu argon2id | DÙNG LẠI | `src/identity/services/password.service.ts#PasswordService.hash` |
-| Phân biệt trùng email / số | DÙNG LẠI | `src/identity/services/unique-violation.ts#uniqueViolationConstraint` + `emailTaken()`, `phoneTaken()` ở `errors/identity.errors.ts` |
-| Độ dài mật khẩu quản trị viên | DÙNG LẠI | `src/identity/seed/seed-admin.ts#ADMIN_PASSWORD_MIN_LENGTH`, `PASSWORD_MAX_LENGTH` (`dto/register.dto.ts`) |
-| Trường `email`, `fullName`, `phone` + chuẩn hóa | DÙNG LẠI | `PickType(RegisterDto, ['email','fullName','phone'])` (`@nestjs/swagger`), giữ `@Transform(normalizeEmail/trim)` |
-| Body sửa `{ fullName?, phone? }` | DÙNG LẠI | `src/identity/dto/update-profile.dto.ts#UpdateProfileDto` |
-| Chống gửi lặp khi tạo | DÙNG LẠI | `src/common/idempotency/idempotent.decorator.ts#Idempotent` |
-| Thu hồi mọi phiên | DÙNG LẠI | `RefreshTokenStore.revokeAllForUser` (như `lock`) |
-| Mã lỗi `404`, `409` cũ | DÙNG LẠI | `userNotFound()`, `phoneTaken()` |
-| `CreateAdminDto` | VIẾT MỚI (DTO, một chỗ dùng) | Ghép `PickType` + `password` 12–128; không sửa `RegisterDto` (có `role` tự đăng ký) |
-| 4 mã lỗi | VIẾT MỚI | `IDENTITY_ACCOUNT_DELETED`, `IDENTITY_NOT_ADMIN_ACCOUNT`, `IDENTITY_CANNOT_DELETE_SELF`, `IDENTITY_LAST_ADMIN` trong catalog `API_Spec.md §4` |
-| `createAdmin`, `updateAdmin`, `deleteAdmin` | VIẾT MỚI (method) | Trong `UserAdminService` cạnh `lock`/`unlock`; không dùng `ProfileService.update` cho route 18 vì cần điều kiện `role = 'ADMIN'` và `404`/`409` khác |
+Không tạo thành phần dùng chung mới. MỞ RỘNG `src/database/database.module.ts` và `src/config/env.validation.ts` (phần kỹ thuật chung) → sửa `services/_template-nest` trước rồi chép sang service (ADR-0014). Tách `useFactory` hiện có thành hàm xuất `buildTypeOrmOptions(config)` cùng file để test được — không phải thành phần mới, là chính factory đang có.
 
 ## Kế hoạch chi tiết
-Bám `RE.IDENTITY` v2.9. Playbook TDD bật: unit RED → GREEN cho từng hành vi (người dùng yêu cầu unit test), sau đó test hạ tầng.
 
-| # | File | Loại | Nội dung |
-|---|---|---|---|
-| 1 | `src/database/migrations/1732000000003-admin-account-management.ts` | Mới | §6 v2.9: CHECK thêm `DELETED`, `created_by`, `deleted_at`, `deleted_by`; `down` đưa `DELETED` về `LOCKED` |
-| 2 | `src/identity/entities/user.entity.ts` | Sửa | `USER_STATUSES` + `DELETED`; 3 cột |
-| 3 | `src/identity/errors/identity.errors.ts` | Sửa | 4 mã + hàm tạo lỗi |
-| 4 | `src/identity/dto/create-admin.dto.ts` + `.spec.ts` | Mới | Test 28 |
-| 5 | `src/identity/services/user-admin.service.ts` + `user-admin.service.spec.ts` (+ `user-admin.lock.spec.ts`) | Sửa | `createAdmin`, `updateAdmin`, `deleteAdmin` (transaction `FOR UPDATE`, commit rồi `revokeAllForUser`); `list` loại `DELETED`; `lock`/`unlock` `404` khi `DELETED`. Test 29–32, 35 |
-| 6 | `src/identity/services/auth.service.ts` + spec | Sửa | `login` `DELETED` → `403` sau mật khẩu; `refresh`, `me` coi `DELETED` như không còn. Test 33, 34 |
-| 7 | `src/identity/services/google-auth.service.ts` + spec | Sửa | `DELETED` → `403` (7a). Test 33 |
-| 8 | `src/identity/services/password-reset.service.ts` + spec | Sửa | `DELETED` không gửi. Test 34 |
-| 9 | `src/identity/services/profile.service.ts` + spec | Sửa | `WHERE status <> 'DELETED'`. Test 34 |
-| 10 | `src/identity/controllers/users.admin.controller.ts` | Sửa | Route 17 (`@Idempotent()`, `201`), 18 (`200`), 19 (`@HttpCode(204)`); Swagger |
-| 11 | `test/admin-accounts.infra-spec.ts` | Mới | Test 36–38 (HTTP qua app thật, Postgres + Redis; đồng thời; migration; số truy vấn) |
-| 12 | `openapi.json`, `guides/RE_Identity_Code_Walkthrough.md`, `project-knowledge/CLAUDE.md §2.5` | Sửa | Xuất lại; walkthrough |
+**Hành vi**
+- Biến mới `DB_MIGRATIONS_RUN` (Joi boolean, mặc định `false` → giữ hành vi cũ cho test, laptop chạy `nest start`).
+- `true` → TypeORM `migrationsRun: true`: lúc khởi động chạy mọi migration chưa chạy trong `dist/database/migrations` (một transaction cho cả lô, `migrationsTransactionMode: 'all'` mặc định), xong mới mở cổng HTTP. Migration lỗi → transaction rollback, service không lên (retry 5 lần rồi thoát), log `error` có tên migration.
+- Compose (`infra/compose/docker-compose.yml`) đặt `DB_MIGRATIONS_RUN: 'true'` cho identity, listing, rental, payment, notification. Gateway không có `DATABASE_URL` nên không đổi.
+- Lệnh tay `pnpm --filter @realestate/<svc> migration:run` giữ nguyên (laptop, revert).
 
-**Số truy vấn** (ghi ≤ 6): tạo 1; sửa ≤ 3; xóa 3 trong transaction. Danh sách giữ ≤ 2.
+**File sửa** (template trước, rồi chép y nguyên sang `api-gateway`, `identity`, `listing`, `rental`, `payment`, `notification`)
+1. `src/config/env.validation.ts` — `DB_MIGRATIONS_RUN: boolean` trong `EnvVars` + Joi `boolean().default(false)`.
+2. `src/config/env.validation.spec.ts` — test: mặc định `false`; `'true'` → `true`; `'abc'` → lỗi.
+3. `src/database/database.module.ts` — tách `buildTypeOrmOptions(config)`, `migrationsRun: config.get('DB_MIGRATIONS_RUN')`.
+4. `src/database/database.module.spec.ts` (mới) — test: `false` → `migrationsRun: false`; `true` → `true`; các tùy chọn khác giữ nguyên (`synchronize: false`, đường dẫn migrations).
+5. `.env.example` của template và 5 service có DB: thêm dòng `DB_MIGRATIONS_RUN=false` kèm chú thích.
+6. `infra/compose/docker-compose.yml` — 5 service thêm `DB_MIGRATIONS_RUN: 'true'`; sửa comment dòng 221–222.
 
-**Kiểm chứng:** lệnh ở `PHASE-2.md` T2.12. Không cần `pnpm add`.
+**Tài liệu**
+7. `design/SHARED/RE.SERVICE_TEMPLATE/API_Spec.md §5` + header v2.5; `CHANGELOG.md` mục v2.5.
+8. `implementation/van-de-can-quyet-dinh.md` C52 (đã chốt B); `PHASE-8.md` D8: Render đặt `DB_MIGRATIONS_RUN=true`, bỏ chạy tay từ laptop.
+9. `guides/RE_Docker_Local_Guide.md` §3.1, §5, bảng lỗi dòng 172; `guides/RE_Template_Code_Walkthrough.md` mục database.
+10. `services/_template-nest/README.md` nếu có mục migration.
+
+**Playbook TDD (warn):** RED → GREEN cho từng test ở mục 2 và 4, chạy `pnpm --filter @realestate/<svc> test -- env.validation database.module`.
+
+**Kiểm chứng thật**
+- Postgres nháp riêng (container tạm, cổng riêng), chạy image `identity` với `DB_MIGRATIONS_RUN=true` → `select count(*) from migrations` = 6; chạy lại → không chạy thêm; `false` trên DB trống → 0 dòng.
+- Stack dev: `up -d --build` với compose mới, 6 service `healthy`, log có `migrations` (DB dev đã đủ → "No migrations are pending").
+
+**Số truy vấn:** không đụng endpoint.
+
+**Hạn chế ghi lại:** nhiều bản sao cùng khởi động có thể cùng chạy migration (TypeORM không khóa giữa tiến trình). Compose và Render đều một bản sao mỗi service → chấp nhận; ghi vào CHANGELOG và walkthrough.
 
 ## Blockers / Ghi chú
-- Kiểm chứng compose qua gateway 2026-12-02 (người dùng đưa tài khoản ADMIN dev): migration `1732000000003` chạy trên DB dev bằng `migration:run`; build lại `re-identity`, `re-listing` từ nhánh này; script `verify-gateway.mjs` (scratchpad) 29/29 PASS: T2.11 (lọc 3 trạng thái, thứ tự, 400, 401) và T2.12 (tạo 201 + gọi lại cùng khóa, thiếu khóa 400, `role` 400, trùng email 409, đăng nhập được, sửa 200, TENANT 409, tự xóa 409, xóa 204, đăng nhập lại 403, refresh 401, danh sách không còn, sửa 404, xóa lại 204, không token 401). Chưa thử token LANDLORD qua gateway (không có mật khẩu chủ trọ; đã có ở test 36). DB dev còn tài khoản `t212-verify-4112fd3c@example.com` trạng thái `DELETED`.
-- Log identity có cảnh báo `query failed` kèm email + hash khi `INSERT` trùng email: hành vi có từ trước, ghi tech-debt #32.
+- Thư mục chính có 2 thay đổi chưa commit của việc khác (`.env.example` gốc `RATE_LIMIT_IP=1000`, `van-de-can-quyet-dinh.md` C51). Không stage chúng; C52 commit bằng patch riêng chỉ chứa dòng của mình.
+
+## Kết quả kiểm chứng (2026-12-03)
+
+- TDD: RED (`TS2339 Property 'DB_MIGRATIONS_RUN' does not exist on type 'EnvVars'`) → GREEN template `env.validation` + `database.module`: 20/20.
+- Toàn bộ test (`qa/logs-bug009-tests.txt`): template unit 162/162, e2e 130/130; api-gateway 299 + 146; identity 483 + 116; listing 522 + 116; rental 713 + 116; payment 346 + 116; notification 276 + 116 — tất cả PASS.
+- Kiểm thật (image identity build mới, Postgres nháp trống, mạng `realestate-net`): `DB_MIGRATIONS_RUN=true` → `healthy`, `migrations` = 6, 9 bảng; khởi động lại → vẫn 6, `restarts=0`; `false` trên DB trống → 0 bảng. Container nháp đã xóa.
+- Stack `--profile dev --profile apps` dựng lại: 6 service `healthy`, 5 service `DB_MIGRATIONS_RUN=true`, số migration giữ nguyên (6/9/3/5/4), đăng nhập 200.
+- `pnpm build` xanh; `contracts:check` 4 spec OK; prettier + eslint sạch trên mọi file đã sửa. `pnpm lint`/`format:check` toàn repo báo lỗi chỉ ở file chưa track/ignored (`qa/`, `Claude outputs/`, `scripts/*-test-ui`, `.claude/logs`), không thuộc thay đổi này.
+
+## Code review 5 chiều
+
+| Chiều | Kết quả |
+|---|---|
+| Security | Không secret mới; migration chạy bằng user DB của chính service (như chạy tay), không cần superuser. OK |
+| Performance | Khởi động thêm 1 truy vấn đọc `migrations` khi không có gì mới. OK |
+| Correctness | Mặc định `false` giữ hành vi cũ; Joi nhận `'true'`/`'false'`, từ chối giá trị khác; transaction cả lô. Lỗi migration → `retryAttempts` 5 lần rồi service thoát, compose khởi động lại liên tục — có ghi ở guide. OK |
+| Style | Prettier, comment tiếng Việt theo template. OK |
+| Reuse | Không thành phần dùng chung mới; sửa template trước, `database.module.ts`/`.spec.ts` chép y nguyên sang 6 service (ADR-0014). OK |
+
+Không CRITICAL/MAJOR.

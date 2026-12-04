@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-11-26 (T1.4: S3 chuyển sang Cloudflare R2, bỏ container Silo) |
+| **Chủ sở hữu / Cập nhật** | hoang.lv — 2026-12-03 (BUG-009: service tự chạy migration khi khởi động, `DB_MIGRATIONS_RUN`); 2026-12-03 (BUG-001: image PostGIS đa kiến trúc, §7.1) |
 
 ## 1. Yêu cầu
 
@@ -43,7 +43,7 @@ pnpm contracts:check
 1. `secrets/jwt-private.pem`, `secrets/jwt-public.pem` có sẵn (`pnpm keys:generate`). Compose mount qua `secrets:` tại `/run/secrets/jwt_private_key` (chỉ identity) và `/run/secrets/jwt_public_key` (identity, gateway). Thiếu file thì `up` báo lỗi.
 2. `BANK_ACCOUNT_ENCRYPTION_KEY` trong `.env` đã có giá trị (khóa AES-256-GCM, base64 của đúng 32 byte; sinh ở mục 2 "Lần đầu"). Để trống hoặc sai thì `re-identity` in lỗi rồi dừng. Giữ nguyên khóa: mất hoặc đổi thì số tài khoản nhận tiền đã lưu không giải mã được. Chạy identity ngoài Docker (`pnpm dev`) thì đặt cùng giá trị trong `services/identity/.env`.
 3. `INTERNAL_TOKEN_RENTAL`, `INTERNAL_TOKEN_PAYMENT` trong `.env` đã có giá trị (token API nội bộ, ADR-0017; `.env.example` có sẵn giá trị chỉ cho local, môi trường khác sinh mới bằng `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`). Compose ghép vào `INTERNAL_AUTH_TOKEN`, `INTERNAL_CALLER_TOKENS` của identity, listing, rental, payment; trống thì các service đó in lỗi rồi dừng. Chạy service ngoài Docker (`pnpm dev`) thì `services/<service>/.env` phải có cùng giá trị (xem `.env.example` của service).
-4. Hạ tầng đang chạy (`pnpm infra:up`) và migration đã chạy từ laptop: `pnpm --filter @realestate/identity migration:run` (service để `migrationsRun=false`).
+4. Hạ tầng đang chạy (`pnpm infra:up`). Migration **tự chạy** khi container service khởi động: compose đặt `DB_MIGRATIONS_RUN=true` cho identity, listing, rental, payment, notification (C52). Migration lỗi thì container không lên, xem `docker logs re-<service>`. Chạy service ngoài Docker (`pnpm dev`, `.env` để `DB_MIGRATIONS_RUN=false`) thì chạy tay `pnpm --filter @realestate/<service> migration:run`.
 
 ```powershell
 docker compose --env-file .env -f infra/compose/docker-compose.yml --profile dev --profile apps up -d --build
@@ -82,7 +82,7 @@ Hạ tầng chỉ publish ra `127.0.0.1`.
 
 | Việc | Lệnh |
 |---|---|
-| Migration một service | `pnpm --filter @realestate/<service> migration:run` |
+| Migration một service (chạy tay; container tự chạy khi `DB_MIGRATIONS_RUN=true`) | `pnpm --filter @realestate/<service> migration:run` |
 | Tạo ADMIN | `$env:SEED_ADMIN_EMAIL='admin@example.com'; $env:SEED_ADMIN_PASSWORD='<≥12 ký tự>'; pnpm --filter @realestate/identity seed:admin` |
 | Seed người dùng dev (chạy **trước** seed tin) | `$env:SEED_USER_PASSWORD='<≥12 ký tự>'; pnpm --filter @realestate/identity seed:users` (thêm `$env:SEED_LOAD_TENANTS='50'` để có người thuê cho k6, C41, `infra/k6/README.md`) |
 | Seed tin đăng (cần `migration:run` của listing) | `pnpm --filter @realestate/listing seed:listings` |
@@ -155,6 +155,22 @@ docker compose --env-file .env -f infra/compose/docker-compose.yml --profile dem
 
 Áp lại topology RabbitMQ: `docker start -a re-rabbitmq-init`. Đổi tham số queue đã có → xóa queue hoặc volume `realestate_rabbitmq_data`.
 
+### 7.1 Chuyển volume cũ sang image PostGIS đa kiến trúc (BUG-001, C50)
+
+Từ 2026-12-03 compose dùng `imresamu/postgis:16-3.5` (có `amd64` và `arm64`, Debian 12, PostGIS 3.5.3) thay `postgis/postgis:16-3.5` (chỉ `amd64`, Debian 11, PostGIS 3.5.2). Volume trống thì không cần làm gì. Volume `realestate_postgres_data` tạo bằng image cũ vẫn chạy được, nhưng log báo `collation version mismatch` (glibc 2.31 → 2.36) và extension `postgis` còn ở 3.5.2. Làm một lần, không mất dữ liệu:
+
+```powershell
+pnpm infra:down                                       # giữ volume
+pnpm infra:up                                         # kéo image mới, dùng lại volume cũ
+$su = docker exec re-postgres printenv POSTGRES_USER
+foreach ($db in 'postgres','template1','identity_db','listing_db','rental_db','payment_db','notification_db') {
+  docker exec re-postgres psql -U $su -d $db -c "REINDEX DATABASE $db;" -c "ALTER DATABASE $db REFRESH COLLATION VERSION;"
+}
+docker exec re-postgres psql -U $su -d listing_db -c "SELECT postgis_extensions_upgrade();"   # 3.5.2 -> 3.5.3
+```
+
+Tên database theo `.env` gốc (`*_DB_NAME`). Xong thì bật lại profile `apps` như §3.1. Không muốn giữ dữ liệu dev: xóa volume như trên rồi seed lại (§5).
+
 ## 8. Dockerfile mỗi service
 
 Build từ gốc repo: `docker build -f services/<service>/Dockerfile -t realestate/<service> .`. Ảnh 3 stage `node:22-alpine`, user `node`, `HEALTHCHECK` gọi `/health`, tắt gọn khi SIGTERM, không chứa `.env`.
@@ -169,11 +185,13 @@ Build từ gốc repo: `docker build -f services/<service>/Dockerfile -t realest
 | Đặt cọc, rút tiền trả `503 UPSTREAM_UNAVAILABLE`; log bên gọi có `từ chối xác thực nội bộ` | Token hai đầu không khớp: `INTERNAL_AUTH_TOKEN` của bên gọi phải bằng token sau `<tên>:` trong `INTERNAL_CALLER_TOKENS` của bên nhận; `code` trong log cho biết sai token (`INTERNAL_AUTH_INVALID`), sai bên gọi (`INTERNAL_CALLER_FORBIDDEN`) hay bên nhận chưa cấu hình (`INTERNAL_AUTH_NOT_CONFIGURED`) |
 | `up` profile `apps` báo thiếu file secret | Chưa chạy `pnpm keys:generate` |
 | Gateway trả `503 UPSTREAM_UNAVAILABLE` | Service đích chưa chạy hoặc chưa `healthy` (`docker compose ... ps`) |
-| Đăng ký lỗi 500 ngay sau `up` | Chưa chạy `migration:run` của identity (T2.5 thêm cột `users.status`, `phone`...) |
+| Đăng ký lỗi 500 ngay sau `up` | Container chạy với `DB_MIGRATIONS_RUN=false` (compose cũ hoặc ghi đè) nên chưa có migration mới (T2.5 thêm cột `users.status`, `phone`...). Compose hiện đặt `true`; chạy tay `migration:run` nếu tắt |
+| Container service khởi động lại liên tục, log có `Migration ... failed` | Một migration lỗi khi tự chạy (C52): cả lô rollback, service không lên. Sửa migration hoặc dữ liệu rồi `up` lại |
 | Đăng ký xong không thấy email OTP | Xem mục Spam; thư gửi nền nên có thể trễ vài giây; xem log identity có dòng `Gửi email thất bại` (lỗi `warn`): `responseCode` 535 là sai `SMTP_USER`/App Password hoặc chưa bật Xác minh 2 bước |
 | `POST /auth/google` trả 503 | `GOOGLE_CLIENT_ID` trống (đúng thiết kế khi chưa cấu hình Google) |
 | Identity dừng khi `pnpm dev` báo thiếu `SMTP_HOST`, `MAIL_FROM` | `services/identity/.env` cũ chưa có hai biến này: chép từ `services/identity/.env.example` |
 | `DEPENDENCY_UNAVAILABLE` | `pnpm infra:check`; trên laptop dùng cổng 5433 |
+| Log Postgres báo `collation version mismatch` | Volume tạo bằng image cũ `postgis/postgis`: làm §7.1 |
 | Consumer không nhận | Queue có binding chưa (`definitions.json`), `RABBITMQ_URL` có `%2F` |
 | Presigned URL không mở được, upload từ trình duyệt lỗi CORS | CORS bucket `listing-images` có origin giao diện (`GET`, `PUT`, `HEAD`, header `Content-Type`); URL hết hạn sau `S3_PRESIGN_TTL_SECONDS` |
 | `/health` báo `s3` down | Ngay sau khi khởi động, mạng chậm: lần gọi R2 đầu (DNS + TLS) có thể vượt giới hạn 2 giây của health check, gọi lại sau vài giây. Vẫn down: `S3_ENDPOINT`, khóa R2 sai hoặc token bị thu hồi, token thiếu quyền trên bucket đầu của `S3_BUCKETS`, bucket chưa tạo trên R2 (service không tự tạo) |
