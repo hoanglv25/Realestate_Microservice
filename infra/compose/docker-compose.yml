@@ -6,7 +6,8 @@
 #   docker compose --env-file .env -f infra/compose/docker-compose.yml --profile dev --profile apps up -d --build
 #
 # Profile:
-#   dev  : postgres, redis, rabbitmq (+ rabbitmq-init chay mot lan), s3 (Silo)
+#   dev  : postgres, redis, rabbitmq (+ rabbitmq-init chay mot lan). Object storage la Cloudflare R2
+#          (dich vu ngoai, ADR-0016), email la SMTP that cau hinh o .env (C27); khong co container cho hai thu nay.
 #   demo : dev + elasticsearch + kibana (de do RAM; ELK day du o GD10)
 #   apps : cac service ung dung (identity, api-gateway). Luon chay KEM dev hoac demo.
 #          Truoc khi up: pnpm keys:generate (secrets/jwt-*.pem) va migration cua tung service.
@@ -21,9 +22,11 @@ x-restart: &restart
 
 services:
   # PostGIS 16 (ban 3.5) - listing_db can postgis; ban Debian (khong alpine) cho tuong thich extension.
+  # Image da kien truc (amd64 + arm64): postgis/postgis chinh thuc chi co amd64, khong chay tren
+  # may ARM (Oracle Ampere, Mac chip M) - BUG-001, C50. Ghim ca digest de tai lap duoc.
   postgres:
     <<: *restart
-    image: postgis/postgis:16-3.5
+    image: imresamu/postgis:16-3.5@sha256:92031b614897082103c00729ea26e62f118ecb59b71e27b5c3ac3a8dc13bff23
     container_name: re-postgres
     profiles: [dev, demo]
     environment:
@@ -118,6 +121,9 @@ services:
   # - depends_on.restart=true: rabbitmq duoc compose khoi dong lai thi init chay lai.
   # - Day la tac vu mot lan nen khong co healthcheck; thanh cong khi trang thai "Exited (0)".
   # - curlimages/curl ghim 8.11.1 (image nho, co curl; image rabbitmq khong co curl).
+  # - Them vhost RABBITMQ_TEST_VHOST (mac dinh realestate_test) cho test:infra (C38, tech-debt #30): tao vhost, cap quyen
+  #   cho RABBITMQ_USER, nap CUNG definitions.json (doi "vhost": "/" bang sed), gioi han 1000 message moi queue (policy)
+  #   vi queue trong vhost test khong co consumer. Test KHONG BAO GIO cham vhost dev.
   rabbitmq-init:
     image: docker.io/curlimages/curl:8.11.1
     container_name: re-rabbitmq-init
@@ -130,45 +136,32 @@ services:
     environment:
       RABBITMQ_USER: ${RABBITMQ_USER:?thieu RABBITMQ_USER}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?thieu RABBITMQ_PASSWORD}
+      RABBITMQ_TEST_VHOST: ${RABBITMQ_TEST_VHOST:-realestate_test}
     volumes:
       - ../rabbitmq/definitions.json:/definitions.json:ro
     entrypoint: ['/bin/sh', '-c']
     command:
       - >-
-        curl --silent --show-error --fail-with-body
+        c() { curl --silent --show-error --fail-with-body
         --retry 10 --retry-delay 3 --retry-connrefused --retry-all-errors
         --user "$$RABBITMQ_USER:$$RABBITMQ_PASSWORD"
-        --header 'Content-Type: application/json'
-        --request POST --data-binary @/definitions.json
-        http://rabbitmq:15672/api/definitions
+        --header 'Content-Type: application/json' "$$@"; };
+        API=http://rabbitmq:15672/api;
+        c --request POST --data-binary @/definitions.json $$API/definitions
         && echo 'rabbitmq-init: da nap topology tu definitions.json'
+        && c --request PUT $$API/vhosts/$$RABBITMQ_TEST_VHOST
+        && c --request PUT --data '{"configure":".*","write":".*","read":".*"}'
+        $$API/permissions/$$RABBITMQ_TEST_VHOST/$$RABBITMQ_USER
+        && sed "s|\"vhost\": \"/\"|\"vhost\": \"$$RABBITMQ_TEST_VHOST\"|g" /definitions.json > /tmp/test-definitions.json
+        && c --request POST --data-binary @/tmp/test-definitions.json $$API/definitions
+        && c --request PUT --data '{"pattern":".*","definition":{"max-length":1000},"apply-to":"queues"}'
+        $$API/policies/$$RABBITMQ_TEST_VHOST/test-max-length
+        && echo "rabbitmq-init: da tao vhost test $$RABBITMQ_TEST_VHOST (cung topology)"
     networks: [realestate-net]
 
-  # Silo (fork cong dong cua MinIO, tuong thich S3) - xem project-knowledge/decisions/0007-object-storage-silo-api-s3.md.
-  # Ghim tag RELEASE da kiem tra bang `docker manifest inspect` + `docker pull`.
-  # Entrypoint cua image tu them ten binary `silo`, nen command chi gom doi so.
-  # Image co san curl nen healthcheck dung endpoint /minio/health/live.
-  s3:
-    <<: *restart
-    image: docker.io/pgsty/silo:RELEASE.2026-10-26T00-00-00Z
-    container_name: re-s3
-    profiles: [dev, demo]
-    command: ['server', '/data', '--console-address', ':9001']
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?thieu MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?thieu MINIO_ROOT_PASSWORD}
-    ports:
-      - '127.0.0.1:${S3_API_PORT:-9000}:9000'
-      - '127.0.0.1:${S3_CONSOLE_PORT:-9001}:9001'
-    volumes:
-      - s3_data:/data
-    healthcheck:
-      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 10s
-    networks: [realestate-net]
+  # Object storage: Cloudflare R2 (dich vu ngoai, API S3), KHONG chay container - xem
+  # project-knowledge/decisions/0016-object-storage-cloudflare-r2-bo-silo.md. Bucket tao san tren dashboard R2;
+  # listing, payment lay S3_* tu .env.
 
   # Elasticsearch 8.15 single-node, heap 512m, tat security (CHI cho dev/demo local).
   # Khong publish cong ra host: Kibana goi qua network noi bo.
@@ -227,7 +220,8 @@ services:
   # - Khoa JWT dua vao bang `secrets:` (mount tai /run/secrets/<ten>, chi doc).
   #   identity nhan ca khoa rieng (ky token) lan khoa cong khai (kiem /me);
   #   api-gateway chi nhan khoa cong khai.
-  # - Migration KHONG tu chay (migrationsRun=false): chay tu host truoc khi up, vi du
+  # - Migration TU CHAY luc khoi dong (DB_MIGRATIONS_RUN=true, C52): service chay migration con thieu
+  #   roi moi mo cong; migration loi thi service khong len. Chay tay van duoc:
   #   pnpm --filter @realestate/identity migration:run
   # ---------------------------------------------------------------------------
 
@@ -245,6 +239,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       HTTP_TIMEOUT_MS: ${HTTP_TIMEOUT_MS:-3000}
       DATABASE_URL: postgres://${IDENTITY_DB_USER:?thieu IDENTITY_DB_USER}:${IDENTITY_DB_PASSWORD:?thieu IDENTITY_DB_PASSWORD}@postgres:5432/${IDENTITY_DB_NAME:?thieu IDENTITY_DB_NAME}
+      # Tu chay migration con thieu luc khoi dong (C52, RE.SERVICE_TEMPLATE v2.5)
+      DB_MIGRATIONS_RUN: 'true'
       REDIS_URL: redis://:${REDIS_PASSWORD:?thieu REDIS_PASSWORD}@redis:6379
       # vhost "/" phai viet %2F
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?thieu RABBITMQ_USER}:${RABBITMQ_PASSWORD:?thieu RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
@@ -252,14 +248,225 @@ services:
       JWT_PRIVATE_KEY_PATH: /run/secrets/jwt_private_key
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
       JWT_ISSUER: ${JWT_ISSUER:?thieu JWT_ISSUER}
+      # API nội bộ (ADR-0017): chỉ payment gọi /internal/users/*. Token lấy từ .env gốc; trống thì identity báo lỗi và dừng
+      INTERNAL_CALLER_TOKENS: payment:${INTERNAL_TOKEN_PAYMENT:-}
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
       JWT_REFRESH_TTL_SECONDS: ${JWT_REFRESH_TTL_SECONDS:-604800}
+      # De trong thi chinh identity bao thieu va dung (khong dung `:?` vi se lam hong ca `infra:up`
+      # cua nguoi chua them bien). Sinh khoa: xem .env.example
+      BANK_ACCOUNT_ENCRYPTION_KEY: ${BANK_ACCOUNT_ENCRYPTION_KEY:-}
+      # Email OTP, dat lai mat khau: SMTP that (dev: Gmail App Password) lay tu .env goc (C27).
+      # Khong dung `:?` de `infra:up` cua nguoi chua them bien khong hong; thieu SMTP_HOST, MAIL_FROM
+      # thi chinh identity bao thieu va dung.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      OTP_TTL_SECONDS: ${OTP_TTL_SECONDS:-300}
+      OTP_MAX_ATTEMPTS: ${OTP_MAX_ATTEMPTS:-5}
+      OTP_RESEND_COOLDOWN_SECONDS: ${OTP_RESEND_COOLDOWN_SECONDS:-60}
+      PASSWORD_RESET_TTL_SECONDS: ${PASSWORD_RESET_TTL_SECONDS:-900}
+      PASSWORD_RESET_URL: ${PASSWORD_RESET_URL:-http://localhost:3000/reset-password}
+      # De trong thi route dang nhap Google tra 503, service van chay
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     secrets: [jwt_private_key, jwt_public_key]
     # Khong co `ports:`: chi goi duoc trong mang realestate-net (qua api-gateway)
     depends_on:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      rabbitmq-init:
+        condition: service_completed_successfully
+    networks: [realestate-net]
+
+  # listing-service: san pham cua chu tro, duyet, anh (S3). Khong phat, khong nghe su kien, khong dung Redis.
+  # Migration chay tu host truoc khi up: pnpm --filter @realestate/listing migration:run
+  listing:
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: services/listing/Dockerfile
+    container_name: re-listing
+    profiles: [apps]
+    environment:
+      SERVICE_NAME: listing
+      PORT: '3002'
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      HTTP_TIMEOUT_MS: ${HTTP_TIMEOUT_MS:-3000}
+      DATABASE_URL: postgres://${LISTING_DB_USER:?thieu LISTING_DB_USER}:${LISTING_DB_PASSWORD:?thieu LISTING_DB_PASSWORD}@postgres:5432/${LISTING_DB_NAME:?thieu LISTING_DB_NAME}
+      # Tu chay migration con thieu luc khoi dong (C52, RE.SERVICE_TEMPLATE v2.5)
+      DB_MIGRATIONS_RUN: 'true'
+      # Cloudflare R2 (ADR-0016): service va trinh duyet cung goi mot endpoint cong khai, khong can S3_PUBLIC_ENDPOINT
+      S3_ENDPOINT: ${S3_ENDPOINT:?thieu S3_ENDPOINT}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?thieu S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?thieu S3_SECRET_KEY}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_BUCKETS: ${S3_BUCKET_LISTING_IMAGES:-listing-images}
+      # listing chi KIEM token (khoa cong khai), khong ky
+      JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
+      JWT_ISSUER: ${JWT_ISSUER:?thieu JWT_ISSUER}
+      # API nội bộ (ADR-0017): chỉ rental gọi /internal/listings/*
+      INTERNAL_CALLER_TOKENS: rental:${INTERNAL_TOKEN_RENTAL:-}
+      INTERNAL_IDENTITY_URL: http://identity:3001
+      LISTING_IMAGE_MAX_BYTES: ${LISTING_IMAGE_MAX_BYTES:-5242880}
+      LISTING_IMAGE_MAX_COUNT: ${LISTING_IMAGE_MAX_COUNT:-10}
+      LISTING_IMAGE_TYPES: ${LISTING_IMAGE_TYPES:-image/jpeg,image/png,image/webp}
+      # Nhả giữ chỗ mồ côi (RE.LISTING §2.3, C28)
+      LISTING_HOLD_RELEASE_INTERVAL_MS: ${LISTING_HOLD_RELEASE_INTERVAL_MS:-60000}
+      LISTING_HOLD_RELEASE_GRACE_SECONDS: ${LISTING_HOLD_RELEASE_GRACE_SECONDS:-300}
+    secrets: [jwt_public_key]
+    # Khong co `ports:`: chi goi duoc trong mang realestate-net (qua api-gateway)
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [realestate-net]
+
+  # rental: lich xem, don dat coc, saga dieu phoi listing + payment (T3.2). Job bu tru, het han: T3.3, T3.4.
+  rental:
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: services/rental/Dockerfile
+    container_name: re-rental
+    profiles: [apps]
+    environment:
+      SERVICE_NAME: rental
+      PORT: '3003'
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      HTTP_TIMEOUT_MS: ${HTTP_TIMEOUT_MS:-3000}
+      HTTP_MAX_RETRIES: ${HTTP_MAX_RETRIES:-2}
+      DATABASE_URL: postgres://${RENTAL_DB_USER:?thieu RENTAL_DB_USER}:${RENTAL_DB_PASSWORD:?thieu RENTAL_DB_PASSWORD}@postgres:5432/${RENTAL_DB_NAME:?thieu RENTAL_DB_NAME}
+      # Tu chay migration con thieu luc khoi dong (C52, RE.SERVICE_TEMPLATE v2.5)
+      DB_MIGRATIONS_RUN: 'true'
+      REDIS_URL: redis://:${REDIS_PASSWORD:?thieu REDIS_PASSWORD}@redis:6379
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?thieu RABBITMQ_USER}:${RABBITMQ_PASSWORD:?thieu RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-domain.events}
+      RABBITMQ_QUEUE: rental.payment-events
+      INTERNAL_LISTING_URL: http://listing:3002
+      INTERNAL_PAYMENT_URL: http://payment:3004
+      LISTING_CALL_TIMEOUT_MS: ${LISTING_CALL_TIMEOUT_MS:-2000}
+      PAYMENT_CALL_TIMEOUT_MS: ${PAYMENT_CALL_TIMEOUT_MS:-3000}
+      HOLD_TTL_SECONDS: ${HOLD_TTL_SECONDS:-600}
+      DEPOSIT_LOCK_TTL_MS: ${DEPOSIT_LOCK_TTL_MS:-10000}
+      REFUND_WINDOW_SECONDS: ${REFUND_WINDOW_SECONDS:-172800}
+      AUTO_RELEASE_SECONDS: ${AUTO_RELEASE_SECONDS:-259200}
+      SAGA_RECONCILE_INTERVAL_MS: ${SAGA_RECONCILE_INTERVAL_MS:-15000}
+      SAGA_STUCK_AFTER_SECONDS: ${SAGA_STUCK_AFTER_SECONDS:-30}
+      HOLD_EXPIRY_INTERVAL_MS: ${HOLD_EXPIRY_INTERVAL_MS:-5000}
+      RELEASE_REMINDER_SECONDS: ${RELEASE_REMINDER_SECONDS:-86400}
+      AUTO_RELEASE_INTERVAL_MS: ${AUTO_RELEASE_INTERVAL_MS:-10000}
+      DEADLINE_INTERVAL_MS: ${DEADLINE_INTERVAL_MS:-10000}
+      # Anh bang chung bao cao bao tri: dung chung bucket chung tu voi payment, tien to maintenance-evidence/
+      S3_ENDPOINT: ${S3_ENDPOINT:?thieu S3_ENDPOINT}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?thieu S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?thieu S3_SECRET_KEY}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_BUCKETS: ${S3_BUCKET_PAYMENT_PROOFS:-payment-proofs}
+      MAINTENANCE_EVIDENCE_MAX_BYTES: ${MAINTENANCE_EVIDENCE_MAX_BYTES:-5242880}
+      # rental chi KIEM token (khoa cong khai), khong ky
+      JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
+      JWT_ISSUER: ${JWT_ISSUER:?thieu JWT_ISSUER}
+      # API nội bộ (ADR-0017): rental gọi listing, payment bằng token của mình; chỉ payment gọi /internal/deposits/*
+      INTERNAL_AUTH_TOKEN: ${INTERNAL_TOKEN_RENTAL:-}
+      INTERNAL_CALLER_TOKENS: payment:${INTERNAL_TOKEN_PAYMENT:-}
+    secrets: [jwt_public_key]
+    # Khong co `ports:`: goi qua api-gateway (/api/v1/deposits, /api/v1/viewings)
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      rabbitmq-init:
+        condition: service_completed_successfully
+    networks: [realestate-net]
+
+  # payment: payment order, payOS (T3.1). Webhook payOS, RabbitMQ, ví, S3 chung tu bat o T3.4, T3.6.
+  payment:
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: services/payment/Dockerfile
+    container_name: re-payment
+    profiles: [apps]
+    environment:
+      SERVICE_NAME: payment
+      PORT: '3004'
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      HTTP_TIMEOUT_MS: ${HTTP_TIMEOUT_MS:-3000}
+      DATABASE_URL: postgres://${PAYMENT_DB_USER:?thieu PAYMENT_DB_USER}:${PAYMENT_DB_PASSWORD:?thieu PAYMENT_DB_PASSWORD}@postgres:5432/${PAYMENT_DB_NAME:?thieu PAYMENT_DB_NAME}
+      # Tu chay migration con thieu luc khoi dong (C52, RE.SERVICE_TEMPLATE v2.5)
+      DB_MIGRATIONS_RUN: 'true'
+      # T3.4a: webhook phat payment.deposited, payment.late-payment-credited qua outbox (chi phat, khong nghe queue)
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?thieu RABBITMQ_USER}:${RABBITMQ_PASSWORD:?thieu RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-domain.events}
+      # Khoa payOS that chi nam trong .env (khong commit). De trong thi chinh payment bao thieu va dung
+      PAYOS_CLIENT_ID: ${PAYOS_CLIENT_ID:-}
+      PAYOS_API_KEY: ${PAYOS_API_KEY:-}
+      PAYOS_CHECKSUM_KEY: ${PAYOS_CHECKSUM_KEY:-}
+      PAYOS_RETURN_URL: ${PAYOS_RETURN_URL:-http://localhost:3000/payment/return}
+      PAYOS_CANCEL_URL: ${PAYOS_CANCEL_URL:-http://localhost:3000/payment/cancel}
+      PAYOS_TIMEOUT_MS: ${PAYOS_TIMEOUT_MS:-2500}
+      # T3.6 payout: Idempotency-Key (Redis), chung tu chuyen khoan (S3 payment-proofs), goi rental + identity
+      REDIS_URL: redis://:${REDIS_PASSWORD:?thieu REDIS_PASSWORD}@redis:6379
+      S3_ENDPOINT: ${S3_ENDPOINT:?thieu S3_ENDPOINT}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?thieu S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?thieu S3_SECRET_KEY}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_BUCKETS: ${S3_BUCKET_PAYMENT_PROOFS:-payment-proofs}
+      RECEIPT_MAX_BYTES: ${RECEIPT_MAX_BYTES:-5242880}
+      INTERNAL_RENTAL_URL: http://rental:3003
+      INTERNAL_IDENTITY_URL: http://identity:3001
+      # payment chi KIEM token (khoa cong khai), khong ky
+      JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
+      JWT_ISSUER: ${JWT_ISSUER:?thieu JWT_ISSUER}
+      # API nội bộ (ADR-0017): payment gọi identity, rental bằng token của mình; chỉ rental gọi /internal/payment-orders, refund-requests
+      INTERNAL_AUTH_TOKEN: ${INTERNAL_TOKEN_PAYMENT:-}
+      INTERNAL_CALLER_TOKENS: rental:${INTERNAL_TOKEN_RENTAL:-}
+    secrets: [jwt_public_key]
+    # Khong co `ports:`: chi goi duoc trong mang realestate-net (rental goi /internal/*, webhook qua api-gateway)
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      rabbitmq-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    networks: [realestate-net]
+
+  # notification: thong bao tu su kien (T4.2, RE.NOTIFICATION). Nghe queue notification.events; khong Redis, khong S3.
+  # WebSocket /ws (T4.4a) va chat (T4.4b) se them vao cung service nay.
+  notification:
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: services/notification/Dockerfile
+    container_name: re-notification
+    profiles: [apps]
+    environment:
+      SERVICE_NAME: notification
+      PORT: '3005'
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://${NOTIFICATION_DB_USER:?thieu NOTIFICATION_DB_USER}:${NOTIFICATION_DB_PASSWORD:?thieu NOTIFICATION_DB_PASSWORD}@postgres:5432/${NOTIFICATION_DB_NAME:?thieu NOTIFICATION_DB_NAME}
+      # Tu chay migration con thieu luc khoi dong (C52, RE.SERVICE_TEMPLATE v2.5)
+      DB_MIGRATIONS_RUN: 'true'
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?thieu RABBITMQ_USER}:${RABBITMQ_PASSWORD:?thieu RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-domain.events}
+      RABBITMQ_QUEUE: notification.events
+      # notification chi KIEM token (khoa cong khai), khong ky
+      JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
+      JWT_ISSUER: ${JWT_ISSUER:?thieu JWT_ISSUER}
+    secrets: [jwt_public_key]
+    # Khong co `ports:`: goi qua api-gateway (/api/v1/notifications)
+    depends_on:
+      postgres:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
@@ -308,7 +515,6 @@ volumes:
   postgres_data:
   redis_data:
   rabbitmq_data:
-  s3_data:
   es_data:
 
 # Khoa JWT RS256 sinh bang `pnpm keys:generate` (khong commit, xem .gitignore).
