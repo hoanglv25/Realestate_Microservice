@@ -282,7 +282,7 @@ Validate khi khởi động (`src/config/env.validation.ts`): thiếu biến b�
 | `NODE_ENV`                | `development`   | `development` \| `test` \| `production`                                                                                              |
 | `PORT`                    | `3000`          | Cổng HTTP.                                                                                                                           |
 | `LOG_LEVEL`, `LOG_PRETTY` | `info`, `false` | Mức log; `LOG_PRETTY=true` bật pino-pretty (chỉ dev).                                                                                |
-| `HTTP_TIMEOUT_MS`         | `3000`          | Timeout gọi service khác. `.env.example` gốc repo cũng `3000` (A2).                                                                  |
+| `HTTP_TIMEOUT_MS`         | `3000`          | Timeout gọi service khác. `.env.example` gốc repo cũng `3000`.                                                                       |
 | `HTTP_MAX_RETRIES`        | `2`             | Số lần thử lại tối đa (chỉ GET/lệnh idempotent).                                                                                     |
 | `SWAGGER_ENABLED`         | `true`          | Bật `/api/docs`. Ảnh Docker mặc định `false`.                                                                                        |
 | `IDEMPOTENCY_TTL_SECONDS` | `86400`         | Thời gian lưu kết quả `Idempotency-Key`.                                                                                             |
@@ -388,6 +388,6 @@ identity:
 - **Giới hạn ẩn log**: các trường nhạy cảm (`authorization`, `cookie`, `password`, `token`, `secret`...) được ẩn ở độ sâu
   tối đa 3 cấp; lỗi của axios được lược `config`/`request`/`response` để không lộ header `Authorization`.
   Đừng log nguyên object lớn, chỉ log các trường cần thiết.
-- **`/internal/*`**: gateway trả `404` (không có route nội bộ); service đích tự kiểm `X-Internal-Token` (ADR-0017). `common/auth/internal-service.guard.ts` chép từ template nhưng không có tác dụng ở gateway.
+- **`/internal/*`**: gateway trả `404` (không có route nội bộ); service đích tự kiểm `X-Internal-Token`. `common/auth/internal-service.guard.ts` chép từ template nhưng không có tác dụng ở gateway.
 - **`ConfigModule` chốt giá trị lúc import `AppModule`**: test đổi biến có giá trị mặc định (ví dụ `HTTP_TIMEOUT_MS`) phải
   đặt env **trước** khi import (xem `test/http-client-defaults.e2e-spec.ts`).

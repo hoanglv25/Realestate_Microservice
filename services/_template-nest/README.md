@@ -80,18 +80,18 @@ Mỗi service **chỉ** được kết nối DB của mình, không đọc DB c�
 
 ## 2. Quy ước mà template thể hiện
 
-| Chủ đề         | Quy ước                                                                                                                                                                                                            |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| API công khai  | Prefix `/api/v1`.                                                                                                                                                                                                  |
-| API nội bộ     | Prefix `/internal/...`, chỉ service gọi service, **gateway không expose**, không có trong Swagger. Gắn `@InternalApi('<bên gọi>')` (không `@Public()`): `InternalServiceGuard` kiểm `X-Internal-Token` (ADR-0017). |
-| Health         | `GET /health` (cho Docker) và alias `GET /api/v1/health`. Body `{ status, service, version, uptime, checks }`, 200 khi ổn, 503 khi phụ thuộc chết.                                                                 |
-| Response       | Thành công: `{ data, meta }`. Lỗi: `{ error: { code, message, details? }, meta }`. `meta` luôn có `correlationId`, `timestamp`; danh sách phân trang thêm `page, pageSize, total, totalPages`. Xem mục 2.1.        |
-| Lỗi            | Mã lỗi nằm trong `error.code`. 4xx nghiệp vụ, 503/504 hạ tầng, 5xx không lộ stack/message.                                                                                                                         |
-| Correlation ID | Đọc header `X-Request-ID` (gateway sinh), thiếu thì tự sinh UUID v4. Có ở response header, mọi dòng log, và tự truyền khi gọi service khác.                                                                        |
-| Log            | JSON một dòng ra stdout: `level, time (ISO UTC), service, correlationId, msg` (+ `method, url, statusCode, responseTime` cho request).                                                                             |
-| Tiền           | **Số nguyên VND** (`bigint` trong DB, `@IsInt()` trong DTO). Không bao giờ dùng float/decimal.                                                                                                                     |
-| Thời gian      | Luôn UTC, ISO-8601 (`2026-11-05T10:00:00.000Z`); cột DB là `timestamptz`.                                                                                                                                          |
-| Validation     | `ValidationPipe` toàn cục: bỏ trường thừa → báo lỗi (`forbidNonWhitelisted`), tự ép kiểu.                                                                                                                          |
+| Chủ đề         | Quy ước                                                                                                                                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API công khai  | Prefix `/api/v1`.                                                                                                                                                                                           |
+| API nội bộ     | Prefix `/internal/...`, chỉ service gọi service, **gateway không expose**, không có trong Swagger. Gắn `@InternalApi('<bên gọi>')` (không `@Public()`): `InternalServiceGuard` kiểm `X-Internal-Token`.     |
+| Health         | `GET /health` (cho Docker) và alias `GET /api/v1/health`. Body `{ status, service, version, uptime, checks }`, 200 khi ổn, 503 khi phụ thuộc chết.                                                          |
+| Response       | Thành công: `{ data, meta }`. Lỗi: `{ error: { code, message, details? }, meta }`. `meta` luôn có `correlationId`, `timestamp`; danh sách phân trang thêm `page, pageSize, total, totalPages`. Xem mục 2.1. |
+| Lỗi            | Mã lỗi nằm trong `error.code`. 4xx nghiệp vụ, 503/504 hạ tầng, 5xx không lộ stack/message.                                                                                                                  |
+| Correlation ID | Đọc header `X-Request-ID` (gateway sinh), thiếu thì tự sinh UUID v4. Có ở response header, mọi dòng log, và tự truyền khi gọi service khác.                                                                 |
+| Log            | JSON một dòng ra stdout: `level, time (ISO UTC), service, correlationId, msg` (+ `method, url, statusCode, responseTime` cho request).                                                                      |
+| Tiền           | **Số nguyên VND** (`bigint` trong DB, `@IsInt()` trong DTO). Không bao giờ dùng float/decimal.                                                                                                              |
+| Thời gian      | Luôn UTC, ISO-8601 (`2026-11-05T10:00:00.000Z`); cột DB là `timestamptz`.                                                                                                                                   |
+| Validation     | `ValidationPipe` toàn cục: bỏ trường thừa → báo lỗi (`forbidNonWhitelisted`), tự ép kiểu.                                                                                                                   |
 
 ### 2.1 Khung response `{ data, meta }`
 
@@ -192,7 +192,7 @@ export class DepositController {
 `@Roles` nhận **chuỗi tự do**, template không cố định danh sách vai trò (identity-service sẽ quy định, ví dụ
 `ADMIN`, `LANDLORD`, `TENANT`).
 
-Tham số đường dẫn kiểu UUID (mọi route, công khai và nội bộ, C19): dùng `createUuidParamPipe('<tên>')` để lỗi là `400 VALIDATION_FAILED`, message "<tên> phải là UUID", đúng hợp đồng. Không dùng `new ParseUUIDPipe()` trần (trả `BAD_REQUEST`); luật ESLint ở `eslint.config.mjs` gốc báo lỗi nếu có:
+Tham số đường dẫn kiểu UUID (mọi route, công khai và nội bộ): dùng `createUuidParamPipe('<tên>')` để lỗi là `400 VALIDATION_FAILED`, message "<tên> phải là UUID", đúng hợp đồng. Không dùng `new ParseUUIDPipe()` trần (trả `BAD_REQUEST`); luật ESLint ở `eslint.config.mjs` gốc báo lỗi nếu có:
 
 ```ts
 @Get(':id')
@@ -308,7 +308,7 @@ Validate khi khởi động (`src/config/env.validation.ts`): thiếu biến b�
 | `NODE_ENV`                | `development`   | `development` \| `test` \| `production`                                                                                              |
 | `PORT`                    | `3000`          | Cổng HTTP.                                                                                                                           |
 | `LOG_LEVEL`, `LOG_PRETTY` | `info`, `false` | Mức log; `LOG_PRETTY=true` bật pino-pretty (chỉ dev).                                                                                |
-| `HTTP_TIMEOUT_MS`         | `3000`          | Timeout gọi service khác. `.env.example` gốc repo cũng `3000` (A2).                                                                  |
+| `HTTP_TIMEOUT_MS`         | `3000`          | Timeout gọi service khác. `.env.example` gốc repo cũng `3000`.                                                                       |
 | `HTTP_MAX_RETRIES`        | `2`             | Số lần thử lại tối đa (chỉ GET/lệnh idempotent).                                                                                     |
 | `SWAGGER_ENABLED`         | `true`          | Bật `/api/docs`. Ảnh Docker mặc định `false`.                                                                                        |
 | `IDEMPOTENCY_TTL_SECONDS` | `86400`         | Thời gian lưu kết quả `Idempotency-Key`.                                                                                             |
@@ -350,7 +350,7 @@ pnpm lint                                                # ở gốc repo
 Migration (cần `DATABASE_URL`): `pnpm migration:generate src/database/migrations/<tên>`,
 `pnpm migration:run`, `pnpm migration:revert`. `synchronize` luôn tắt, schema chỉ đổi qua migration.
 `DB_MIGRATIONS_RUN=true` (compose đặt cho service có DB): service tự chạy migration còn thiếu lúc khởi động,
-lỗi thì không lên. Mặc định `false` (RE.SERVICE_TEMPLATE v2.5, C52).
+lỗi thì không lên. Mặc định `false`.
 UUID dùng `gen_random_uuid()` của PostgreSQL (TypeORM `uuidExtension: 'pgcrypto'`), không cần extension `uuid-ossp`.
 
 ### Kiểm tra từng tiêu chí
@@ -416,6 +416,6 @@ identity:
 - **Giới hạn ẩn log**: các trường nhạy cảm (`authorization`, `cookie`, `password`, `token`, `secret`...) được ẩn ở độ sâu
   tối đa 3 cấp; lỗi của axios được lược `config`/`request`/`response` để không lộ header `Authorization`.
   Đừng log nguyên object lớn, chỉ log các trường cần thiết.
-- **`/internal/*` xác thực bằng token tĩnh** (ADR-0017): không hết hạn, xoay tay (đổi `.env` hai đầu, khởi động lại cùng lúc); không mTLS.
+- **`/internal/*` xác thực bằng token tĩnh**: không hết hạn, xoay tay (đổi `.env` hai đầu, khởi động lại cùng lúc); không mTLS.
 - **`ConfigModule` chốt giá trị lúc import `AppModule`**: test đổi biến có giá trị mặc định (ví dụ `HTTP_TIMEOUT_MS`) phải
   đặt env **trước** khi import (xem `test/http-client-defaults.e2e-spec.ts`).

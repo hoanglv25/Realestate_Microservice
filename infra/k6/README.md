@@ -1,13 +1,13 @@
 # infra/k6 — công cụ đo thí nghiệm lỗi
 
-Dùng cho T6.1 (hạ tầng đo), T6.2 (E1–E3), T6.3 (E4–E10). Đo trên compose, không đo trên Render (C34).
+Dùng cho các thí nghiệm lỗi E1–E10. Đo trên hệ thống chạy bằng Docker Compose.
 
 ## 1. Chuẩn bị (một lần)
 
 ```powershell
 # Hạ tầng + 6 service
 docker compose --env-file .env -f infra/compose/docker-compose.yml --profile dev --profile apps up -d --build
-# Người thuê cho k6 (C41): 50 tài khoản k6-tenant-001…050@seed.realestate.local, cùng mật khẩu seed
+# Người thuê cho k6: 50 tài khoản k6-tenant-001…050@seed.realestate.local, cùng mật khẩu seed
 $env:SEED_USER_PASSWORD='<mật khẩu seed, ≥ 12 ký tự>'
 $env:SEED_LOAD_TENANTS='50'
 pnpm --filter @realestate/identity seed:users
@@ -36,11 +36,11 @@ pnpm exp:snapshot                                   # chỉ chụp dữ liệu, 
 | `--label`   | —         | Nhãn thư mục (`a-z0-9-`)                                 |
 | `--trial`   | —         | Lưu ở `results/_trial/`                                  |
 
-**Lưu ý:** chạy `--trial` một lần làm nóng trước các lần đo thật (lần đầu sau lúc nghỉ chậm hơn nhiều: thử T6.1 p50 442 ms so với 72 ms). Đăng nhập là route công khai, gateway giới hạn theo IP 100 lần/60 giây → chờ ≥ 60 giây giữa hai
+**Lưu ý:** chạy `--trial` một lần làm nóng trước các lần đo thật (lần đầu sau lúc nghỉ chậm hơn nhiều: p50 442 ms so với 72 ms). Đăng nhập là route công khai, gateway giới hạn theo IP 100 lần/60 giây → chờ ≥ 60 giây giữa hai
 lần chạy 50 người. Tin của lần trước đã `HELD`, lần sau tự chọn tin khác; hết tin thì reset
-(`RE_Docker_Local_Guide.md §7`).
+dữ liệu (mục "Reset toàn bộ dữ liệu dev" trong README gốc).
 
-## 3. Kết quả (commit vào repo, C41)
+## 3. Kết quả (commit vào repo)
 
 | File                                          | Nội dung                                                                                                                                                                           |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
