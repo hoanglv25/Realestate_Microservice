@@ -3,7 +3,7 @@
 Rental-service: lịch xem nhà, đơn đặt cọc, saga điều phối listing và payment. Cổng **3003**, DB `rental_db`, Redis (khóa theo tin, `Idempotency-Key`), RabbitMQ (phát `rental.*`, nghe queue `rental.payment-events`).
 Dựng từ `services/_template-nest` nên dùng chung log JSON, correlation ID, định dạng lỗi, health check, `InternalHttpService`, outbox/consumer (đọc README của template cho các phần đó).
 
-## Chức năng (T3.2)
+## Chức năng
 
 | Route (`/api/v1`)                   | Quyền            | Mô tả                                                                                                                                                  |
 | ----------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -16,7 +16,7 @@ Dựng từ `services/_template-nest` nên dùng chung log JSON, correlation ID,
 
 Sự kiện: phát `rental.deposit-created`, `rental.viewing-requested|responded|confirmed|cancelled` (qua outbox). Nghe `payment.deposited`: đơn `PENDING_PAYMENT → PAID`, đặt mốc 48h/72h, đánh dấu listing cần `DEPOSITED`, tự hủy yêu cầu xem `REQUESTED` của người khác trên tin.
 
-Chưa có (theo kế hoạch): bù trừ khi tạo order lỗi, job đối soát và đồng bộ listing (T3.3), hết hạn giữ chỗ (T3.4), vòng đời đơn sau `PAID` (T3.5).
+Công việc nền và bù trừ: bù trừ khi tạo order lỗi, đối soát saga, đồng bộ trạng thái listing, hết hạn giữ chỗ, vòng đời đơn sau `PAID` (bàn giao, hoàn, tự giải ngân).
 
 ## Chạy
 
@@ -42,4 +42,4 @@ Tùy chọn: `HOLD_TTL_SECONDS` (600), `DEPOSIT_LOCK_TTL_MS` (10000), `LISTING_C
 - Không transaction nào bao lời gọi HTTP. Đổi trạng thái là `UPDATE ... WHERE status = <cũ>`.
 - Giữ chỗ ở listing **không** retry; tạo order ở payment được retry (idempotent theo `depositId`).
 - Một bản sao rental (job sau này không dùng `FOR UPDATE SKIP LOCKED`, chốt 2026-11-16).
-- Sửa phần kỹ thuật chung (`src/common`, `src/messaging`, ...) thì sửa `_template-nest` trước rồi chép sang (ADR-0014).
+- Sửa phần kỹ thuật chung (`src/common`, `src/messaging`, ...) thì sửa `_template-nest` trước rồi chép sang.

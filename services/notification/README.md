@@ -3,16 +3,16 @@
 Notification-service: thông báo trong ứng dụng tạo từ sự kiện. Cổng **3005**, DB `notification_db`, RabbitMQ (nghe queue `notification.events`: `identity.*`, `rental.*`, `payment.*`). Không dùng Redis, S3, không có API nội bộ.
 Dựng từ `services/_template-nest` nên dùng chung log JSON, correlation ID, định dạng lỗi, health check, outbox/consumer chống trùng (đọc README của template cho các phần đó).
 
-## Chức năng (T4.2)
+## Chức năng
 
 | Route (`/api/v1`)               | Quyền        | Mô tả                                                                                                               |
 | ------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------- |
 | `GET /notifications`            | đã đăng nhập | Thông báo của tôi, mới nhất trước, phân trang, lọc `unread=true`; ADMIN thấy thêm thông báo gửi quản trị viên       |
 | `PATCH /notifications/:id/read` | đã đăng nhập | Đánh dấu đã đọc; gọi lại vẫn `200`, `readAt` không đổi; không có hoặc của người khác → `404 NOTIFICATION_NOT_FOUND` |
 
-Sự kiện: nghe 18 loại (`RE.NOTIFICATION/API_Spec.md §2`), mỗi sự kiện → `message-templates.ts` → ghi `notifications` cùng transaction với `processed_events`. Payload thiếu người nhận → DLQ ngay.
+Sự kiện: nghe 18 loại, mỗi sự kiện → `message-templates.ts` → ghi `notifications` cùng transaction với `processed_events`. Payload thiếu người nhận → DLQ ngay.
 
-Chưa có (theo kế hoạch): đẩy WebSocket `/ws` (T4.4a), chat `src/chat/` (T4.4b), kiểm chứng DLQ và dừng/bật lại (T4.3).
+Thời gian thực: thông báo mới được đẩy qua WebSocket `/ws` (Socket.IO) sau khi commit; nhắn tin nằm ở `src/chat/`.
 
 ## Chạy
 

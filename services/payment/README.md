@@ -1,9 +1,9 @@
 # @realestate/payment
 
 Payment-service: payment order, tích hợp payOS (link, VietQR), ví trung gian, hoàn, rút. Cổng **3004**, DB `payment_db`.
-Dựng từ `services/_template-nest` nên dùng chung log JSON, correlation ID, định dạng lỗi, health check (đọc README của template cho các phần đó). T3.1 mới có payment order và payOS; webhook payOS, tiền đến muộn, sự kiện (T3.4) và ví, hoàn, rút, chứng từ (T3.6) làm sau. Migration đã tạo đủ bảng cho các phần đó.
+Dựng từ `services/_template-nest` nên dùng chung log JSON, correlation ID, định dạng lỗi, health check (đọc README của template cho các phần đó).
 
-## Chức năng (T3.1)
+## Chức năng
 
 API nội bộ, chỉ rental gọi (gateway trả `404` cho `/internal/*` từ ngoài). Hợp đồng: `contracts/openapi/payment-internal.v1.yaml`.
 
@@ -37,4 +37,4 @@ Tùy chọn: `PAYOS_RETURN_URL`, `PAYOS_CANCEL_URL` (trang Next.js), `PAYOS_TIME
 - Khóa payOS thật chỉ ghi trong `.env` (không commit). Log của payment không ghi khóa; log của SDK payOS bị tắt (`logLevel: 'off'`).
 - Tạo link payOS **không retry** (retry có thể tạo trùng). Hủy link dùng retry mặc định 2 của SDK (idempotent).
 - Tiền là `bigint` VND. Đổi trạng thái order luôn là `UPDATE ... WHERE status='PENDING'` (hủy và webhook đua nhau, Postgres chọn một bên thắng).
-- Sửa phần kỹ thuật chung (`src/common`, `src/messaging`, ...) thì sửa `_template-nest` trước rồi chép sang (ADR-0014).
+- Sửa phần kỹ thuật chung (`src/common`, `src/messaging`, ...) thì sửa `_template-nest` trước rồi chép sang.

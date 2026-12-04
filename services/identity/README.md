@@ -19,11 +19,11 @@ check và outbox (đọc README của template cho các phần đó).
 | `POST /auth/logout`                     | có        | Thu hồi cả họ refresh token của phiên này. Luôn 204                                                                                                                                                                        |
 | `GET /auth/me`                          | không     | Thông tin người đang đăng nhập (`UserDto`: có `status`, `phone`)                                                                                                                                                           |
 | `PATCH /users/me`                       | không     | Sửa `fullName`, `phone` (`null` xóa số). 409 `IDENTITY_PHONE_TAKEN`                                                                                                                                                        |
-| `GET`, `PUT /users/me/bank-account`     | không     | Tài khoản nhận tiền (T2.1)                                                                                                                                                                                                 |
-| `GET /admin/users`                      | `ADMIN`   | Danh sách người dùng, phân trang (T2.1)                                                                                                                                                                                    |
+| `GET`, `PUT /users/me/bank-account`     | không     | Tài khoản nhận tiền                                                                                                                                                                                                        |
+| `GET /admin/users`                      | `ADMIN`   | Danh sách người dùng, phân trang                                                                                                                                                                                           |
 | `POST /admin/users/:id/lock`, `/unlock` | `ADMIN`   | Khóa (body `{ reason }`, thu hồi mọi phiên, idempotent), mở khóa (về `ACTIVE` nếu đã xác minh email, ngược lại `PENDING_VERIFICATION`)                                                                                     |
 
-Email (OTP, link đặt lại mật khẩu) gửi **nền, không chờ**: lỗi SMTP chỉ ghi log `warn`, response không đổi. Không còn Mailpit (C27):
+Email (OTP, link đặt lại mật khẩu) gửi **nền, không chờ**: lỗi SMTP chỉ ghi log `warn`, response không đổi. Không còn Mailpit:
 dev gửi thật qua Gmail của nhóm, điền `SMTP_USER`, `SMTP_PASSWORD` (App Password), `MAIL_FROM` vào `.env`.
 
 Tài khoản `ADMIN` **không** đăng ký qua API; tạo bằng script seed (bên dưới).
@@ -142,7 +142,7 @@ pnpm seed:admin                                      # production sau build: nod
 Chạy lại an toàn: email đã là ADMIN thì không đổi gì; email đã là người dùng thường thì bị từ chối
 (không tự nâng quyền).
 
-### Nạp người dùng dev (T2.4)
+### Nạp người dùng dev
 
 3 chủ trọ và 5 người thuê id cố định:
 
@@ -152,9 +152,9 @@ pnpm seed:users                                      # production sau build: nod
 ```
 
 Chạy lại an toàn (không đổi mật khẩu, không ghi event thêm). Email hoặc id đã dùng cho dòng khác thì báo
-lỗi nêu dòng xung đột và hoàn tác cả lần nạp. Chưa ghi `status`, `email_verified_at` (T2.5).
+lỗi nêu dòng xung đột và hoàn tác cả lần nạp. Chưa ghi `status`, `email_verified_at`.
 
-Người thuê cho đo tải k6 (T6.1, C41): thêm `SEED_LOAD_TENANTS` (0–200, mặc định 0) → tạo
+Người thuê cho đo tải k6: thêm `SEED_LOAD_TENANTS` (0–200, mặc định 0) → tạo
 `k6-tenant-001…@seed.realestate.local`, cùng mật khẩu, id `b1000000-0000-4000-8000-<12 chữ số>`:
 
 ```powershell

@@ -40,7 +40,7 @@ Mỗi message gửi lên exchange `domain.events` là một JSON có dạng:
 
 ## Danh sách event (v1)
 
-Theo Báo cáo v2 Bảng 3.13, chốt ở họp T0.1 (2026-11-12). Tên PascalCase trong ngoặc là tên trong báo cáo.
+Theo Báo cáo v2 Bảng 3.13. Tên PascalCase trong ngoặc là tên trong báo cáo.
 
 | Event                                                 | Phát bởi | Payload                                                                                | Nghe                 |
 | ----------------------------------------------------- | -------- | -------------------------------------------------------------------------------------- | -------------------- |

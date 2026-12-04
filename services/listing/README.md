@@ -1,22 +1,22 @@
 # @realestate/listing
 
 Listing-service: sản phẩm của chủ trọ (thêm, sửa, ẩn, xóa mềm), duyệt của quản trị viên, ảnh tin đăng, tìm kiếm PostGIS, giữ chỗ cho rental. Cổng **3002**, DB `listing_db` (PostGIS), bucket S3 `listing-images`.
-Dựng từ `services/_template-nest` nên dùng chung log JSON, correlation ID, định dạng lỗi, health check (đọc README của template cho các phần đó). Sản phẩm và tin đăng là một bản ghi (ADR-0010). Listing **không** phát, không nghe sự kiện, không gọi service khác.
+Dựng từ `services/_template-nest` nên dùng chung log JSON, correlation ID, định dạng lỗi, health check (đọc README của template cho các phần đó). Sản phẩm và tin đăng là một bản ghi. Listing **không** phát, không nghe sự kiện, không gọi service khác.
 
-## Chức năng (T2.2, T2.3)
+## Chức năng
 
-| Route (`/api/v1`)                             | Quyền     | Mô tả                                                                                                                            |
-| --------------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /listings`                               | công khai | Tìm kiếm (T2.3): chỉ tin đã duyệt, chưa xóa, không `HIDDEN`; lọc giá, diện tích, quận, tiện ích, còn trống; bán kính; phân trang |
-| `POST /listings`                              | LANDLORD  | Thêm sản phẩm: `PENDING_REVIEW`, `AVAILABLE`                                                                                     |
-| `GET /listings/mine`                          | LANDLORD  | Sản phẩm của tôi (phân trang)                                                                                                    |
-| `GET /listings/:id`                           | công khai | Chi tiết tin đã duyệt, chưa xóa (tin `HIDDEN` vẫn xem được)                                                                      |
-| `PATCH /listings/:id`                         | chủ tin   | Sửa; sửa nội dung hiển thị thì về `PENDING_REVIEW`                                                                               |
-| `POST /listings/:id/hide`, `/unhide`          | chủ tin   | `AVAILABLE ↔ HIDDEN`                                                                                                             |
-| `DELETE /listings/:id`                        | chủ tin   | Xóa mềm; `409` khi tin đang `HELD`/`DEPOSITED`                                                                                   |
-| `POST /listings/:id/images/upload-url`        | chủ tin   | Presigned PUT, service đặt key                                                                                                   |
-| `POST /listings/:id/images`                   | chủ tin   | Xác nhận ảnh (`HeadObject`: ≤ 5 MB, jpeg/png/webp, ≤ 10 ảnh); gọi lại cùng key: `200`                                            |
-| `POST /admin/listings/:id/approve`, `/reject` | ADMIN     | Duyệt, từ chối (lý do bắt buộc)                                                                                                  |
+| Route (`/api/v1`)                             | Quyền     | Mô tả                                                                                                                     |
+| --------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `GET /listings`                               | công khai | Tìm kiếm: chỉ tin đã duyệt, chưa xóa, không `HIDDEN`; lọc giá, diện tích, quận, tiện ích, còn trống; bán kính; phân trang |
+| `POST /listings`                              | LANDLORD  | Thêm sản phẩm: `PENDING_REVIEW`, `AVAILABLE`                                                                              |
+| `GET /listings/mine`                          | LANDLORD  | Sản phẩm của tôi (phân trang)                                                                                             |
+| `GET /listings/:id`                           | công khai | Chi tiết tin đã duyệt, chưa xóa (tin `HIDDEN` vẫn xem được)                                                               |
+| `PATCH /listings/:id`                         | chủ tin   | Sửa; sửa nội dung hiển thị thì về `PENDING_REVIEW`                                                                        |
+| `POST /listings/:id/hide`, `/unhide`          | chủ tin   | `AVAILABLE ↔ HIDDEN`                                                                                                      |
+| `DELETE /listings/:id`                        | chủ tin   | Xóa mềm; `409` khi tin đang `HELD`/`DEPOSITED`                                                                            |
+| `POST /listings/:id/images/upload-url`        | chủ tin   | Presigned PUT, service đặt key                                                                                            |
+| `POST /listings/:id/images`                   | chủ tin   | Xác nhận ảnh (`HeadObject`: ≤ 5 MB, jpeg/png/webp, ≤ 10 ảnh); gọi lại cùng key: `200`                                     |
+| `POST /admin/listings/:id/approve`, `/reject` | ADMIN     | Duyệt, từ chối (lý do bắt buộc)                                                                                           |
 
 ### Tìm kiếm `GET /api/v1/listings`
 
@@ -52,10 +52,10 @@ pnpm --filter @realestate/listing migration:run          # lần đầu, và khi
 pnpm --filter @realestate/listing test                   # unit
 pnpm --filter @realestate/listing test:e2e               # e2e trong tiến trình (không cần hạ tầng)
 pnpm --filter @realestate/listing test:infra             # Postgres + S3 thật
-pnpm --filter @realestate/listing seed:listings          # 30 tin Hà Nội cho dev (T2.4), chạy lại an toàn
+pnpm --filter @realestate/listing seed:listings          # 30 tin Hà Nội cho dev, chạy lại an toàn
 ```
 
-### Seed tin đăng (T2.4)
+### Seed tin đăng
 
 30 tin có tọa độ thật ở Hà Nội, id cố định `c0000000-0000-4000-8000-0000000000NN` (NN = `01`…`30`), chủ là 3 chủ trọ seed của identity (`a0000000-…-000000000001`…`3`). Chạy `pnpm --filter @realestate/identity seed:users` trước để chủ trọ đăng nhập được; listing không đọc `identity_db` nên seed tin vẫn chạy dù chưa nạp người dùng. Chạy lại không đổi gì và không ghi đè tin đã sửa. Không có ảnh (tải qua API).
 
@@ -72,4 +72,4 @@ Tùy chọn: `LISTING_IMAGE_MAX_BYTES` (5242880), `LISTING_IMAGE_MAX_COUNT` (10)
 - Chỉ tin `sub` trong JWT làm chủ sở hữu; mọi thay đổi trạng thái là một câu `UPDATE ... WHERE <trạng thái mong đợi>`.
 - `listing_user` không phải superuser: migration không `CREATE EXTENSION`; PostGIS đã bật ở `infra/compose/postgres/init/01-create-databases.sh`.
 - Test hạ tầng đặt `search_path` có `public` để thấy kiểu `geography`.
-- Sửa phần kỹ thuật chung (`src/common`, `src/storage`, ...) thì sửa `_template-nest` trước rồi chép sang (ADR-0014).
+- Sửa phần kỹ thuật chung (`src/common`, `src/storage`, ...) thì sửa `_template-nest` trước rồi chép sang.

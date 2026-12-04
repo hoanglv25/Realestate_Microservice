@@ -64,8 +64,8 @@ identity   listing    rental      payment     notification
 
 Một số nguyên tắc:
 
-- **Database riêng cho từng service.** Postgres chạy một instance chứa 5 DB, mỗi DB có user riêng và đã `REVOKE CONNECT` khỏi PUBLIC, nên không service nào đọc được DB của service khác (ADR-0002).
-- **Gọi đồng bộ** qua REST `/internal/*`, xác thực bằng token riêng cho từng service gọi (ADR-0017). Gateway trả `404` cho mọi `/internal/*` gọi từ ngoài vào.
+- **Database riêng cho từng service.** Postgres chạy một instance chứa 5 DB, mỗi DB có user riêng và đã `REVOKE CONNECT` khỏi PUBLIC, nên không service nào đọc được DB của service khác.
+- **Gọi đồng bộ** qua REST `/internal/*`, xác thực bằng token riêng cho từng service gọi. Gateway trả `404` cho mọi `/internal/*` gọi từ ngoài vào.
 - **Gọi bất đồng bộ** qua RabbitMQ: service phát sự kiện bằng outbox, bên nhận chống xử lý trùng bằng bảng `processed_events`, message lỗi đi vào DLQ. Schema sự kiện nằm ở `contracts/events/`.
 - **Saga đặt cọc** do rental điều phối: giữ chỗ trên listing, tạo payment order trên payment, rồi chờ sự kiện `payment.deposited`.
 
@@ -233,7 +233,7 @@ Postgres dùng cổng 5433 trên máy vì PostgreSQL cài sẵn trên Windows th
 
 ### Object storage (Cloudflare R2)
 
-Cả dev lẫn production đều dùng R2 qua API S3 và không có container chạy local (ADR-0016). Cần chuẩn bị:
+Cả dev lẫn production đều dùng R2 qua API S3 và không có container chạy local. Cần chuẩn bị:
 
 1. Tạo tay các bucket riêng tư: `listing-images`, `payment-proofs`, `infra-test`. Service không tự tạo bucket.
 2. Tạo token có quyền _Object Read & Write_, giới hạn trên đúng các bucket đó.
