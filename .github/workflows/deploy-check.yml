@@ -1,0 +1,25 @@
+# Kiểm PR vào `main` (nằm trên main, do build-release-tree.sh chép sang). Tên job `ci` khớp check bắt buộc
+# của bảo vệ nhánh main. main không có test, lint (ở develop) nên chỉ kiểm cài đặt và build.
+name: Deploy check
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build

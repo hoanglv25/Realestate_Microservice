@@ -1,4 +1,8 @@
 import Joi from 'joi';
+import {
+  INTERNAL_TOKEN_PATTERN,
+  parseInternalCallerTokens,
+} from '../common/auth/internal-auth.config';
 
 /** Kiểu biến môi trường sau khi validate (đã áp mặc định). */
 export interface EnvVars {
@@ -14,6 +18,8 @@ export interface EnvVars {
   IDEMPOTENCY_TTL_SECONDS: number;
   // Tùy chọn: có biến thì bật module tương ứng
   DATABASE_URL?: string;
+  /** true: tự chạy migration còn thiếu lúc khởi động (RE.SERVICE_TEMPLATE v2.5, C52). */
+  DB_MIGRATIONS_RUN: boolean;
   REDIS_URL?: string;
   RABBITMQ_URL?: string;
   // Messaging (chỉ dùng khi có RABBITMQ_URL)
@@ -38,6 +44,10 @@ export interface EnvVars {
   JWT_PUBLIC_KEY_PATH?: string;
   JWT_SECRET?: string;
   JWT_ISSUER?: string;
+  /** Token gửi trong X-Internal-Token khi gọi service khác (ADR-0017). */
+  INTERNAL_AUTH_TOKEN?: string;
+  /** Bên được gọi API nội bộ của service này: `<tên>:<token>,...` (ADR-0017). */
+  INTERNAL_CALLER_TOKENS?: string;
   // api-gateway (RE.GATEWAY/API_Spec.md §5)
   /** Timeout chuyển tiếp tới service đích (ms); phải lớn hơn ngân sách đặt cọc 8 giây (NFR07). */
   GATEWAY_PROXY_TIMEOUT_MS: number;
@@ -95,12 +105,27 @@ export const envSchema = Joi.object<EnvVars>({
 
   // --- Tùy chọn ---
   DATABASE_URL: optionalString.uri({ scheme: ['postgres', 'postgresql'] }),
+  DB_MIGRATIONS_RUN: Joi.boolean().default(false),
   REDIS_URL: optionalString.uri({ scheme: ['redis', 'rediss'] }),
   RABBITMQ_URL: optionalString.uri({ scheme: ['amqp', 'amqps'] }),
   JWT_PUBLIC_KEY: optionalString,
   JWT_PUBLIC_KEY_PATH: optionalString,
   JWT_SECRET: optionalString.min(16),
   JWT_ISSUER: optionalString,
+
+  // --- API nội bộ (ADR-0017). Service có route /internal hoặc gọi ra bắt buộc ở config/<miền>.env.ts ---
+  INTERNAL_AUTH_TOKEN: optionalString
+    .pattern(INTERNAL_TOKEN_PATTERN)
+    .messages({ 'string.pattern.base': 'phải có ít nhất 32 ký tự A-Z a-z 0-9 _ -' }),
+  INTERNAL_CALLER_TOKENS: optionalString.custom((value: string, helpers) => {
+    try {
+      parseInternalCallerTokens(value);
+      return value;
+    } catch (e) {
+      // Thông báo của parser không chứa token
+      return helpers.message({ custom: (e as Error).message });
+    }
+  }),
 
   // --- Messaging (RabbitMQ + outbox/inbox), chỉ có tác dụng khi có RABBITMQ_URL ---
   RABBITMQ_EXCHANGE: Joi.string().trim().min(1).default('domain.events'),
@@ -112,15 +137,15 @@ export const envSchema = Joi.object<EnvVars>({
   OUTBOX_BATCH_SIZE: Joi.number().integer().min(1).max(500).default(50),
   OUTBOX_RELAY_ENABLED: Joi.boolean().default(true),
 
-  // --- Object storage S3 (Silo ở dev, xem docs/adr/ADR-007), chỉ có tác dụng khi có S3_ENDPOINT ---
+  // --- Object storage S3 (Cloudflare R2, xem decisions/0016), chỉ có tác dụng khi có S3_ENDPOINT ---
   S3_ENDPOINT: optionalString.uri({ scheme: ['http', 'https'] }),
-  // Địa chỉ trình duyệt dùng để mở presigned URL (service trong Docker thấy s3:9000, trình duyệt thì không)
+  // Host ký vào presigned URL khi khác host service gọi (R2: để trống, dùng S3_ENDPOINT)
   S3_PUBLIC_ENDPOINT: optionalString.uri({ scheme: ['http', 'https'] }),
   S3_REGION: Joi.string().trim().min(1).default('us-east-1'),
   S3_ACCESS_KEY: optionalString,
   S3_SECRET_KEY: optionalString,
   S3_FORCE_PATH_STYLE: Joi.boolean().default(true),
-  // Bucket service tự tạo lúc khởi động, cách nhau dấu phẩy (ví dụ: listing-images)
+  // Bucket CÓ SẴN service dùng, cách nhau dấu phẩy (ví dụ: listing-images); bucket đầu cho health check
   S3_BUCKETS: Joi.string()
     .trim()
     .empty('')

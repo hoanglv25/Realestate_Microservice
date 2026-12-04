@@ -38,6 +38,7 @@ export const ROUTES: readonly RouteRule[] = [
   { methods: ['GET'], pattern: '/api/v1/auth/me', service: 'identity', access: 'user' },
   { pattern: '/api/v1/auth/*', service: 'identity', access: 'public' },
   { pattern: '/api/v1/users/me/*', service: 'identity', access: 'user' },
+  { methods: ['GET'], pattern: '/api/v1/users/:id/public', service: 'identity', access: 'public' },
   { pattern: '/api/v1/admin/users/*', service: 'identity', access: 'admin' },
 
   // listing — dòng 4, 5, 6. `mine` (landlord) PHẢI đứng trước `:id` (public), xem API_Spec.md §3 v1.3
@@ -46,11 +47,18 @@ export const ROUTES: readonly RouteRule[] = [
   { methods: ['GET'], pattern: '/api/v1/listings/:id', service: 'listing', access: 'public' },
   { pattern: '/api/v1/listings/*', service: 'listing', access: 'landlord' },
   { pattern: '/api/v1/admin/listings/*', service: 'listing', access: 'admin' },
+  // listing — dòng 6a (v1.4): danh mục địa giới `RE.LOCATION`, chỉ GET, công khai
+  { methods: ['GET'], pattern: '/api/v1/cities', service: 'listing', access: 'public' },
+  { methods: ['GET'], pattern: '/api/v1/districts', service: 'listing', access: 'public' },
+  // listing — BĐS yêu thích của người dùng
+  { pattern: '/api/v1/favorites/*', service: 'listing', access: 'user' },
 
-  // rental — dòng 7, 8, 9
+  // rental — dòng 7, 8, 9 + bảo trì & khiếu nại bảo trì
   { pattern: '/api/v1/viewings/*', service: 'rental', access: 'user' },
   { pattern: '/api/v1/deposits/*', service: 'rental', access: 'user' },
   { pattern: '/api/v1/admin/deposits/*', service: 'rental', access: 'admin' },
+  { pattern: '/api/v1/maintenance/*', service: 'rental', access: 'user' },
+  { pattern: '/api/v1/admin/maintenance/*', service: 'rental', access: 'admin' },
 
   // payment — dòng 10, 11, 12, 13. Webhook đứng trước `/payments/*`
   {

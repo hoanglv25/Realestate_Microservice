@@ -19,3 +19,14 @@ export function fingerprintBody(body: unknown): string {
     .update(JSON.stringify(canonicalize(body ?? null)))
     .digest('hex');
 }
+
+/**
+ * Vân tay (sha256) của **đường dẫn thật + body** (`RE.SERVICE_TEMPLATE` v2.4, C29). Khóa Redis của
+ * `IdempotencyInterceptor` theo MẪU route (`/deposits/:id/...`), nên đường dẫn thật phải nằm trong vân tay:
+ * dùng lại một `Idempotency-Key` cho tài nguyên khác → vân tay khác → `422 IDEMPOTENCY_KEY_REUSED`.
+ */
+export function fingerprintRequest(path: string, body: unknown): string {
+  return createHash('sha256')
+    .update(JSON.stringify(canonicalize({ path, body: body ?? null })))
+    .digest('hex');
+}

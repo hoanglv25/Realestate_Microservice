@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { TypeOrmModule } from '@nestjs/typeorm';
+import { TypeOrmModule, TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { join } from 'node:path';
 import { EnvVars } from '../config/env.validation';
 import { DatabaseHealthRegistrar } from './database.health';
@@ -15,24 +15,31 @@ import { DatabaseHealthRegistrar } from './database.health';
  *   (entity được tự nạp nhờ autoLoadEntities). Module này KHÔNG import entity nào, nên xóa
  *   entity/migration mẫu trong thư mục database/ không làm vỡ build.
  */
+/** Tùy chọn TypeORM của DatabaseModule, tách ra để test (v2.5). */
+export function buildTypeOrmOptions(config: ConfigService<EnvVars, true>): TypeOrmModuleOptions {
+  return {
+    type: 'postgres' as const,
+    url: config.get('DATABASE_URL', { infer: true }),
+    autoLoadEntities: true,
+    synchronize: false,
+    migrations: [join(__dirname, 'migrations', '*.{ts,js}')],
+    // false: chạy tay `pnpm migration:run`; true: chạy migration còn thiếu trước khi mở cổng HTTP,
+    // một transaction cho cả lô, lỗi thì rollback và service không lên (v2.5, C52)
+    migrationsRun: config.get('DB_MIGRATIONS_RUN', { infer: true }),
+    logging: ['error', 'warn'] as Array<'error' | 'warn'>,
+    // UUID dùng gen_random_uuid() của PostgreSQL (không cần extension uuid-ossp)
+    uuidExtension: 'pgcrypto' as const,
+    retryAttempts: 5,
+    retryDelay: 2000,
+    extra: { max: 10, connectionTimeoutMillis: 3000 },
+  };
+}
+
 @Module({
   imports: [
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService<EnvVars, true>) => ({
-        type: 'postgres' as const,
-        url: config.get('DATABASE_URL', { infer: true }),
-        autoLoadEntities: true,
-        synchronize: false,
-        migrations: [join(__dirname, 'migrations', '*.{ts,js}')],
-        migrationsRun: false,
-        logging: ['error', 'warn'] as Array<'error' | 'warn'>,
-        // UUID dùng gen_random_uuid() của PostgreSQL (không cần extension uuid-ossp)
-        uuidExtension: 'pgcrypto' as const,
-        retryAttempts: 5,
-        retryDelay: 2000,
-        extra: { max: 10, connectionTimeoutMillis: 3000 },
-      }),
+      useFactory: buildTypeOrmOptions,
     }),
   ],
   providers: [DatabaseHealthRegistrar],
