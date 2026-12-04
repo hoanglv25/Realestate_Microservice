@@ -1,8 +1,0 @@
-{
-  "playbooks": {
-    "tdd": {
-      "enabled": true,
-      "enforcement": "warn"
-    }
-  }
-}
