@@ -1,0 +1,68 @@
+# =============================================================================
+# Ghi de (override) cho may chu that (Oracle Cloud ARM). Dung KEM file goc, khong chay rieng:
+#   docker compose --env-file .env \
+#     -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.prod.yml \
+#     --profile dev --profile apps up -d --build
+#
+# Khac voi file goc:
+#   - Them Caddy (reverse proxy HTTPS, tu xin va gia han chung chi Let's Encrypt) o cong 80/443.
+#     Caddy goi api-gateway:8080 trong mang Docker; gateway van chi bind 127.0.0.1:8080.
+#   - Gioi han log moi container (json-file 10 MB x 3) de khong day dia.
+#   - RATE_LIMIT_IP mac dinh 1000: gateway dat trust proxy = false nen moi request
+#     sau Caddy deu mang IP cua Caddy, 100 req/phut se bi chan rat nhanh khi demo.
+#   - Postgres, Redis, RabbitMQ van chi bind 127.0.0.1 (file goc): KHONG lo ra internet,
+#     chi xem duoc qua SSH tunnel. Khong mo cong nay o Security List.
+#   - Khong dung profile demo (ELK) tren may chu: ton them ~2 GB RAM.
+# Bien can them vao .env tren may chu: DOMAIN, CORS_ORIGINS, PAYOS_RETURN_URL,
+# PAYOS_CANCEL_URL, PASSWORD_RESET_URL (xem DEPLOY.md).
+# =============================================================================
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: '10m'
+      max-file: '3'
+
+services:
+  postgres: *logging
+  redis: *logging
+  rabbitmq: *logging
+  rabbitmq-init: *logging
+  identity: *logging
+  listing: *logging
+  rental: *logging
+  payment: *logging
+  notification: *logging
+
+  api-gateway:
+    <<: *logging
+    environment:
+      RATE_LIMIT_IP: ${RATE_LIMIT_IP:-1000}
+
+  # Reverse proxy HTTPS: nhan 80/443 tu internet, chuyen vao api-gateway:8080.
+  # Tu dong xin chung chi cho ${DOMAIN} (can DNS A tro ve IP may va mo cong 80, 443).
+  # WebSocket /ws duoc Caddy chuyen tiep tu dong.
+  caddy:
+    <<: *logging
+    image: caddy:2.10-alpine
+    container_name: re-caddy
+    profiles: [apps]
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?thieu DOMAIN (vd api.example.com hoac <IP>.sslip.io)}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api-gateway
+    networks: [realestate-net]
+
+volumes:
+  caddy_data:
+  caddy_config:

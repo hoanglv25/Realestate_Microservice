@@ -1,0 +1,99 @@
+# Đưa code từ `develop` sang `main` (chỉ mã nguồn để deploy) bằng một PR.
+# Chạy khi CI trên develop xanh, hoặc bấm tay (Actions -> Release main -> Run workflow):
+#   lọc develop (scripts/release/build-release-tree.sh) -> build thử -> đẩy nhánh `release/main`
+#   (dựng trên lịch sử của main) -> mở PR `release/main` -> `main` nếu chưa có.
+# Merge PR đó thì `deploy.yml` (trên main) deploy lên VPS. KHÔNG merge develop vào main bằng tay.
+#
+# Cần secret `RELEASE_TOKEN`: PAT fine-grained trên repo này, quyền Contents + Pull requests: Read and write.
+# Không dùng GITHUB_TOKEN vì PR do GITHUB_TOKEN tạo không kích hoạt workflow kiểm tra (job `ci`) của PR.
+name: Release main
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [develop]
+  workflow_dispatch:
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+    steps:
+      - name: Checkout develop
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || 'develop' }}
+          path: src
+
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN }}
+
+      - name: Sinh cây release
+        run: bash src/scripts/release/build-release-tree.sh src release
+
+      # Kiểm bản lọc tự build được (lockfile, tsconfig, đủ file) trước khi mở PR.
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: release/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: release/.nvmrc
+      - name: Build thử bản lọc
+        working-directory: release
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm -r build
+          rm -rf node_modules services/*/node_modules services/*/dist
+
+      - name: Đẩy nhánh release/main
+        id: push
+        working-directory: main
+        run: |
+          git checkout -B release/main
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a ../release/. .
+          git add -A
+          if git diff --cached --quiet; then
+            echo "main đã khớp develop, không có gì để release"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          SHORT=$(git -C ../src rev-parse --short HEAD)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "release: đồng bộ từ develop@${SHORT}" -m "Nguồn: $(git -C ../src rev-parse HEAD)"
+          git push --force origin release/main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "short=${SHORT}" >> "$GITHUB_OUTPUT"
+
+      - name: Mở PR vào main
+        if: steps.push.outputs.changed == 'true'
+        run: |
+          REPO="${{ github.repository }}"
+          OPEN=$(gh api "repos/${REPO}/pulls?state=open&base=main&head=${GITHUB_REPOSITORY_OWNER}:release/main" --jq 'length')
+          if [ "$OPEN" != "0" ]; then
+            echo "PR release/main -> main đã mở, nhánh vừa được cập nhật"
+            exit 0
+          fi
+          gh api "repos/${REPO}/pulls" \
+            -f title="Release: develop@${{ steps.push.outputs.short }} -> main" \
+            -f head=release/main -f base=main \
+            -f body="PR tự động từ workflow Release main: bản lọc của develop (chỉ mã nguồn deploy). Merge PR này thì deploy.yml deploy lên VPS."
