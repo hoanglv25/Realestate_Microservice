@@ -2,6 +2,7 @@
 #   - realestate-home.store : giao dien Next.js (re-web) + API cung origin (/api, /ws, /health).
 #   - www.realestate-home.store : chuyen ve ten mien chinh.
 #   - {$DOMAIN} (sslip.io)   : API cho app mobile; cac trang web chuyen sang ten mien chinh.
+#   - mq.realestate-home.store : giao dien quan tri RabbitMQ (rabbitmq:15672 trong mang Docker).
 
 (api_routes) {
 	@backend path /api/* /ws /ws/* /health /internal/*
@@ -36,5 +37,17 @@ www.realestate-home.store {
 	handle {
 		redir https://realestate-home.store{uri} permanent
 	}
+	import access_log
+}
+
+# Giao dien RabbitMQ gui header Authorization: Basic trong moi loi goi API, nen lop basic_auth nay phai
+# dung CUNG tai khoan voi lan dang nhap RabbitMQ (user rieng `mqadmin`, khong phai tai khoan cua service).
+# Request chua dang nhap bi Caddy chan, khong toi RabbitMQ. Hash bcrypt nam trong .env tren may chu.
+mq.realestate-home.store {
+	encode gzip
+	basic_auth {
+		{$RABBITMQ_UI_USER} {$RABBITMQ_UI_PASSWORD_HASH}
+	}
+	reverse_proxy rabbitmq:15672
 	import access_log
 }

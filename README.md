@@ -17,6 +17,7 @@ Hệ thống đang chạy tại **https://realestate-home.store**.
 | REST API qua gateway                                                                         | `https://realestate-home.store/api/v1/...`, ví dụ [`/api/v1/cities`](https://realestate-home.store/api/v1/cities) |
 | Kiểm tra sức khỏe gateway                                                                    | [`/health`](https://realestate-home.store/health)                                                                 |
 | WebSocket (Socket.IO, cần access token)                                                      | `wss://realestate-home.store/ws`                                                                                  |
+| Giao diện quản trị RabbitMQ (cần tài khoản)                                                  | https://mq.realestate-home.store                                                                                  |
 
 Web và API dùng chung một origin: Caddy chuyển `/api/*`, `/ws`, `/health` vào `api-gateway`, phần còn lại vào container web. `www.realestate-home.store` chuyển hướng về tên miền chính. `/internal/*` gọi từ ngoài vào luôn nhận `404`.
 
@@ -616,6 +617,7 @@ Postgres dùng cổng 5433 trên máy vì PostgreSQL cài sẵn trên Windows th
 
 - Routing key có dạng `<miền>.<sự kiện>`, ví dụ `rental.deposit-created`. Khi đổi binding, phải sửa cả `definitions.json` lẫn danh sách mong đợi trong `infra/scripts/check-infra.*`.
 - Sửa tham số của một queue đã tồn tại sẽ bị RabbitMQ từ chối (`PRECONDITION_FAILED`). Khi đó xóa queue trong Management UI, hoặc xóa volume `realestate_rabbitmq_data`.
+- Management UI: local ở http://localhost:15672. Trên máy chủ, Caddy mở ở https://mq.realestate-home.store, có lớp basic auth trước trang đăng nhập; cả hai lớp dùng tài khoản RabbitMQ riêng `mqadmin` (tag `administrator`), không dùng tài khoản của service. Tài khoản này tạo bằng `rabbitmqctl` và nằm trong volume RabbitMQ, xóa volume thì phải tạo lại.
 
 ### Object storage (Cloudflare R2)
 
@@ -660,7 +662,7 @@ feature/* ──PR──▶ develop ──CI xanh──▶ release-main.yml ─�
 
 - **Máy chủ**: VPS Linux `x86_64`, tên miền `realestate-home.store` (cấu hình ở `infra/caddy/Caddyfile`). `docker-compose.prod.yml` thêm Caddy (cổng 80, 443, chứng chỉ HTTPS tự động), giới hạn kích thước log và đặt `RATE_LIMIT_IP=1000`. Postgres, Redis, RabbitMQ vẫn chỉ mở ở `127.0.0.1`, muốn xem thì dùng SSH tunnel. Giao diện web (container `web`, repo riêng) phải nối vào mạng `realestate-net` thì Caddy mới chuyển tiếp được.
 - **Secrets của GitHub Actions**: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_DEPLOY_DIR`, `VPS_PORT` (tùy chọn) cho deploy; `RELEASE_TOKEN` cho release.
-- **Trên VPS cần có sẵn** `.env` (thêm `DOMAIN`, `CORS_ORIGINS`, `PAYOS_RETURN_URL`, `PAYOS_CANCEL_URL`, `PASSWORD_RESET_URL`) và `secrets/jwt-*.pem`.
+- **Trên VPS cần có sẵn** `.env` (thêm `DOMAIN`, `CORS_ORIGINS`, `PAYOS_RETURN_URL`, `PAYOS_CANCEL_URL`, `PASSWORD_RESET_URL`, `RABBITMQ_UI_USER`, `RABBITMQ_UI_PASSWORD_HASH`) và `secrets/jwt-*.pem`.
 
 ### Quy ước commit
 
