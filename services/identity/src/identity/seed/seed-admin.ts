@@ -19,7 +19,7 @@ export class SeedAdminError extends Error {}
 
 /** Mật khẩu ADMIN yêu cầu dài hơn người dùng thường (8): tài khoản này có quyền cao nhất. */
 export const ADMIN_PASSWORD_MIN_LENGTH = 12;
-const PASSWORD_MAX_LENGTH = 128;
+export const PASSWORD_MAX_LENGTH = 128;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
@@ -58,8 +58,8 @@ export async function seedAdmin(
 
   return dataSource.transaction(async (manager) => {
     const inserted: Array<{ id: string }> = await manager.query(
-      `INSERT INTO users (email, password_hash, full_name, role)
-       VALUES ($1, $2, $3, 'ADMIN')
+      `INSERT INTO users (email, password_hash, full_name, role, status, email_verified_at, is_super_admin)
+       VALUES ($1, $2, $3, 'ADMIN', 'ACTIVE', now(), true)
        ON CONFLICT ((lower(email))) DO NOTHING
        RETURNING id`,
       [email, passwordHash, fullName],

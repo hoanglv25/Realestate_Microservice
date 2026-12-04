@@ -1,2 +1,7 @@
 packages:
-  - 'services/*'
+  - 'services/api-gateway'
+  - 'services/identity'
+  - 'services/listing'
+  - 'services/rental'
+  - 'services/payment'
+  - 'services/notification'
