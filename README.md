@@ -5,7 +5,6 @@ Backend của nền tảng cho thuê nhà, căn hộ, chung cư. Hệ thống g�
 Nghiệp vụ chính: đăng tin và duyệt tin, tìm phòng theo vị trí (PostGIS), đặt lịch xem nhà, đặt cọc qua ví trung gian (payOS), hoàn tiền và rút tiền, yêu cầu bảo trì, thông báo và chat thời gian thực.
 
 > Đề tài: Thiết kế hệ thống cho thuê nhà, căn hộ, chung cư Real-estate theo kiến trúc microservices. Nhóm 5, môn Phát triển phần mềm hướng dịch vụ.
-> Tài liệu thiết kế đầy đủ nằm ở [`project-knowledge/`](project-knowledge/README.md).
 
 ## Bản demo
 
@@ -134,8 +133,7 @@ infra/
 scripts/
   generate-jwt-keys.mjs   # pnpm keys:generate
   release/                # build-release-tree.sh: sinh nhánh main
-project-knowledge/        # Tài liệu: SRS, kiến trúc, ADR, thiết kế từng module, hướng dẫn, tiến độ
-docs/pm/                  # Kế hoạch sprint, bảng giao việc (xlsx)
+docs/images/              # Ảnh minh họa cho README
 .github/workflows/        # ci, release-main, deploy, deploy-check
 secrets/                  # Khóa JWT sinh ra trên máy (không commit)
 ```
@@ -218,7 +216,7 @@ Postgres dùng cổng 5433 trên máy vì PostgreSQL cài sẵn trên Windows th
 
 - `infra/compose/postgres/init/01-create-databases.sh` tạo `identity_db`, `listing_db`, `rental_db`, `payment_db`, `notification_db`, mỗi DB một user riêng không phải superuser. `listing_db` bật thêm `postgis`, `pgcrypto`, `uuid-ossp`.
 - Script init chỉ chạy **lần đầu**, khi volume còn trống. Muốn chạy lại thì xóa volume (mất dữ liệu dev): `pnpm infra:down`, rồi `docker volume rm realestate_postgres_data`, rồi `pnpm infra:up`.
-- Volume tạo bằng image cũ `postgis/postgis` cần nâng cấp một lần: xem `project-knowledge/guides/RE_Docker_Local_Guide.md` §7.1.
+- Volume tạo bằng image cũ `postgis/postgis` vẫn chạy được nhưng log báo `collation version mismatch`. Nâng cấp một lần, không mất dữ liệu: với từng database chạy `REINDEX DATABASE <db>;` và `ALTER DATABASE <db> REFRESH COLLATION VERSION;`, rồi trong `listing_db` chạy `SELECT postgis_extensions_upgrade();`.
 
 ### RabbitMQ
 
@@ -274,8 +272,8 @@ feature/* ──PR──▶ develop ──CI xanh──▶ release-main.yml ─�
 
   Cuối cùng workflow chờ tối đa khoảng 3 phút cho tới khi gateway trả `/health`.
 
-- **Máy chủ**: Oracle Cloud, VM ARM (`arm64`), tên miền `realestate-home.store` (cấu hình ở `infra/caddy/Caddyfile`). `docker-compose.prod.yml` thêm Caddy (cổng 80, 443, chứng chỉ HTTPS tự động), giới hạn kích thước log và đặt `RATE_LIMIT_IP=1000`. Postgres, Redis, RabbitMQ vẫn chỉ mở ở `127.0.0.1`, muốn xem thì dùng SSH tunnel. Giao diện web (container `web`, repo riêng) phải nối vào mạng `realestate-net` thì Caddy mới chuyển tiếp được.
-- **Secrets của GitHub Actions**: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_DEPLOY_DIR`, `VPS_PORT` (tùy chọn) cho deploy; `MAIN_RELEASE_TOKEN` cho release.
+- **Máy chủ**: VPS Linux `x86_64`, tên miền `realestate-home.store` (cấu hình ở `infra/caddy/Caddyfile`). `docker-compose.prod.yml` thêm Caddy (cổng 80, 443, chứng chỉ HTTPS tự động), giới hạn kích thước log và đặt `RATE_LIMIT_IP=1000`. Postgres, Redis, RabbitMQ vẫn chỉ mở ở `127.0.0.1`, muốn xem thì dùng SSH tunnel. Giao diện web (container `web`, repo riêng) phải nối vào mạng `realestate-net` thì Caddy mới chuyển tiếp được.
+- **Secrets của GitHub Actions**: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_DEPLOY_DIR`, `VPS_PORT` (tùy chọn) cho deploy; `RELEASE_TOKEN` cho release.
 - **Trên VPS cần có sẵn** `.env` (thêm `DOMAIN`, `CORS_ORIGINS`, `PAYOS_RETURN_URL`, `PAYOS_CANCEL_URL`, `PASSWORD_RESET_URL`) và `secrets/jwt-*.pem`.
 
 ### Quy ước commit
@@ -285,12 +283,12 @@ feature/* ──PR──▶ develop ──CI xanh──▶ release-main.yml ─�
 
 ## Tài liệu
 
-| Cần gì                                         | Đọc ở đâu                                                                  |
-| ---------------------------------------------- | -------------------------------------------------------------------------- |
-| Tổng quan hệ thống                             | `project-knowledge/architecture.md`, `data-model.md`, `domain-glossary.md` |
-| Yêu cầu, quy tắc nghiệp vụ                     | `project-knowledge/business-spec/`                                         |
-| Lý do thiết kế (ADR)                           | `project-knowledge/decisions/`                                             |
-| Thiết kế, API spec từng module                 | `project-knowledge/design/`                                                |
-| Giải thích code từng service, hướng dẫn Docker | `project-knowledge/guides/`                                                |
-| Tiến độ, điểm chưa chốt                        | `project-knowledge/implementation/progress.md`, `van-de-can-quyet-dinh.md` |
-| Danh mục sự kiện                               | `project-knowledge/design/SHARED/RE.MESSAGING/API_Spec.md`                 |
+| Cần gì                                                                     | Đọc ở đâu                                                                |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Chức năng, cấu hình, lệnh chạy, API của từng service                       | `services/<tên>/README.md`                                               |
+| Phần kỹ thuật dùng chung (log, lỗi, health, idempotency, gọi service khác) | [`services/_template-nest/README.md`](services/_template-nest/README.md) |
+| API nội bộ giữa các service (OpenAPI 3.1)                                  | [`contracts/openapi/`](contracts/openapi/README.md)                      |
+| Danh mục và JSON Schema của sự kiện                                        | [`contracts/events/`](contracts/events/README.md)                        |
+| Topology RabbitMQ (exchange, queue, DLQ)                                   | [`infra/rabbitmq/definitions.json`](infra/rabbitmq/definitions.json)     |
+| Đo tải, thí nghiệm lỗi                                                     | [`infra/k6/`](infra/k6/README.md)                                        |
+| Gọi thử API                                                                | [`infra/postman/`](infra/postman/)                                       |

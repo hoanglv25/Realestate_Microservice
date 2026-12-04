@@ -1,9 +1,6 @@
 # Hợp đồng event (RabbitMQ)
 
-Đây là **nguồn sự thật** về hình dạng của mọi domain event. Ai phát và ai nghe event nào, ý nghĩa
-nghiệp vụ, xem danh mục sự kiện ở
-[`project-knowledge/design/SHARED/RE.MESSAGING/API_Spec.md`](../../project-knowledge/design/SHARED/RE.MESSAGING/API_Spec.md)
-§3. Queue và binding nằm ở [`infra/rabbitmq/definitions.json`](../../infra/rabbitmq/definitions.json).
+Đây là **nguồn sự thật** về hình dạng của mọi domain event. Queue và binding nằm ở [`infra/rabbitmq/definitions.json`](../../infra/rabbitmq/definitions.json).
 
 ```text
 contracts/events/
@@ -69,9 +66,8 @@ Theo Báo cáo v2 Bảng 3.13, chốt ở họp T0.1 (2026-11-12). Tên PascalCa
 | `payment.withdrawal-failed` (WithdrawalFailed)        | payment  | `withdrawalId`, `depositId`, `ownerId`, `amountVnd`, `reason`                          | notification         |
 
 Mọi event của rental mang đủ `tenantId` và `ownerId`; event của payment mang người nhận thông báo
-(`tenantId` và/hoặc `ownerId`, thêm so với Báo cáo theo quyết định A5), để notification không phải gọi
-lại service khác. Rental không nghe `payment.withdrawal-requested`, `payment.withdrawal-failed` (chốt 2026-11-16,
-mục C10 trong `project-knowledge/implementation/van-de-can-quyet-dinh.md`).
+(`tenantId` và/hoặc `ownerId`), để notification không phải gọi
+lại service khác. Rental không nghe `payment.withdrawal-requested`, `payment.withdrawal-failed`.
 
 Schema của luồng reservation cũ (`rental.requested/accepted/rejected/expired/cancelled/completed`,
 `payment.released`) đã xóa ngày 2026-11-12. `payment.deposited`, `payment.refunded` được viết lại ngay
@@ -115,6 +111,4 @@ trong `v1` vì khi đó chưa service nào phát hay nghe (ngoại lệ một l�
 Trước khi có code phát hoặc nghe một event, được sửa thẳng `v1` (đã dùng ngày 2026-11-12; ngày 2026-11-16 cho ba sự kiện lịch xem: bỏ `scheduledAt`, `decision` chỉ còn `DECLINED`, thêm `rental.viewing-cancelled`).
 Từ khi có code, theo đúng bảng trên.
 
-Mọi thay đổi ở đây phải đi cùng PR với việc cập nhật danh mục sự kiện
-`project-knowledge/design/SHARED/RE.MESSAGING/API_Spec.md` §3, và cần người phụ trách các service nghe
-event đó review.
+Mọi thay đổi ở đây cần người phụ trách các service nghe event đó review.

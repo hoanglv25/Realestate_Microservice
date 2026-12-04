@@ -3,8 +3,6 @@
 Rental-service: lịch xem nhà, đơn đặt cọc, saga điều phối listing và payment. Cổng **3003**, DB `rental_db`, Redis (khóa theo tin, `Idempotency-Key`), RabbitMQ (phát `rental.*`, nghe queue `rental.payment-events`).
 Dựng từ `services/_template-nest` nên dùng chung log JSON, correlation ID, định dạng lỗi, health check, `InternalHttpService`, outbox/consumer (đọc README của template cho các phần đó).
 
-Thiết kế: `project-knowledge/design/RENTAL/RE.VIEWING/`, `RE.DEPOSIT_SAGA/`, `RE.DEPOSIT_LIFECYCLE/`. Giải thích code: `project-knowledge/guides/RE_Rental_Code_Walkthrough.md`.
-
 ## Chức năng (T3.2)
 
 | Route (`/api/v1`)                   | Quyền            | Mô tả                                                                                                                                                  |

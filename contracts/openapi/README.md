@@ -16,7 +16,7 @@ sửa hai nơi.
 
 ## API nội bộ hiện có
 
-Phủ mọi lời gọi đồng bộ ở `project-knowledge/architecture.md` §7.1 (viết lại ở T0.3, 2026-11-13).
+Phủ mọi lời gọi đồng bộ giữa các service.
 
 | File                                                     | Endpoint                                                                                                                                                          | Người viết | Người gọi | Mã  |
 | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | --------- | --- |
@@ -61,5 +61,4 @@ Mọi operation có thêm `401 INTERNAL_AUTH_INVALID` (thiếu/sai token), `403 
 
 - Thêm trường vào response: sửa file và báo người gọi. Người gọi phải bỏ qua trường lạ.
 - Xóa hoặc đổi trường, đổi mã lỗi: tạo endpoint mới hoặc `v2`, người gọi chuyển xong mới xóa bản cũ.
-- PR sửa file ở đây cần người phụ trách service **gọi** review, và cập nhật mục "API nội bộ" trong
-  `API_Spec.md` của chức năng (`project-knowledge/design/`) nếu thêm hoặc bớt endpoint.
+- PR sửa file ở đây cần người phụ trách service **gọi** review.

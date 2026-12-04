@@ -1,7 +1,6 @@
 # infra/k6 — công cụ đo thí nghiệm lỗi
 
-Dùng cho T6.1 (hạ tầng đo), T6.2 (E1–E3), T6.3 (E4–E10). Thí nghiệm, kỳ vọng và bảng số liệu:
-`project-knowledge/guides/RE_Failure_Experiment_Guide.md`. Đo trên compose, không đo trên Render (C34).
+Dùng cho T6.1 (hạ tầng đo), T6.2 (E1–E3), T6.3 (E4–E10). Đo trên compose, không đo trên Render (C34).
 
 ## 1. Chuẩn bị (một lần)
 
