@@ -16,7 +16,7 @@ import { AuthenticatedRequest } from '../auth/authenticated-user';
 import { AppException } from '../errors/app.exception';
 import { ErrorCode } from '../errors/error-codes';
 import { IDEMPOTENT_KEY, IdempotentOptions } from './idempotency.constants';
-import { fingerprintBody } from './request-fingerprint';
+import { fingerprintRequest } from './request-fingerprint';
 
 const HEADER = 'idempotency-key';
 const VALID_KEY = /^[\w.:-]{1,128}$/;
@@ -83,7 +83,8 @@ export class IdempotencyInterceptor implements NestInterceptor {
     // Gắn theo service + route + người dùng để cùng key ở route/người khác không đụng nhau
     const route = (req.route as { path?: string } | undefined)?.path ?? req.path;
     const redisKey = `idem:${service}:${req.method}:${route}:${req.user?.sub ?? 'anon'}:${rawKey}`;
-    const hash = fingerprintBody(req.body);
+    // Khóa theo MẪU route nên đường dẫn THẬT phải vào vân tay: cùng key, khác `:id` → 422 (RE.SERVICE_TEMPLATE v2.4, C29)
+    const hash = fingerprintRequest(req.path, req.body);
 
     // Tối đa 2 lần: khóa có thể vừa hết hạn giữa lúc SET NX thất bại và GET
     for (let attempt = 0; attempt < 2; attempt++) {

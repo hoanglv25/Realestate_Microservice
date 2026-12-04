@@ -20,7 +20,9 @@
     "infra:demo": "docker compose --env-file .env -f infra/compose/docker-compose.yml --profile demo up -d",
     "infra:check": "powershell -NoProfile -ExecutionPolicy Bypass -File infra/scripts/check-infra.ps1",
     "infra:down": "docker compose --env-file .env -f infra/compose/docker-compose.yml --profile demo --profile apps down",
-    "infra:logs": "docker compose --env-file .env -f infra/compose/docker-compose.yml --profile demo logs -f --tail=100"
+    "infra:logs": "docker compose --env-file .env -f infra/compose/docker-compose.yml --profile demo logs -f --tail=100",
+    "exp:run": "node infra/k6/run.mjs",
+    "exp:snapshot": "node infra/k6/snapshot.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
