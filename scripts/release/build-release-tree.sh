@@ -15,7 +15,7 @@ OUT="$(cd "$OUT" && pwd)"
 # Service được deploy. Không có _template-nest (chỉ là khuôn để copy).
 SERVICES=(api-gateway identity listing rental payment notification)
 
-# File/thư mục ở gốc repo. Đường dẫn không tồn tại thì bỏ qua (vd. render.yaml chưa commit).
+# File/thư mục ở gốc repo. Đường dẫn không tồn tại thì bỏ qua.
 ROOT_PATHS=(
   package.json
   pnpm-lock.yaml
@@ -25,15 +25,10 @@ ROOT_PATHS=(
   .gitignore
   .gitattributes
   .env.example
-  render.yaml
-  infra/compose/docker-compose.prod.yml
+  infra/compose/docker-compose.yml
   infra/compose/postgres
   infra/rabbitmq
-  infra/caddy
   scripts/generate-jwt-keys.mjs
-  scripts/rabbitmq-setup.mjs
-  scripts/render-env.mjs
-  scripts/render-wake.mjs
 )
 
 # Trong mỗi service chỉ lấy những thứ Dockerfile và lệnh chạy cần.
@@ -63,9 +58,9 @@ for s in "${SERVICES[@]}"; do
   for p in "${SERVICE_PATHS[@]}"; do copy "services/$s/$p"; done
 done
 
-# Workflow CD (nếu có) chạy trên main: chỉ lấy file tên cd*.yml / deploy*.yml.
+# Workflow chạy trên main: chỉ lấy file tên deploy*.yml (deploy.yml: deploy VPS, deploy-check.yml: job `ci`).
 shopt -s nullglob
-for wf in "$SRC"/.github/workflows/cd*.yml "$SRC"/.github/workflows/deploy*.yml; do
+for wf in "$SRC"/.github/workflows/deploy*.yml; do
   copy ".github/workflows/$(basename "$wf")"
 done
 shopt -u nullglob
@@ -83,8 +78,15 @@ cat > "$OUT/README.md" <<'MD'
 # Realestate Microservice — nhánh release
 
 Nhánh `main` chỉ chứa mã nguồn để deploy, được **sinh tự động** từ `develop` bởi workflow
-`release-main.yml` (script `scripts/release/build-release-tree.sh` trên develop).
-**Không commit hay merge trực tiếp vào `main`.** Tài liệu, test, contracts, cấu hình Claude nằm ở `develop`.
+`release-main.yml` (script `scripts/release/build-release-tree.sh` trên develop): workflow mở PR
+`release/main` → `main`, merge PR đó thì `deploy.yml` deploy lên VPS.
+**Không commit hay merge `develop` trực tiếp vào `main`.** Tài liệu, test, contracts, cấu hình Claude nằm ở `develop`.
+
+Chạy trên VPS (cần `.env` và `secrets/jwt-*.pem` có sẵn trên VPS, không nằm trong repo):
+
+```bash
+docker compose --env-file .env -f infra/compose/docker-compose.yml --profile dev --profile apps up -d --build
+```
 
 | Service | Cổng |
 | --- | --- |
