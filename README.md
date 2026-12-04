@@ -20,17 +20,14 @@ Hệ thống đang chạy tại **https://realestate-home.store**.
 
 Web và API dùng chung một origin: Caddy chuyển `/api/*`, `/ws`, `/health` vào `api-gateway`, phần còn lại vào container web. `www.realestate-home.store` chuyển hướng về tên miền chính. `/internal/*` gọi từ ngoài vào luôn nhận `404`.
 
-| Giao diện sáng                                                       | Giao diện tối                                                      |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| ![Trang đăng nhập, giao diện sáng](docs/images/demo-login-light.png) | ![Trang đăng nhập, giao diện tối](docs/images/demo-login-dark.png) |
-
 ## Mục lục
 
 - [Bản demo](#bản-demo)
-- [Kiến trúc](#kiến-trúc)
+- [Kiến trúc hệ thống](#kiến-trúc-hệ-thống)
 - [Các service](#các-service)
 - [Công nghệ](#công-nghệ)
 - [Cấu trúc thư mục](#cấu-trúc-thư-mục)
+- [Cơ sở dữ liệu](#cơ-sở-dữ-liệu)
 - [Chạy trên máy local](#chạy-trên-máy-local)
 - [Lệnh thường dùng](#lệnh-thường-dùng)
 - [Hạ tầng](#hạ-tầng)
@@ -38,36 +35,96 @@ Web và API dùng chung một origin: Caddy chuyển `/api/*`, `/ws`, `/health` 
 - [Nhánh, release và deploy](#nhánh-release-và-deploy)
 - [Tài liệu](#tài-liệu)
 
-## Kiến trúc
+## Kiến trúc hệ thống
 
-```text
-        Web (Next.js), app mobile
-                   │ HTTPS
-         ┌─────────▼─────────┐
-         │  Caddy (chỉ prod) │  tự xin chứng chỉ Let's Encrypt
-         └─────────┬─────────┘
-                   │ /api/*, /ws, /health
-         ┌─────────▼─────────┐
-         │    api-gateway    │  kiểm JWT, phân quyền theo route, rate limit,
-         │       :8080       │  correlation ID, chặn /internal/*
-         └─────────┬─────────┘
-   ┌──────────┬────┴─────┬───────────┬──────────────┐
-   ▼          ▼          ▼           ▼              ▼
-identity   listing    rental      payment     notification
- :3001      :3002      :3003       :3004          :3005
-   │          │          │           │              │
-   └──────────┴────┬─────┴───────────┴──────────────┘
-                   │
-  PostgreSQL 16 (5 DB riêng, listing_db có PostGIS) · Redis · RabbitMQ (domain.events + DLQ)
-  Cloudflare R2 (ảnh tin đăng, chứng từ) · payOS (thanh toán) · SMTP (email)
+Hệ thống chia thành ba tầng. Mỗi tầng chỉ nói chuyện với tầng kề nó, client không bao giờ gọi thẳng vào service hay database.
+
+| Tầng                      | Thành phần                                                                   | Vai trò                                                                                                                                                                                                                       |
+| ------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A. Truy cập**           | Caddy, `api-gateway`                                                         | Caddy giữ HTTPS (chứng chỉ Let's Encrypt) và chia `/api/*`, `/ws`, `/health` vào gateway. Gateway định tuyến, kiểm JWT RS256, phân quyền theo route, rate limit, gắn `X-Request-ID`, chặn `/internal/*`. Không chứa nghiệp vụ |
+| **B. Dịch vụ nghiệp vụ**  | `identity`, `listing`, `rental`, `payment`, `notification`                   | Mỗi service sở hữu một miền nghiệp vụ và một database. Gọi nhau đồng bộ qua REST `/internal/*` (có token riêng), bất đồng bộ qua sự kiện RabbitMQ                                                                             |
+| **C. Dữ liệu và hạ tầng** | PostgreSQL 16 + PostGIS, Redis, RabbitMQ, Cloudflare R2, payOS, SMTP, Google | Lưu trữ, hàng đợi sự kiện, tệp, thanh toán và email. Chỉ mở cổng ở `127.0.0.1`, riêng payOS gọi vào qua webhook của gateway                                                                                                   |
+
+```mermaid
+flowchart TB
+    subgraph A["A. Tầng truy cập"]
+        direction LR
+        WEB["Web Next.js"] -->|HTTPS| CADDY["Caddy"]
+        CADDY -->|"/api/*, /ws, /health"| GW["api-gateway :8080<br/>JWT · phân quyền · rate limit"]
+    end
+
+    subgraph B["B. Tầng dịch vụ nghiệp vụ"]
+        direction LR
+        ID["identity :3001"]
+        LI["listing :3002"]
+        RE["rental :3003"]
+        PA["payment :3004"]
+        NO["notification :3005"]
+    end
+
+    subgraph C["C. Tầng dữ liệu và hạ tầng"]
+        direction LR
+        PG[("PostgreSQL 16<br/>5 database riêng")]
+        RD[("Redis")]
+        MQ{{"RabbitMQ<br/>domain.events + DLQ"}}
+        R2[("Cloudflare R2")]
+        EXT["payOS · SMTP · Google"]
+    end
+
+    GW --> ID & LI & RE & PA & NO
+    RE -->|"S1: bản chụp, giữ chỗ, đổi trạng thái"| LI
+    RE -->|"S2: tạo link, yêu cầu hoàn"| PA
+    PA -->|"S3: tài khoản nhận tiền"| ID
+    PA -->|"S4: điều kiện rút"| RE
+    ID & RE & PA -.->|outbox| MQ
+    MQ -.->|"payment.*"| RE
+    MQ -.->|"identity.*, rental.*, payment.*"| NO
+    ID & LI & RE & PA & NO --- PG
+    ID & RE & PA --- RD
+    LI & RE & PA --- R2
+    ID --- EXT
+    PA --- EXT
+    EXT -.->|webhook payOS| CADDY
 ```
 
-Một số nguyên tắc:
+Mũi tên liền là lời gọi đồng bộ, mũi tên đứt là sự kiện. Nguyên tắc thiết kế:
 
-- **Database riêng cho từng service.** Postgres chạy một instance chứa 5 DB, mỗi DB có user riêng và đã `REVOKE CONNECT` khỏi PUBLIC, nên không service nào đọc được DB của service khác.
-- **Gọi đồng bộ** qua REST `/internal/*`, xác thực bằng token riêng cho từng service gọi. Gateway trả `404` cho mọi `/internal/*` gọi từ ngoài vào.
-- **Gọi bất đồng bộ** qua RabbitMQ: service phát sự kiện bằng outbox, bên nhận chống xử lý trùng bằng bảng `processed_events`, message lỗi đi vào DLQ. Schema sự kiện nằm ở `contracts/events/`.
-- **Saga đặt cọc** do rental điều phối: giữ chỗ trên listing, tạo payment order trên payment, rồi chờ sự kiện `payment.deposited`.
+- **Mỗi service một database.** Một instance PostgreSQL chứa 5 database; mỗi database có user riêng và đã `REVOKE CONNECT` khỏi `PUBLIC`, nên service không thể đọc database của service khác. Dữ liệu của service khác chỉ được giữ dưới dạng ID và bản chụp (xem [Cơ sở dữ liệu](#cơ-sở-dữ-liệu)).
+- **Gọi đồng bộ** qua REST `/internal/*` với header `X-Internal-Token` riêng cho từng bên gọi; có timeout, thử lại cho lệnh idempotent và phân biệt lỗi "chưa chạy" với "không rõ đã chạy chưa". Gateway trả `404` cho mọi `/internal/*` gọi từ ngoài. Hợp đồng ở `contracts/openapi/`.
+- **Gọi bất đồng bộ** qua RabbitMQ: bên phát ghi sự kiện vào bảng `outbox_events` cùng transaction với dữ liệu, bên nhận chống xử lý trùng bằng `processed_events`, message lỗi quá số lần thử đi vào DLQ. Schema ở `contracts/events/`.
+- **Cô lập lỗi:** một service dừng chỉ làm hỏng chức năng của nó. Ví dụ notification dừng thì đặt cọc vẫn chạy, sự kiện nằm chờ trong hàng đợi.
+
+### Luồng đặt cọc (saga do rental điều phối)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor T as Người thuê
+    participant GW as api-gateway
+    participant RE as rental
+    participant LI as listing
+    participant PA as payment
+    participant P as payOS
+    participant MQ as RabbitMQ
+
+    T->>GW: POST /api/v1/deposits (Idempotency-Key)
+    GW->>RE: chuyển tiếp kèm JWT
+    RE->>RE: khóa Redis theo tin đăng
+    RE->>LI: lấy bản chụp tin (giá cọc, chủ trọ)
+    RE->>LI: giữ chỗ AVAILABLE → HELD (UPDATE có điều kiện)
+    RE->>RE: transaction: đơn PENDING_PAYMENT + saga_log + outbox
+    RE->>PA: tạo payment order
+    PA->>P: tạo link thanh toán, VietQR
+    PA-->>RE: checkoutUrl, qrCode
+    RE-->>T: 201 + link thanh toán
+    P->>GW: webhook đã thanh toán
+    GW->>PA: chuyển tiếp (giữ nguyên body)
+    PA->>PA: kiểm chữ ký → order PAID, cộng ví trung gian, outbox
+    PA-)MQ: payment.deposited
+    MQ-)RE: đơn PAID, đặt các mốc thời gian, tin → DEPOSITED
+```
+
+Nếu tạo payment order lỗi, rental bù trừ: hủy đơn và trả tin về `AVAILABLE`. Nếu không rõ kết quả (timeout), đơn giữ nguyên và job đối soát xử lý sau dựa trên `saga_log`. Đơn quá 10 phút chưa thanh toán thì job hết hạn nhả chỗ.
 
 ## Các service
 
@@ -117,26 +174,355 @@ Khi chạy local, mỗi service có Swagger UI ở `/api/docs` của chính serv
 ## Cấu trúc thư mục
 
 ```text
-services/                 # 6 service NestJS + _template-nest
-contracts/
-  openapi/                # Hợp đồng REST nội bộ (OpenAPI 3.1)
-  events/                 # JSON Schema của domain event, kèm ví dụ
-  scripts/                # pnpm contracts:check
-infra/
-  compose/                # docker-compose.yml (dev, demo, apps), docker-compose.prod.yml, script init Postgres
-  caddy/                  # Caddyfile cho máy chủ
-  rabbitmq/               # definitions.json (topology), rabbitmq.conf
-  elk/                    # Elasticsearch, Kibana, Filebeat
-  k6/                     # Kịch bản đo tải (pnpm exp:run)
-  postman/                # Collection Postman
-  scripts/                # check-infra.ps1, check-infra.sh
-scripts/
-  generate-jwt-keys.mjs   # pnpm keys:generate
-  release/                # build-release-tree.sh: sinh nhánh main
-docs/images/              # Ảnh minh họa cho README
-.github/workflows/        # ci, release-main, deploy, deploy-check
-secrets/                  # Khóa JWT sinh ra trên máy (không commit)
+Realestate_Microservice/
+├── services/
+│   ├── api-gateway/          # Tầng A: định tuyến, JWT, rate limit, proxy WebSocket
+│   ├── identity/             # Tầng B: tài khoản, đăng nhập, JWT, tài khoản nhận tiền
+│   ├── listing/              # Tầng B: tin đăng, duyệt, ảnh, tìm kiếm PostGIS, giữ chỗ
+│   ├── rental/               # Tầng B: lịch xem, saga đặt cọc, vòng đời đơn, bảo trì
+│   ├── payment/              # Tầng B: payOS, ví trung gian, hoàn, rút, chứng từ
+│   ├── notification/         # Tầng B: thông báo từ sự kiện, chat, Socket.IO
+│   └── _template-nest/       # Khuôn chung để tạo service mới (không deploy)
+├── contracts/
+│   ├── openapi/              # Hợp đồng REST nội bộ giữa các service (OpenAPI 3.1)
+│   ├── events/               # JSON Schema của domain event, kèm ví dụ
+│   └── scripts/              # pnpm contracts:check (kiểm ví dụ khớp schema)
+├── infra/                    # Tầng C
+│   ├── compose/              # docker-compose.yml (dev, demo, apps), docker-compose.prod.yml, init Postgres
+│   ├── caddy/                # Caddyfile cho máy chủ
+│   ├── rabbitmq/             # definitions.json (exchange, queue, binding, DLQ), rabbitmq.conf
+│   ├── elk/                  # Elasticsearch, Kibana, Filebeat
+│   ├── k6/                   # Kịch bản đo tải và thí nghiệm lỗi (pnpm exp:run)
+│   ├── postman/              # Collection Postman
+│   └── scripts/              # check-infra.ps1, check-infra.sh
+├── scripts/
+│   ├── generate-jwt-keys.mjs # pnpm keys:generate
+│   └── release/              # build-release-tree.sh: sinh nhánh main
+├── .github/workflows/        # ci, release-main, deploy, deploy-check
+└── secrets/                  # Khóa JWT sinh trên máy (không commit)
 ```
+
+Mọi service dựng từ `_template-nest` nên có cùng bố cục. Ví dụ `services/rental/`:
+
+```text
+services/rental/
+├── src/
+│   ├── main.ts, app.module.ts, app.setup.ts
+│   ├── common/               # Dùng chung: auth (JWT, roles, token nội bộ), errors, http (gọi service khác),
+│   │                         #   idempotency, logging, response (envelope)
+│   ├── config/               # Kiểm biến môi trường lúc khởi động
+│   ├── database/migrations/  # Migration TypeORM (schema chỉ đổi qua migration)
+│   ├── messaging/            # Outbox, consumer chống trùng, kết nối RabbitMQ
+│   ├── health/               # GET /health kiểm DB, Redis, RabbitMQ
+│   ├── redis/, storage/      # Kết nối Redis, S3 (Cloudflare R2)
+│   └── rental/               # Module nghiệp vụ
+│       ├── controllers/      # Route công khai, quản trị, nội bộ
+│       ├── services/         # Saga đặt cọc, bù trừ, vòng đời đơn, lịch xem, bảo trì
+│       ├── domain/           # Máy trạng thái đơn đặt cọc
+│       ├── clients/          # Gọi listing, payment qua InternalHttpService
+│       ├── jobs/             # Hết hạn giữ chỗ, tự giải ngân, đối soát saga, nhắc hạn
+│       ├── events/           # Xử lý sự kiện payment.*
+│       ├── entities/, dto/, errors/, locks/
+├── test/                     # e2e và infra test (Postgres, RabbitMQ thật)
+├── Dockerfile                # 3 stage, node:22-alpine, user non-root
+└── .env.example
+```
+
+## Cơ sở dữ liệu
+
+Mỗi service sở hữu một database trong cùng một instance PostgreSQL 16 và là nơi duy nhất được ghi vào database đó. Giữa các database **không có khóa ngoại**: service giữ ID của dữ liệu bên ngoài và một **bản chụp** những gì cần giữ nguyên tại thời điểm giao dịch (ví dụ tiền cọc và tiêu đề tin trong đơn đặt cọc).
+
+Trong sơ đồ: đường liền là khóa ngoại thật, đường chấm là tham chiếu theo ID không có khóa ngoại. Mọi service còn có hai bảng kỹ thuật `outbox_events` (sự kiện chờ gửi) và `processed_events` (sự kiện đã xử lý, chống trùng), không vẽ ở đây.
+
+### identity_db
+
+```mermaid
+erDiagram
+    users ||--o{ user_identities : "đăng nhập ngoài"
+    users ||--o| bank_accounts : "tài khoản nhận tiền"
+    users {
+        uuid id PK
+        text email UK "duy nhất theo lower(email)"
+        text password_hash "argon2id"
+        varchar full_name
+        varchar phone
+        text role "TENANT, LANDLORD, ADMIN"
+        text status "PENDING_VERIFICATION, ACTIVE, LOCKED, DELETED"
+        timestamptz email_verified_at
+        timestamptz locked_at
+        boolean is_super_admin
+        timestamptz deleted_at
+    }
+    user_identities {
+        uuid id PK
+        uuid user_id FK
+        text provider "GOOGLE"
+        text provider_user_id
+    }
+    bank_accounts {
+        uuid id PK
+        uuid user_id FK, UK
+        varchar bank_name
+        varchar account_holder
+        bytea account_number_encrypted "AES-GCM"
+        char account_last4
+    }
+```
+
+### listing_db (PostGIS)
+
+```mermaid
+erDiagram
+    cities ||--o{ districts : "gồm"
+    cities ||--o{ listings : "thuộc tỉnh"
+    districts ||--o{ listings : "thuộc quận"
+    listings ||--o{ listing_images : "có ảnh"
+    listings ||--o{ listing_favorites : "được yêu thích"
+    cities {
+        uuid id PK
+        varchar name
+        smallint sort_order
+    }
+    districts {
+        uuid id PK
+        uuid city_id FK
+        varchar name
+    }
+    listings {
+        uuid id PK
+        uuid owner_id "identity.users"
+        uuid city_id FK
+        uuid district_id FK
+        varchar title
+        varchar listing_type "RENT, SALE"
+        varchar property_type "ROOM, APARTMENT, HOUSE"
+        bigint price_vnd
+        bigint deposit_amount_vnd
+        numeric area_m2
+        smallint bedrooms
+        smallint bathrooms
+        geography location "PostGIS, tìm theo bán kính"
+        varchar status "AVAILABLE, HELD, DEPOSITED, RENTED, HIDDEN"
+        varchar approval_status "PENDING_REVIEW, APPROVED, REJECTED"
+        timestamptz held_until
+        uuid held_by_deposit_id "rental.deposits"
+        int version
+        timestamptz deleted_at
+    }
+    listing_images {
+        uuid id PK
+        uuid listing_id FK
+        varchar object_key "key trên R2"
+        smallint sort_order
+    }
+    listing_favorites {
+        uuid user_id PK "identity.users"
+        uuid listing_id PK, FK
+    }
+    owner_restrictions {
+        uuid owner_id PK "identity.users"
+        boolean maintenance_blocked
+    }
+```
+
+### rental_db
+
+```mermaid
+erDiagram
+    deposits ||--o{ saga_log : "các bước saga"
+    deposits ||--o{ maintenance_requests : "yêu cầu bảo trì"
+    maintenance_requests ||--o{ maintenance_reports : "báo cáo vi phạm"
+    deposits {
+        uuid id PK
+        uuid listing_id "listing.listings"
+        uuid tenant_id "identity.users"
+        uuid owner_id "identity.users"
+        varchar listing_title "bản chụp"
+        bigint amount_vnd "bản chụp tiền cọc"
+        varchar status "PENDING_PAYMENT, PAID, EXPIRED, REFUND_REQUESTED, REFUNDED, RELEASED, WITHDRAWN, CANCELLED"
+        uuid payment_order_id "payment.payment_orders"
+        timestamptz expires_at "hết hạn giữ chỗ"
+        timestamptz paid_at
+        timestamptz refund_deadline_at
+        timestamptz auto_release_at
+        timestamptz admin_confirmed_at "bàn giao"
+        timestamptz released_at
+        timestamptz moved_out_at
+        int version
+    }
+    saga_log {
+        uuid id PK
+        uuid deposit_id FK
+        varchar step
+        varchar outcome "OK, BUSINESS_ERROR, NOT_EXECUTED, UNKNOWN"
+        jsonb detail
+        varchar correlation_id
+    }
+    viewings {
+        uuid id PK
+        uuid listing_id "listing.listings"
+        uuid tenant_id "identity.users"
+        uuid owner_id "identity.users"
+        varchar status "REQUESTED, DECLINED, CONFIRMED, CANCELLED"
+        varchar cancel_reason
+    }
+    maintenance_requests {
+        uuid id PK
+        uuid deposit_id FK
+        uuid listing_id
+        uuid tenant_id
+        uuid landlord_id
+        varchar category
+        varchar status
+        timestamptz scheduled_at
+        smallint rating
+    }
+    maintenance_reports {
+        uuid id PK
+        uuid request_id FK
+        varchar status
+        varchar penalty_action
+        text evidence_keys "ảnh trên R2"
+    }
+    audit_log {
+        bigserial id PK
+        uuid actor_id "quản trị viên"
+        varchar action
+        varchar target_type
+        uuid target_id
+        jsonb before
+        jsonb after
+    }
+```
+
+### payment_db
+
+```mermaid
+erDiagram
+    payment_orders ||--o{ late_payments : "tiền đến muộn"
+    payment_orders ||..o{ payos_webhook_events : "order_code"
+    transfer_receipts |o..o{ refund_requests : "chứng từ"
+    transfer_receipts |o..o{ withdrawal_requests : "chứng từ"
+    refund_requests |o..o{ late_payments : "hoàn tiền muộn"
+    payment_orders {
+        uuid id PK
+        uuid deposit_id UK "rental.deposits"
+        bigint payos_order_code UK
+        varchar status "PENDING, PAID, CANCELLED"
+        bigint amount_vnd
+        text checkout_url
+        varchar payos_reference UK
+        timestamptz expires_at
+        timestamptz paid_at
+    }
+    payos_webhook_events {
+        uuid id PK
+        bigint order_code
+        varchar reference
+        boolean signature_valid
+        varchar result
+        jsonb raw "bản sao nguyên văn"
+    }
+    late_payments {
+        uuid id PK
+        uuid order_id FK
+        uuid deposit_id
+        bigint amount_vnd
+        varchar payos_reference UK
+        uuid refund_request_id
+    }
+    admin_wallet {
+        smallint id PK "một dòng duy nhất"
+        bigint balance_vnd
+    }
+    wallet_transactions {
+        uuid id PK
+        varchar type "DEPOSIT_IN, LATE_PAYMENT_IN, WITHDRAW_OUT, REFUND_OUT"
+        bigint amount_vnd
+        uuid deposit_id
+        varchar ref_type "UK cùng ref_id"
+        uuid ref_id
+    }
+    refund_requests {
+        uuid id PK
+        uuid deposit_id "rental.deposits"
+        varchar requester_type "TENANT, SYSTEM"
+        bigint amount_vnd
+        varchar status "PENDING_ADMIN, COMPLETED, REJECTED, FAILED"
+        uuid receipt_id
+    }
+    withdrawal_requests {
+        uuid id PK
+        uuid deposit_id "rental.deposits"
+        uuid owner_id "identity.users"
+        bigint amount_vnd
+        jsonb bank_snapshot "bản chụp, che số tài khoản"
+        varchar status "PENDING, COMPLETED, FAILED"
+        uuid receipt_id
+    }
+    transfer_receipts {
+        uuid id PK
+        char sha256 UK
+        varchar object_key "ảnh chứng từ trên R2"
+    }
+```
+
+`payment_db` cũng có bảng `audit_log` giống `rental_db`.
+
+### notification_db
+
+```mermaid
+erDiagram
+    conversations ||--o{ conversation_participants : "thành viên"
+    conversations ||--o{ messages : "tin nhắn"
+    user_snapshots ||..o{ messages : "người gửi"
+    notifications {
+        uuid id PK
+        uuid user_id "identity.users, null nếu gửi theo vai trò"
+        varchar recipient_role "ADMIN"
+        varchar type
+        varchar title
+        text body
+        jsonb data
+        uuid source_event_id "UK cùng user_id, chống trùng"
+        timestamptz read_at
+    }
+    conversations {
+        uuid id PK
+        varchar type "TENANT_LANDLORD, SUPPORT"
+        uuid listing_id "listing.listings"
+        timestamptz last_message_at
+        varchar last_message_preview
+    }
+    conversation_participants {
+        uuid conversation_id PK, FK
+        uuid user_id PK "identity.users"
+        timestamptz last_read_at
+    }
+    messages {
+        uuid id PK
+        uuid conversation_id FK
+        uuid sender_id
+        text text
+        timestamptz created_at
+    }
+    user_snapshots {
+        uuid user_id PK "bản chụp từ sự kiện identity"
+        varchar full_name
+        varchar role
+    }
+```
+
+### Tham chiếu giữa các database
+
+| Cột                                                                                                                                                | Trỏ tới                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| `listings.owner_id`, `deposits.tenant_id/owner_id`, `viewings.*_id`, `withdrawal_requests.owner_id`, `notifications.user_id`, `messages.sender_id` | `identity.users.id`         |
+| `deposits.listing_id`, `viewings.listing_id`, `maintenance_requests.listing_id`, `conversations.listing_id`                                        | `listing.listings.id`       |
+| `listings.held_by_deposit_id`, `payment_orders.deposit_id`, `refund_requests.deposit_id`, `withdrawal_requests.deposit_id`                         | `rental.deposits.id`        |
+| `deposits.payment_order_id`                                                                                                                        | `payment.payment_orders.id` |
+
+Tính nhất quán giữa các database giữ bằng saga (rental điều phối), sự kiện qua outbox và các job đối soát, không bằng transaction phân tán.
 
 ## Chạy trên máy local
 
