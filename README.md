@@ -2,13 +2,32 @@
 
 Backend của nền tảng cho thuê nhà, căn hộ, chung cư. Hệ thống gồm 6 service NestJS (TypeScript strict) trong một pnpm workspace. Mỗi service có database riêng, các service giao tiếp với nhau qua REST nội bộ và sự kiện RabbitMQ. Client chỉ đi vào qua `api-gateway`.
 
-Nghiệp vụ chính: đăng tin và duyệt tin, tìm phòng theo vị trí (PostGIS), đặt lịch xem nhà, đặt cọc qua ví trung gian (payOS), hòan tiền và rút tiền, yêu cầu bảo trì, thông báo và chat thời gian thực.
+Nghiệp vụ chính: đăng tin và duyệt tin, tìm phòng theo vị trí (PostGIS), đặt lịch xem nhà, đặt cọc qua ví trung gian (payOS), hoàn tiền và rút tiền, yêu cầu bảo trì, thông báo và chat thời gian thực.
 
 > Đề tài: Thiết kế hệ thống cho thuê nhà, căn hộ, chung cư Real-estate theo kiến trúc microservices. Nhóm 5, môn Phát triển phần mềm hướng dịch vụ.
 > Tài liệu thiết kế đầy đủ nằm ở [`project-knowledge/`](project-knowledge/README.md).
 
+## Bản demo
+
+Hệ thống đang chạy tại **https://realestate-home.store**.
+
+| Thành phần                                                                                   | Địa chỉ                                                                                                           |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Giao diện web (Next.js, repo [real-estate](https://github.com/dotrungthanhCC01/real-estate)) | https://realestate-home.store                                                                                     |
+| Đăng nhập, đăng ký                                                                           | https://realestate-home.store/auth/login                                                                          |
+| REST API qua gateway                                                                         | `https://realestate-home.store/api/v1/...`, ví dụ [`/api/v1/cities`](https://realestate-home.store/api/v1/cities) |
+| Kiểm tra sức khỏe gateway                                                                    | [`/health`](https://realestate-home.store/health)                                                                 |
+| WebSocket (Socket.IO, cần access token)                                                      | `wss://realestate-home.store/ws`                                                                                  |
+
+Web và API dùng chung một origin: Caddy chuyển `/api/*`, `/ws`, `/health` vào `api-gateway`, phần còn lại vào container web. `www.realestate-home.store` chuyển hướng về tên miền chính. `/internal/*` gọi từ ngoài vào luôn nhận `404`.
+
+| Giao diện sáng                                                       | Giao diện tối                                                      |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| ![Trang đăng nhập, giao diện sáng](docs/images/demo-login-light.png) | ![Trang đăng nhập, giao diện tối](docs/images/demo-login-dark.png) |
+
 ## Mục lục
 
+- [Bản demo](#bản-demo)
 - [Kiến trúc](#kiến-trúc)
 - [Các service](#các-service)
 - [Công nghệ](#công-nghệ)
@@ -59,7 +78,7 @@ Một số nguyên tắc:
 | identity     | 3001 | `identity_db`          | Đăng ký (OTP qua email), đăng nhập bằng mật khẩu hoặc Google, refresh token, quên mật khẩu, tài khoản nhận tiền, khóa tài khoản, phát hành JWT | [README](services/identity/README.md)     |
 | listing      | 3002 | `listing_db` (PostGIS) | Tin đăng, duyệt tin, ảnh (presigned URL lên R2), tìm kiếm theo bộ lọc và bán kính, danh mục tỉnh/quận, yêu thích, giữ chỗ cho rental           | [README](services/listing/README.md)      |
 | rental       | 3003 | `rental_db` + Redis    | Lịch xem nhà, đơn đặt cọc và saga, vòng đời đơn (bàn giao, trả phòng), yêu cầu bảo trì                                                         | [README](services/rental/README.md)       |
-| payment      | 3004 | `payment_db`           | Payment order, payOS (link, VietQR, webhook), ví trung gian, hòan tiền, rút tiền, nhật ký kiểm toán                                            | [README](services/payment/README.md)      |
+| payment      | 3004 | `payment_db`           | Payment order, payOS (link, VietQR, webhook), ví trung gian, hoàn tiền, rút tiền, nhật ký kiểm toán                                            | [README](services/payment/README.md)      |
 | notification | 3005 | `notification_db`      | Thông báo trong ứng dụng tạo từ sự kiện, chat, đẩy thời gian thực qua Socket.IO `/ws`                                                          | [README](services/notification/README.md) |
 
 `services/_template-nest` là khuôn để tạo service mới, không được deploy. Nó đã có sẵn log JSON, correlation ID, định dạng lỗi thống nhất, health check, JWT và roles, idempotency, outbox/inbox, S3, Swagger và Dockerfile. Xem [README của template](services/_template-nest/README.md).
@@ -82,7 +101,7 @@ API công khai có prefix `/api/v1`. Bảng định tuyến đầy đủ nằm �
 | `/notifications/*`, `/conversations/*`, `/ws`                 | notification    | đã đăng nhập                                   |
 | `/admin/*`                                                    | theo tài nguyên | ADMIN                                          |
 
-Mỗi service có Swagger UI ở `/api/docs` (JSON ở `/api/docs-json`). Tắt bằng biến `SWAGGER_ENABLED=false`.
+Khi chạy local, mỗi service có Swagger UI ở `/api/docs` của chính service đó (JSON ở `/api/docs-json`); tắt bằng biến `SWAGGER_ENABLED=false`. Bản demo không mở Swagger ra ngoài.
 
 ## Công nghệ
 
@@ -225,7 +244,7 @@ Cả dev lẫn production đều dùng R2 qua API S3 và không có container ch
 
 ### Reset toàn bộ dữ liệu dev
 
-Thao tác này xóa mọi volume và không hòan tác được. File trên R2 không bị xóa.
+Thao tác này xóa mọi volume và không hoàn tác được. File trên R2 không bị xóa.
 
 ```powershell
 docker compose --env-file .env -f infra/compose/docker-compose.yml --profile demo down -v
@@ -255,7 +274,7 @@ feature/* ──PR──▶ develop ──CI xanh──▶ release-main.yml ─�
 
   Cuối cùng workflow chờ tối đa khoảng 3 phút cho tới khi gateway trả `/health`.
 
-- **Máy chủ**: Oracle Cloud, VM ARM (`arm64`). `docker-compose.prod.yml` thêm Caddy (cổng 80, 443, chứng chỉ HTTPS tự động), giới hạn kích thước log và đặt `RATE_LIMIT_IP=1000`. Postgres, Redis, RabbitMQ vẫn chỉ mở ở `127.0.0.1`, muốn xem thì dùng SSH tunnel. Giao diện web (container `web`, repo riêng) phải nối vào mạng `realestate-net` thì Caddy mới chuyển tiếp được.
+- **Máy chủ**: Oracle Cloud, VM ARM (`arm64`), tên miền `realestate-home.store` (cấu hình ở `infra/caddy/Caddyfile`). `docker-compose.prod.yml` thêm Caddy (cổng 80, 443, chứng chỉ HTTPS tự động), giới hạn kích thước log và đặt `RATE_LIMIT_IP=1000`. Postgres, Redis, RabbitMQ vẫn chỉ mở ở `127.0.0.1`, muốn xem thì dùng SSH tunnel. Giao diện web (container `web`, repo riêng) phải nối vào mạng `realestate-net` thì Caddy mới chuyển tiếp được.
 - **Secrets của GitHub Actions**: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_DEPLOY_DIR`, `VPS_PORT` (tùy chọn) cho deploy; `MAIN_RELEASE_TOKEN` cho release.
 - **Trên VPS cần có sẵn** `.env` (thêm `DOMAIN`, `CORS_ORIGINS`, `PAYOS_RETURN_URL`, `PAYOS_CANCEL_URL`, `PASSWORD_RESET_URL`) và `secrets/jwt-*.pem`.
 
