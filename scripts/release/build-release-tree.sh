@@ -26,6 +26,8 @@ ROOT_PATHS=(
   .gitattributes
   .env.example
   infra/compose/docker-compose.yml
+  infra/compose/docker-compose.prod.yml
+  infra/caddy
   infra/compose/postgres
   infra/rabbitmq
   scripts/generate-jwt-keys.mjs
@@ -85,7 +87,8 @@ Nhánh `main` chỉ chứa mã nguồn để deploy, được **sinh tự độn
 Chạy trên VPS (cần `.env` và `secrets/jwt-*.pem` có sẵn trên VPS, không nằm trong repo):
 
 ```bash
-docker compose --env-file .env -f infra/compose/docker-compose.yml --profile dev --profile apps up -d --build
+docker compose --env-file .env -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.prod.yml \
+  --profile dev --profile apps up -d --build
 ```
 
 | Service | Cổng |

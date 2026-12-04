@@ -1,12 +1,13 @@
 # Deploy lên VPS mỗi khi có commit vào `main` (merge PR release/main), hoặc bấm tay.
-# Trên VPS: thư mục VPS_DEPLOY_DIR là bản git clone của repo này, có sẵn `.env` và `secrets/jwt-*.pem`
-# (không nằm trong repo, git không đụng tới). Workflow SSH vào, kéo main, build và chạy lại compose.
+# Workflow lấy code của main, rsync lên VPS_DEPLOY_DIR (VPS không cần git), rồi build và chạy lại compose
+# (docker-compose.yml + docker-compose.prod.yml, có Caddy). `.env*` và `secrets/` chỉ có trên VPS: rsync KHÔNG
+# ghi đè, KHÔNG xóa. File khác trên VPS không có trong main sẽ bị xóa (--delete) để VPS khớp đúng main.
 #
 # Secrets cần tạo (Settings -> Secrets and variables -> Actions):
 #   VPS_HOST        IP hoặc tên miền VPS
 #   VPS_USER        user SSH (cần quyền chạy docker)
 #   VPS_SSH_KEY     private key SSH (public key tương ứng nằm trong ~/.ssh/authorized_keys của VPS_USER)
-#   VPS_DEPLOY_DIR  đường dẫn tuyệt đối tới repo trên VPS, ví dụ /home/ubuntu/Realestate_Microservice
+#   VPS_DEPLOY_DIR  thư mục code trên VPS, ví dụ /opt/realestate
 #   VPS_PORT        (tùy chọn) cổng SSH, mặc định 22
 name: Deploy
 
@@ -38,7 +39,25 @@ jobs:
           chmod 600 ~/.ssh/id_deploy
           ssh-keyscan -p "$VPS_PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts
 
-      - name: Deploy
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          path: code
+
+      - name: Đồng bộ code lên VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_DEPLOY_DIR: ${{ secrets.VPS_DEPLOY_DIR }}
+        run: |
+          rsync -az --delete \
+            --filter='P /.env*' --filter='P /secrets/' \
+            --exclude='.git/' --exclude='/.env*' --exclude='/secrets/' \
+            -e "ssh -i $HOME/.ssh/id_deploy -p $VPS_PORT" \
+            code/ "$VPS_USER@$VPS_HOST:$VPS_DEPLOY_DIR/"
+
+      - name: Build và chạy lại compose
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
@@ -51,21 +70,20 @@ jobs:
           set -euo pipefail
           cd "$DIR"
           test -f .env || { echo "Thiếu $DIR/.env trên VPS"; exit 1; }
-          git fetch --prune origin main
-          git checkout -f -B main "$SHA"
-          docker compose --env-file .env -f infra/compose/docker-compose.yml \
-            --profile dev --profile apps up -d --build --remove-orphans
+          echo "$SHA" > .deployed-sha
+          COMPOSE="docker compose --env-file .env -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.prod.yml --profile dev --profile apps"
+          $COMPOSE up -d --build --remove-orphans
           docker image prune -f
           # Chờ gateway khỏe (tối đa ~3 phút: service tự chạy migration khi khởi động)
           for i in $(seq 1 36); do
             if curl -fsS http://127.0.0.1:8080/health >/dev/null; then
               echo "Deploy xong: main@${SHA:0:7}"
-              docker compose --env-file .env -f infra/compose/docker-compose.yml --profile dev --profile apps ps
+              $COMPOSE ps
               exit 0
             fi
             sleep 5
           done
           echo "Gateway không trả /health sau 3 phút"
-          docker compose --env-file .env -f infra/compose/docker-compose.yml --profile dev --profile apps ps
+          $COMPOSE ps
           exit 1
           REMOTE

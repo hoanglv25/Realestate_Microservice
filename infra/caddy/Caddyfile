@@ -1,0 +1,40 @@
+# Caddy: reverse proxy HTTPS (docker-compose.prod.yml). Tu xin va gia han chung chi Let's Encrypt.
+#   - realestate-home.store : giao dien Next.js (re-web) + API cung origin (/api, /ws, /health).
+#   - www.realestate-home.store : chuyen ve ten mien chinh.
+#   - {$DOMAIN} (sslip.io)   : API cho app mobile; cac trang web chuyen sang ten mien chinh.
+
+(api_routes) {
+	@backend path /api/* /ws /ws/* /health /internal/*
+	handle @backend {
+		reverse_proxy api-gateway:8080
+	}
+}
+
+(access_log) {
+	log {
+		output stdout
+		format console
+	}
+}
+
+realestate-home.store {
+	encode gzip
+	import api_routes
+	handle {
+		reverse_proxy web:3000
+	}
+	import access_log
+}
+
+www.realestate-home.store {
+	redir https://realestate-home.store{uri} permanent
+}
+
+{$DOMAIN} {
+	encode gzip
+	import api_routes
+	handle {
+		redir https://realestate-home.store{uri} permanent
+	}
+	import access_log
+}
