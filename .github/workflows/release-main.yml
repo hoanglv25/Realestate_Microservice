@@ -1,0 +1,78 @@
+# Sinh nhánh `main` (chỉ mã nguồn để deploy) từ `develop`.
+# Chạy khi CI trên develop xanh, hoặc bấm tay (Actions -> Release main -> Run workflow).
+# Danh sách file giữ lại: scripts/release/build-release-tree.sh. KHÔNG merge develop vào main bằng tay.
+#
+# Cần secret `MAIN_RELEASE_TOKEN`: PAT (fine-grained, Contents: Read and write trên repo này) của người
+# được phép push thẳng vào `main` (bỏ qua bảo vệ nhánh). GITHUB_TOKEN mặc định không bỏ qua được bảo vệ nhánh.
+name: Release main
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [develop]
+  workflow_dispatch:
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout develop
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || 'develop' }}
+          path: src
+
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+          fetch-depth: 0
+          token: ${{ secrets.MAIN_RELEASE_TOKEN }}
+
+      - name: Sinh cây release
+        run: bash src/scripts/release/build-release-tree.sh src release
+
+      # Kiểm bản lọc tự build được (lockfile, tsconfig, đủ file) trước khi đẩy.
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: release/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: release/.nvmrc
+      - name: Build thử bản lọc
+        working-directory: release
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm -r build
+          rm -rf node_modules services/*/node_modules services/*/dist
+
+      - name: Commit lên main
+        working-directory: main
+        env:
+          SRC_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a ../release/. .
+          git add -A
+          if git diff --cached --quiet; then
+            echo "main đã khớp develop, không có gì để commit"
+            exit 0
+          fi
+          SHORT=$(git -C ../src rev-parse --short HEAD)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "release: đồng bộ từ develop@${SHORT}" -m "Nguồn: ${SRC_SHA}"
+          git push origin HEAD:main
