@@ -1,5 +1,5 @@
 # =============================================================================
-# Ghi de (override) cho may chu that (Oracle Cloud ARM). Dung KEM file goc, khong chay rieng:
+# Ghi de (override) cho may chu that (VPS). Dung KEM file goc, khong chay rieng:
 #   docker compose --env-file .env \
 #     -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.prod.yml \
 #     --profile dev --profile apps up -d --build
@@ -11,10 +11,11 @@
 #   - RATE_LIMIT_IP mac dinh 1000: gateway dat trust proxy = false nen moi request
 #     sau Caddy deu mang IP cua Caddy, 100 req/phut se bi chan rat nhanh khi demo.
 #   - Postgres, Redis, RabbitMQ van chi bind 127.0.0.1 (file goc): KHONG lo ra internet,
-#     chi xem duoc qua SSH tunnel. Khong mo cong nay o Security List.
+#     chi xem duoc qua SSH tunnel. Rieng giao dien quan tri RabbitMQ di qua Caddy
+#     (mq.realestate-home.store, basic auth); cong 15672 van khong mo ra ngoai.
 #   - Khong dung profile demo (ELK) tren may chu: ton them ~2 GB RAM.
 # Bien can them vao .env tren may chu: DOMAIN, CORS_ORIGINS, PAYOS_RETURN_URL,
-# PAYOS_CANCEL_URL, PASSWORD_RESET_URL (xem DEPLOY.md).
+# PAYOS_CANCEL_URL, PASSWORD_RESET_URL, RABBITMQ_UI_USER, RABBITMQ_UI_PASSWORD_HASH.
 # =============================================================================
 
 x-logging: &logging
@@ -51,6 +52,10 @@ services:
     restart: unless-stopped
     environment:
       DOMAIN: ${DOMAIN:?thieu DOMAIN (vd api.example.com hoac <IP>.sslip.io)}
+      # Lop basic auth truoc giao dien RabbitMQ. Hash sinh bang `caddy hash-password`; trong .env
+      # dat trong dau nhay don ('$2a$...') de compose khong hieu dau $ la bien.
+      RABBITMQ_UI_USER: ${RABBITMQ_UI_USER:?thieu RABBITMQ_UI_USER}
+      RABBITMQ_UI_PASSWORD_HASH: ${RABBITMQ_UI_PASSWORD_HASH:?thieu RABBITMQ_UI_PASSWORD_HASH}
     ports:
       - '80:80'
       - '443:443'
