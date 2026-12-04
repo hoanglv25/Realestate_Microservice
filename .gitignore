@@ -21,8 +21,9 @@ coverage/
 
 # Log & rác hệ điều hành / IDE
 *.log
-# Đầu ra của k6 là một phần kết quả đo thô (T6.1, C41)
+# Đầu ra của k6 là một phần kết quả đo thô; lần chạy thử (--trial) không đưa lên repo
 !infra/k6/results/**/k6.log
+/infra/k6/results/_trial/
 npm-debug.log*
 pnpm-debug.log*
 .DS_Store
@@ -30,7 +31,3 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
-
-# Claude Code: log hook và cấu hình riêng từng máy
-.claude/logs/
-.claude/settings.local.json
