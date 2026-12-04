@@ -3,8 +3,6 @@
 Listing-service: sản phẩm của chủ trọ (thêm, sửa, ẩn, xóa mềm), duyệt của quản trị viên, ảnh tin đăng, tìm kiếm PostGIS, giữ chỗ cho rental. Cổng **3002**, DB `listing_db` (PostGIS), bucket S3 `listing-images`.
 Dựng từ `services/_template-nest` nên dùng chung log JSON, correlation ID, định dạng lỗi, health check (đọc README của template cho các phần đó). Sản phẩm và tin đăng là một bản ghi (ADR-0010). Listing **không** phát, không nghe sự kiện, không gọi service khác.
 
-Thiết kế: `project-knowledge/design/LISTING/RE.LISTING/`. Giải thích code: `project-knowledge/guides/RE_Listing_Code_Walkthrough.md`.
-
 ## Chức năng (T2.2, T2.3)
 
 | Route (`/api/v1`)                             | Quyền     | Mô tả                                                                                                                            |
@@ -59,7 +57,7 @@ pnpm --filter @realestate/listing seed:listings          # 30 tin Hà Nội cho 
 
 ### Seed tin đăng (T2.4)
 
-30 tin có tọa độ thật ở Hà Nội, id cố định `c0000000-0000-4000-8000-0000000000NN` (NN = `01`…`30`), chủ là 3 chủ trọ seed của identity (`a0000000-…-000000000001`…`3`). Chạy `pnpm --filter @realestate/identity seed:users` trước để chủ trọ đăng nhập được; listing không đọc `identity_db` nên seed tin vẫn chạy dù chưa nạp người dùng. Chạy lại không đổi gì và không ghi đè tin đã sửa. Cơ cấu, bảng id: `project-knowledge/guides/RE_Docker_Local_Guide.md §5`. Không có ảnh (tải qua API).
+30 tin có tọa độ thật ở Hà Nội, id cố định `c0000000-0000-4000-8000-0000000000NN` (NN = `01`…`30`), chủ là 3 chủ trọ seed của identity (`a0000000-…-000000000001`…`3`). Chạy `pnpm --filter @realestate/identity seed:users` trước để chủ trọ đăng nhập được; listing không đọc `identity_db` nên seed tin vẫn chạy dù chưa nạp người dùng. Chạy lại không đổi gì và không ghi đè tin đã sửa. Không có ảnh (tải qua API).
 
 Trong Docker: `docker compose --env-file .env -f infra/compose/docker-compose.yml --profile dev --profile apps up -d --build listing`
 (chạy migration từ host trước). Listing không publish cổng ra host, gọi qua gateway `8080`.

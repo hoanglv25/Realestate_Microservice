@@ -250,8 +250,8 @@ export class PaymentEventsHandler implements OnModuleInit {
 
 ### Object storage (S3)
 
-Bật bằng `S3_ENDPOINT` + `S3_ACCESS_KEY` + `S3_SECRET_KEY`. Kho là Cloudflare R2
-(`project-knowledge/decisions/0016-object-storage-cloudflare-r2-bo-silo.md`). Service **không tạo bucket**: bucket trong
+Bật bằng `S3_ENDPOINT` + `S3_ACCESS_KEY` + `S3_SECRET_KEY`. Kho là Cloudflare R2.
+Service **không tạo bucket**: bucket trong
 `S3_BUCKETS` phải có sẵn (tạo tay trên dashboard R2); khởi động không gửi lệnh S3 nào, health `s3` kiểm bucket đầu tiên.
 Gateway không dùng S3.
 

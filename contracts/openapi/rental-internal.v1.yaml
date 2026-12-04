@@ -6,7 +6,6 @@ info:
     API chỉ dành cho service khác gọi (không qua api-gateway, không có prefix /api/v1).
     Response theo khung chung của template: thành công `{ data, meta }`, lỗi `{ error, meta }`.
     Người phụ trách: C (rental). Người gọi: payment (S4, trước khi tạo lệnh rút).
-    Thiết kế: `project-knowledge/design/RENTAL/RE.DEPOSIT_LIFECYCLE/API_Spec.md §2`.
 
     Thay `GET /internal/reservations/{id}` của luồng reservation cũ (chưa service nào gọi,
     xóa theo quyết định A7, B8 ngày 2026-11-12).

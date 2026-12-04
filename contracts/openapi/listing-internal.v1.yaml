@@ -7,7 +7,6 @@ info:
     Response theo khung chung của template: thành công `{ data, meta }`, lỗi `{ error, meta }`.
     `InternalHttpService` tự lấy `data` khi thành công và đọc `error` khi lỗi.
     Người phụ trách: B (listing). Người gọi: rental (S1, `architecture.md §7.1`).
-    Thiết kế: `project-knowledge/design/LISTING/RE.LISTING/API_Spec.md §2`.
 
     Rental đọc bản chụp khi tạo đơn, gọi giữ chỗ, rồi đổi trạng thái BĐS theo đơn.
     Quyết định "còn trống hay không" nằm ở câu UPDATE có điều kiện của giữ chỗ (BR-06),

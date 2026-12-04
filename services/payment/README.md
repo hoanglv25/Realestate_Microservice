@@ -3,8 +3,6 @@
 Payment-service: payment order, tích hợp payOS (link, VietQR), ví trung gian, hoàn, rút. Cổng **3004**, DB `payment_db`.
 Dựng từ `services/_template-nest` nên dùng chung log JSON, correlation ID, định dạng lỗi, health check (đọc README của template cho các phần đó). T3.1 mới có payment order và payOS; webhook payOS, tiền đến muộn, sự kiện (T3.4) và ví, hoàn, rút, chứng từ (T3.6) làm sau. Migration đã tạo đủ bảng cho các phần đó.
 
-Thiết kế: `project-knowledge/design/PAYMENT/RE.PAYMENT/`, `RE.PAYOUT/`. Giải thích code: `project-knowledge/guides/RE_Payment_Code_Walkthrough.md`.
-
 ## Chức năng (T3.1)
 
 API nội bộ, chỉ rental gọi (gateway trả `404` cho `/internal/*` từ ngoài). Hợp đồng: `contracts/openapi/payment-internal.v1.yaml`.

@@ -5,9 +5,7 @@ info:
   description: |
     API chỉ dành cho service khác gọi (không qua api-gateway, không có prefix /api/v1).
     Response theo khung chung của template: thành công `{ data, meta }`, lỗi `{ error, meta }`.
-    Người phụ trách: C (payment). Người gọi: rental (S2, `architecture.md §7.1`).
-    Thiết kế: `project-knowledge/design/PAYMENT/RE.PAYMENT/API_Spec.md §2` (payment order),
-    `project-knowledge/design/PAYMENT/RE.PAYOUT/API_Spec.md §2` (yêu cầu hoàn).
+    Người phụ trách: C (payment). Người gọi: rental (S2).
 
     Mọi lệnh ở đây idempotent theo `depositId` (một payment order và tối đa một yêu cầu hoàn
     của người thuê cho mỗi đơn), nên rental được retry kể cả lệnh POST (`idempotent: true`).

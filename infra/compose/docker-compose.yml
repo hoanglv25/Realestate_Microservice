@@ -159,8 +159,8 @@ services:
         && echo "rabbitmq-init: da tao vhost test $$RABBITMQ_TEST_VHOST (cung topology)"
     networks: [realestate-net]
 
-  # Object storage: Cloudflare R2 (dich vu ngoai, API S3), KHONG chay container - xem
-  # project-knowledge/decisions/0016-object-storage-cloudflare-r2-bo-silo.md. Bucket tao san tren dashboard R2;
+  # Object storage: Cloudflare R2 (dich vu ngoai, API S3), KHONG chay container.
+  # Bucket tao san tren dashboard R2;
   # listing, payment lay S3_* tu .env.
 
   # Elasticsearch 8.15 single-node, heap 512m, tat security (CHI cho dev/demo local).

@@ -6,7 +6,6 @@ info:
     API chỉ dành cho service khác gọi (không qua api-gateway, không có prefix /api/v1).
     Response theo khung chung của template: thành công `{ data, meta }`, lỗi `{ error, meta }`.
     Người phụ trách: A (identity). Người gọi: payment (S3, khi tạo lệnh rút).
-    Thiết kế: `project-knowledge/design/IDENTITY/RE.IDENTITY/API_Spec.md §2`.
 
     Trả số tài khoản đầy đủ để quản trị viên chuyển khoản; payment chỉ lưu bản chụp đã che
     (bốn số cuối) trong `withdrawal_requests.bank_snapshot`. Không log trường `accountNumber`

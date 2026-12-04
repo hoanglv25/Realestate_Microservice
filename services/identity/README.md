@@ -144,7 +144,7 @@ Chạy lại an toàn: email đã là ADMIN thì không đổi gì; email đã l
 
 ### Nạp người dùng dev (T2.4)
 
-3 chủ trọ và 5 người thuê id cố định (bảng id ở `project-knowledge/guides/RE_Docker_Local_Guide.md §5`):
+3 chủ trọ và 5 người thuê id cố định:
 
 ```powershell
 $env:SEED_USER_PASSWORD='mat-khau-dai-it-nhat-12'   # tối thiểu 12 ký tự, KHÔNG ghi vào .env
@@ -194,4 +194,4 @@ tắt relay để không đẩy event thử vào queue thật.
 ## Chưa làm (cố ý để sau)
 
 Chống dò mật khẩu (rate limit riêng của identity; gateway đã giới hạn theo IP), đăng xuất mọi thiết bị do người dùng tự chọn,
-lưu refresh token trong cookie `HttpOnly` cho web, cooldown `resend-otp` theo `lower(email)` (`van-de-can-quyet-dinh.md` C21).
+lưu refresh token trong cookie `HttpOnly` cho web, cooldown `resend-otp` theo `lower(email)`.

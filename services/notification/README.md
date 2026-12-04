@@ -3,8 +3,6 @@
 Notification-service: thông báo trong ứng dụng tạo từ sự kiện. Cổng **3005**, DB `notification_db`, RabbitMQ (nghe queue `notification.events`: `identity.*`, `rental.*`, `payment.*`). Không dùng Redis, S3, không có API nội bộ.
 Dựng từ `services/_template-nest` nên dùng chung log JSON, correlation ID, định dạng lỗi, health check, outbox/consumer chống trùng (đọc README của template cho các phần đó).
 
-Thiết kế: `project-knowledge/design/NOTIFICATION/RE.NOTIFICATION/` (v1.2). Giải thích code: `project-knowledge/guides/RE_Notification_Code_Walkthrough.md`.
-
 ## Chức năng (T4.2)
 
 | Route (`/api/v1`)               | Quyền        | Mô tả                                                                                                               |
