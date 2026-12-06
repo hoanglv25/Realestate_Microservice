@@ -9,6 +9,7 @@ const TABLE: Array<[DepositStatus | null, DepositStatus, DepositActor]> = [
   ['PENDING_PAYMENT', 'PAID', 'PAYOS'],
   ['PENDING_PAYMENT', 'EXPIRED', 'SYSTEM'],
   ['PENDING_PAYMENT', 'CANCELLED', 'SYSTEM'],
+  ['PENDING_PAYMENT', 'CANCELLED', 'TENANT'], // RE.DEPOSIT_SAGA v1.6: người thuê hủy khi chờ thanh toán
   ['PAID', 'RELEASED', 'TENANT'],
   ['PAID', 'RELEASED', 'SYSTEM'],
   ['PAID', 'REFUND_REQUESTED', 'TENANT'],
@@ -32,7 +33,7 @@ describe('deposit-state (RE.DEPOSIT_LIFECYCLE test 1, RE.BUSINESS_RULES §5)', (
     expect(canTransition(from, to, actor)).toBe(ALLOWED.has(k));
   });
 
-  it('đủ 10 dòng của bảng, không dòng nào thừa', () => {
+  it('đủ 11 dòng của bảng, không dòng nào thừa', () => {
     expect(cases.filter(([, f, t, a]) => canTransition(f, t, a))).toHaveLength(TABLE.length);
   });
 

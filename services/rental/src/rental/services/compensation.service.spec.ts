@@ -85,6 +85,24 @@ describe('CompensationService.cancelAfterHold (RE.DEPOSIT_SAGA/Component_Class_D
     expect(sync.push).not.toHaveBeenCalled();
   });
 
+  it('v1.6 emitEvent: false (người thuê tự hủy) -> vẫn CANCELLED + saga_log + đẩy AVAILABLE, KHÔNG outbox', async () => {
+    const { service, m, outbox, steps } = setup();
+    const cause = {
+      step: 'CANCEL_PAYMENT_ORDER' as const,
+      outcome: 'OK' as const,
+      detail: { status: 200 },
+      reason: 'TENANT_CANCELLED' as const,
+    };
+    expect(await service.cancelAfterHold(D, cause, { emitEvent: false })).toBe(true);
+    expect(m.update).toHaveBeenCalledWith(
+      Deposit,
+      { id: D.id, status: 'PENDING_PAYMENT' },
+      expect.objectContaining({ status: 'CANCELLED', cancelledReason: 'TENANT_CANCELLED' }),
+    );
+    expect(outbox.add).not.toHaveBeenCalled();
+    expect(steps).toEqual(['update', 'saga_log', 'commit', 'push']);
+  });
+
   it('đẩy AVAILABLE lỗi bất ngờ (DB) -> không ném (đơn đã CANCELLED), log warn; job (b) đẩy lại', async () => {
     const { service, sync, logger } = setup();
     sync.push.mockRejectedValueOnce(new Error('db down'));
