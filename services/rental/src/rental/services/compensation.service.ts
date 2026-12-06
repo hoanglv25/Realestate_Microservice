@@ -12,12 +12,14 @@ import { sagaLogRow } from './saga-log';
 export type CancelReason =
   | 'PAYMENT_ORDER_REJECTED' // payment trả 4xx khi tạo order
   | 'PAYMENT_UNAVAILABLE' // không gửi được lệnh tạo order (NOT_EXECUTED)
-  | 'PAYMENT_ORDER_NOT_FOUND'; // job (a): đơn kẹt, payment không có order
+  | 'PAYMENT_ORDER_NOT_FOUND' // job (a): đơn kẹt, payment không có order
+  | 'TENANT_CANCELLED'; // RE.DEPOSIT_SAGA v1.6: người thuê hủy đơn đang chờ thanh toán (§1b)
 
 /** Nguyên nhân bù trừ, ghi vào `saga_log` cùng transaction. */
 export interface CancelCause {
   step: SagaStep;
-  outcome: Exclude<SagaOutcome, 'OK'>;
+  /** `OK` khi người thuê tự hủy và link đã hủy xong (v1.6). */
+  outcome: SagaOutcome;
   detail: Record<string, unknown>;
   reason: CancelReason;
 }
@@ -39,7 +41,11 @@ export interface DepositCancelledPayload {
  * 2. Sau commit: đẩy `AVAILABLE` sang listing (`ListingSyncService.push`); lỗi thì job (b) đẩy lại.
  *
  * Không gọi hủy order: chỉ bù trừ khi chắc chắn payment chưa có order (tạo order `BUSINESS_ERROR`/`NOT_EXECUTED`,
- * hoặc job (a) thấy `404`). Không transaction nào bao lời gọi HTTP.
+ * hoặc job (a) thấy `404`), hoặc bên gọi đã hủy link xong (người thuê tự hủy, v1.6). Không transaction nào bao lời
+ * gọi HTTP.
+ *
+ * `emitEvent: false` (v1.6, người thuê tự hủy): không ghi outbox `rental.deposit-cancelled` — chính người thuê bấm,
+ * mẫu thông báo của sự kiện nói "không tạo được thanh toán" (người dùng chốt 2026-12-06).
  */
 @Injectable()
 export class CompensationService {
@@ -55,7 +61,9 @@ export class CompensationService {
   async cancelAfterHold(
     d: Pick<Deposit, 'id' | 'listingId' | 'tenantId' | 'ownerId'>,
     cause: CancelCause,
+    options: { emitEvent?: boolean } = {},
   ): Promise<boolean> {
+    const emitEvent = options.emitEvent ?? true;
     const cancelled = await this.dataSource.transaction(async (m) => {
       const { affected } = await m.update(
         Deposit,
@@ -69,12 +77,14 @@ export class CompensationService {
       );
       if (!affected) return false;
       await m.insert(SagaLog, sagaLogRow(d.id, cause.step, cause.outcome, cause.detail));
-      await this.outbox.add<DepositCancelledPayload>(m, 'rental.deposit-cancelled', {
-        depositId: d.id,
-        listingId: d.listingId,
-        tenantId: d.tenantId,
-        ownerId: d.ownerId,
-      });
+      if (emitEvent) {
+        await this.outbox.add<DepositCancelledPayload>(m, 'rental.deposit-cancelled', {
+          depositId: d.id,
+          listingId: d.listingId,
+          tenantId: d.tenantId,
+          ownerId: d.ownerId,
+        });
+      }
       return true;
     });
     if (!cancelled) return false;

@@ -33,6 +33,7 @@ import {
   DepositDto,
   ListDepositsQuery,
 } from '../dto/deposit.dto';
+import { DepositCancelService } from '../services/deposit-cancel.service';
 import { DepositLifecycleService } from '../services/deposit-lifecycle.service';
 import { DepositQueryService } from '../services/deposit-query.service';
 import { DepositSagaService } from '../services/deposit-saga.service';
@@ -40,7 +41,8 @@ import { DepositSagaService } from '../services/deposit-saga.service';
 const idPipe = createUuidParamPipe('id');
 
 /**
- * Đơn đặt cọc: /api/v1/deposits. Đặt cọc: `RE.DEPOSIT_SAGA/API_Spec.md §1`. Vòng đời đơn (T3.5):
+ * Đơn đặt cọc: /api/v1/deposits. Đặt cọc: `RE.DEPOSIT_SAGA/API_Spec.md §1`; người thuê hủy đơn đang chờ thanh
+ * toán: §1b (v1.6). Vòng đời đơn (T3.5):
  * `RE.DEPOSIT_LIFECYCLE/API_Spec.md §1` route 1, 2, 3, 4, 7. Người gọi luôn là `sub` của JWT.
  */
 @ApiTags('deposits')
@@ -51,6 +53,7 @@ export class DepositsController {
     private readonly saga: DepositSagaService,
     private readonly queries: DepositQueryService,
     private readonly lifecycle: DepositLifecycleService,
+    private readonly cancellation: DepositCancelService,
   ) {}
 
   @Post()
@@ -94,6 +97,25 @@ export class DepositsController {
   @ApiForbiddenResponse({ type: ErrorResponseDto, description: 'FORBIDDEN' })
   findOne(@CurrentUser() user: AuthUser, @Param('id', idPipe) id: string): Promise<DepositDto> {
     return this.queries.findOne(user, id);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  @Roles('TENANT')
+  @ApiOperation({
+    summary:
+      'Người thuê hủy đơn đang chờ thanh toán: hủy link payOS rồi PENDING_PAYMENT → CANCELLED, nhả phòng ngay (RE.DEPOSIT_SAGA §1b)',
+  })
+  @ApiEnvelope(DepositDto)
+  @ApiNotFoundResponse({ type: ErrorResponseDto, description: 'RENTAL_DEPOSIT_NOT_FOUND' })
+  @ApiForbiddenResponse({ type: ErrorResponseDto, description: 'FORBIDDEN' })
+  @ApiConflictResponse({ type: ErrorResponseDto, description: 'RENTAL_INVALID_TRANSITION' })
+  @ApiServiceUnavailableResponse({ type: ErrorResponseDto, description: 'UPSTREAM_UNAVAILABLE' })
+  cancelPending(
+    @CurrentUser() user: AuthUser,
+    @Param('id', idPipe) id: string,
+  ): Promise<DepositDto> {
+    return this.cancellation.cancelPending(user, id);
   }
 
   @Post(':id/confirm-move-in')
