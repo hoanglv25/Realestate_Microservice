@@ -107,6 +107,7 @@ export class PaymentOrderService {
    * Bảng §2b (BR-09). payOS hủy **trước**, rồi `UPDATE ... WHERE status='PENDING'`. Order chưa có link (lần tạo
    * link trước lỗi) thì không gọi payOS: link chưa từng được tạo thành công, và link payOS tự hết hạn đúng
    * `expiresAt`. Truy vấn: 2 (SELECT, UPDATE), thêm 1 SELECT khi UPDATE 0 dòng.
+   * v1.6: payOS từ chối hủy → hỏi lại trạng thái link (`cancelLinkOrConfirm`).
    */
   async cancel(depositId: string): Promise<CancelledOrderView> {
     const order = await this.orders.findOneBy({ depositId });
@@ -114,7 +115,7 @@ export class PaymentOrderService {
     if (order.status === 'CANCELLED') return cancelledView(order);
     if (order.status === 'PAID') throw orderAlreadyPaid();
 
-    if (order.payosPaymentLinkId) await this.payos.cancelLink(order.payosOrderCode);
+    if (order.payosPaymentLinkId) await this.cancelLinkOrConfirm(order.payosOrderCode);
 
     const { affected } = await this.orders.update(
       { id: order.id, status: 'PENDING' },
@@ -145,6 +146,28 @@ export class PaymentOrderService {
       expiresAt: order.expiresAt.toISOString(),
       paidAt: order.paidAt ? order.paidAt.toISOString() : null,
     };
+  }
+
+  /**
+   * v1.6 (`API_Spec.md §2b`): hủy link; payOS từ chối thì hỏi lại trạng thái link. Người thuê bấm "Hủy" trên trang
+   * payOS làm link đã hủy phía payOS (không có webhook), nên lệnh hủy lần hai bị từ chối: link `CANCELLED`/`EXPIRED`
+   * coi như đã hủy; `PAID` → `409` (chờ webhook); trạng thái khác hoặc hỏi lại cũng lỗi → ném lại lỗi hủy (`503`).
+   */
+  private async cancelLinkOrConfirm(orderCode: number): Promise<void> {
+    try {
+      await this.payos.cancelLink(orderCode);
+      return;
+    } catch (cancelError) {
+      let status: string;
+      try {
+        ({ status } = await this.payos.getLink(orderCode));
+      } catch {
+        throw cancelError;
+      }
+      if (status === 'CANCELLED' || status === 'EXPIRED') return;
+      if (status === 'PAID') throw orderAlreadyPaid();
+      throw cancelError;
+    }
   }
 
   /** Dòng 2–4 khi đã có order cho đơn. `PENDING` chưa có link: 503 như lần đầu (C23). */

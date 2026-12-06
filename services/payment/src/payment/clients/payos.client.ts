@@ -2,6 +2,7 @@ import type {
   CreatePaymentLinkRequest,
   CreatePaymentLinkResponse,
   PaymentLink,
+  PaymentLinkStatus,
   Webhook,
   WebhookData,
 } from '@payos/node';
@@ -15,6 +16,7 @@ export interface PayosPaymentRequests {
     options?: { maxRetries?: number },
   ): Promise<CreatePaymentLinkResponse>;
   cancel(orderCode: number, cancellationReason?: string): Promise<PaymentLink>;
+  get(orderCode: number): Promise<PaymentLink>;
 }
 
 /** Phần SDK `@payos/node` dùng cho webhook (`payOS.webhooks`): kiểm chữ ký bằng `PAYOS_CHECKSUM_KEY`. */
@@ -110,6 +112,19 @@ export class PayosClient {
       await this.requests.cancel(orderCode, 'Hết hạn giữ chỗ hoặc hủy đơn');
     } catch (err) {
       throw this.unavailable('cancelLink', orderCode, err);
+    }
+  }
+
+  /**
+   * Trạng thái link trên payOS (v1.6, `RE.PAYMENT/API_Spec.md §2b`): dùng khi hủy link bị từ chối, để biết link đã
+   * hủy/hết hạn (người thuê bấm "Hủy" trên trang payOS) hay đã được trả. Lỗi → `503`, như mọi lời gọi payOS.
+   */
+  async getLink(orderCode: number): Promise<{ status: PaymentLinkStatus }> {
+    try {
+      const link = await this.requests.get(orderCode);
+      return { status: link.status };
+    } catch (err) {
+      throw this.unavailable('getLink', orderCode, err);
     }
   }
 

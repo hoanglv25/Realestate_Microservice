@@ -139,9 +139,11 @@ paths:
       operationId: cancelPaymentOrder
       summary: Hủy link payOS rồi chuyển order sang CANCELLED (BR-09)
       description: |
-        Gọi khi hết hạn giữ chỗ hoặc bù trừ. Đã `CANCELLED` → 200 (idempotent).
+        Gọi khi hết hạn giữ chỗ, bù trừ, hoặc người thuê hủy đơn đang chờ thanh toán. Đã `CANCELLED` → 200 (idempotent).
         Webhook thắng trước (order đã `PAID`) → 409 `PAYMENT_ORDER_ALREADY_PAID`; rental không
         chuyển đơn sang `EXPIRED` mà chờ `payment.deposited`.
+        payOS từ chối hủy link (ví dụ người thuê đã bấm Hủy trên trang payOS) → payment hỏi lại trạng thái
+        link: `CANCELLED`/`EXPIRED` → 200; `PAID` → 409 `PAYMENT_ORDER_ALREADY_PAID`; khác → 503 (RE.PAYMENT v1.6).
       parameters:
         - $ref: '#/components/parameters/DepositId'
         - $ref: '#/components/parameters/RequestId'

@@ -26,6 +26,7 @@ function setup() {
   const requests = {
     create: jest.fn().mockResolvedValue(LINK),
     cancel: jest.fn().mockResolvedValue({ id: 'link-1', status: 'CANCELLED' }),
+    get: jest.fn().mockResolvedValue({ id: 'link-1', orderCode: 100001, status: 'CANCELLED' }),
   };
   const logger = { setContext: jest.fn(), warn: jest.fn(), error: jest.fn(), info: jest.fn() };
   const webhooks = new PayOS({ clientId: 'c', apiKey: 'a', checksumKey: CHECKSUM_KEY }).webhooks;
@@ -111,6 +112,21 @@ describe('PayosClient.cancelLink', () => {
     requests.cancel.mockRejectedValue(new ConnectionTimeoutError());
     expect(await codeOf(client.cancelLink(100001))).toBe('503 PAYMENT_PROVIDER_UNAVAILABLE');
     expect(logger.warn.mock.calls[0][0]).toMatchObject({ op: 'cancelLink', orderCode: 100001 });
+  });
+});
+
+describe('PayosClient.getLink (v1.6: hỏi lại trạng thái khi hủy lỗi)', () => {
+  it('hỏi theo orderCode, trả trạng thái link của payOS', async () => {
+    const { client, requests } = setup();
+    await expect(client.getLink(100001)).resolves.toEqual({ status: 'CANCELLED' });
+    expect(requests.get).toHaveBeenCalledWith(100001);
+  });
+
+  it('payOS lỗi -> 503 PAYMENT_PROVIDER_UNAVAILABLE, log warn op getLink', async () => {
+    const { client, requests, logger } = setup();
+    requests.get.mockRejectedValue(new ConnectionTimeoutError());
+    expect(await codeOf(client.getLink(100001))).toBe('503 PAYMENT_PROVIDER_UNAVAILABLE');
+    expect(logger.warn.mock.calls[0][0]).toMatchObject({ op: 'getLink', orderCode: 100001 });
   });
 });
 
