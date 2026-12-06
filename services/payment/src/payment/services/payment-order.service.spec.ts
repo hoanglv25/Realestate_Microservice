@@ -58,6 +58,10 @@ function setup(existing: PaymentOrder | null = null) {
     cancelLink: jest.fn(async () => {
       calls.push('payos.cancel');
     }),
+    getLink: jest.fn(async () => {
+      calls.push('payos.get');
+      return { status: 'PENDING' };
+    }),
   };
   const service = new PaymentOrderService(orders as never, payos as never);
   return { service, orders, payos, calls };
@@ -235,6 +239,56 @@ describe('PaymentOrderService.cancel (API_Spec §2b)', () => {
     );
     expect(await codeOf(service.cancel(DEPOSIT))).toBe(PaymentError.PROVIDER_UNAVAILABLE);
     expect(orders.update).not.toHaveBeenCalled();
+  });
+
+  describe('v1.6: payOS từ chối hủy -> hỏi lại trạng thái link (test 10a–10d)', () => {
+    const unavailable = () =>
+      Object.assign(new Error('x'), { code: PaymentError.PROVIDER_UNAVAILABLE });
+
+    it.each(['CANCELLED', 'EXPIRED'])(
+      '10a/10b: link %s ở payOS (người thuê đã bấm Hủy / link hết hạn) -> CANCELLED, 200',
+      async (status) => {
+        const { service, orders, payos, calls } = setup(order());
+        payos.cancelLink.mockRejectedValue(unavailable());
+        payos.getLink.mockImplementation(async () => {
+          calls.push('payos.get');
+          return { status };
+        });
+
+        await expect(service.cancel(DEPOSIT)).resolves.toEqual({
+          orderId: order().id,
+          depositId: DEPOSIT,
+          status: 'CANCELLED',
+        });
+        expect(payos.getLink).toHaveBeenCalledWith(100001);
+        expect(calls).toEqual(['payos.get', 'update:CANCELLED']);
+        expect(orders.update.mock.calls[0][0]).toEqual({ id: order().id, status: 'PENDING' });
+      },
+    );
+
+    it('10c: link PAID ở payOS -> 409 PAYMENT_ORDER_ALREADY_PAID, giữ PENDING chờ webhook', async () => {
+      const { service, orders, payos } = setup(order());
+      payos.cancelLink.mockRejectedValue(unavailable());
+      payos.getLink.mockResolvedValue({ status: 'PAID' });
+      expect(await codeOf(service.cancel(DEPOSIT))).toBe(PaymentError.ORDER_ALREADY_PAID);
+      expect(orders.update).not.toHaveBeenCalled();
+    });
+
+    it('10d: link vẫn PENDING ở payOS -> 503, giữ PENDING', async () => {
+      const { service, orders, payos } = setup(order());
+      payos.cancelLink.mockRejectedValue(unavailable());
+      payos.getLink.mockResolvedValue({ status: 'PENDING' });
+      expect(await codeOf(service.cancel(DEPOSIT))).toBe(PaymentError.PROVIDER_UNAVAILABLE);
+      expect(orders.update).not.toHaveBeenCalled();
+    });
+
+    it('10d: hỏi lại cũng lỗi -> 503, giữ PENDING', async () => {
+      const { service, orders, payos } = setup(order());
+      payos.cancelLink.mockRejectedValue(unavailable());
+      payos.getLink.mockRejectedValue(unavailable());
+      expect(await codeOf(service.cancel(DEPOSIT))).toBe(PaymentError.PROVIDER_UNAVAILABLE);
+      expect(orders.update).not.toHaveBeenCalled();
+    });
   });
 });
 
