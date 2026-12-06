@@ -169,7 +169,7 @@ Khi chạy local, mỗi service có Swagger UI ở `/api/docs` của chính serv
 | Messaging           | RabbitMQ 3.13, exchange topic `domain.events` và DLX `domain.events.dlx`                         |
 | Realtime            | Socket.IO (notification, đường dẫn `/ws`)                                                        |
 | Bên ngoài           | payOS (thanh toán), Cloudflare R2 (lưu trữ S3), SMTP (email), Google Sign-In                     |
-| Quan sát            | Log JSON có correlation ID, Elasticsearch + Kibana 8.15 (profile `demo`), k6 (đo tải)            |
+| Quan sát            | Log JSON có correlation ID, k6 (đo tải)                                                          |
 | Đóng gói, deploy    | Docker multi-stage (`node:22-alpine`, user non-root), Docker Compose, Caddy 2.10, GitHub Actions |
 
 ## Cấu trúc thư mục
@@ -189,10 +189,9 @@ Realestate_Microservice/
 │   ├── events/               # JSON Schema của domain event, kèm ví dụ
 │   └── scripts/              # pnpm contracts:check (kiểm ví dụ khớp schema)
 ├── infra/                    # Tầng C
-│   ├── compose/              # docker-compose.yml (dev, demo, apps), docker-compose.prod.yml, init Postgres
+│   ├── compose/              # docker-compose.yml (dev, apps), docker-compose.prod.yml, init Postgres
 │   ├── caddy/                # Caddyfile cho máy chủ
 │   ├── rabbitmq/             # definitions.json (exchange, queue, binding, DLQ), rabbitmq.conf
-│   ├── elk/                  # Elasticsearch, Kibana, Filebeat
 │   ├── k6/                   # Kịch bản đo tải và thí nghiệm lỗi (pnpm exp:run)
 │   ├── postman/              # Collection Postman
 │   └── scripts/              # check-infra.ps1, check-infra.sh
@@ -577,8 +576,7 @@ Khi chạy bằng pnpm, `DB_MIGRATIONS_RUN` mặc định là `false`, nên ph�
 | `pnpm build`                                   | Build mọi service                                                                                                                |
 | `pnpm keys:generate`                           | Sinh cặp khóa JWT RS256 vào `secrets/`                                                                                           |
 | `pnpm infra:up`                                | Profile `dev`: Postgres, Redis, RabbitMQ                                                                                         |
-| `pnpm infra:demo`                              | Profile `demo`: `dev` + Elasticsearch + Kibana (`http://127.0.0.1:5601`)                                                         |
-| `pnpm infra:check`                             | Kiểm toàn bộ hạ tầng (bản bash: `bash infra/scripts/check-infra.sh [--demo]`)                                                    |
+| `pnpm infra:check`                             | Kiểm toàn bộ hạ tầng (bản bash: `bash infra/scripts/check-infra.sh`)                                                             |
 | `pnpm infra:logs`                              | Theo dõi log                                                                                                                     |
 | `pnpm infra:down`                              | Dừng và gỡ container, dữ liệu trong volume vẫn giữ                                                                               |
 | `pnpm exp:run` / `pnpm exp:snapshot`           | Chạy kịch bản k6, chụp số liệu                                                                                                   |
@@ -633,7 +631,7 @@ Cả dev lẫn production đều dùng R2 qua API S3 và không có container ch
 Thao tác này xóa mọi volume và không hoàn tác được. File trên R2 không bị xóa.
 
 ```powershell
-docker compose --env-file .env -f infra/compose/docker-compose.yml --profile demo down -v
+docker compose --env-file .env -f infra/compose/docker-compose.yml --profile dev --profile apps down -v
 pnpm infra:up
 pnpm infra:check
 ```
