@@ -38,6 +38,7 @@ import { SAGA_RECONCILE_CONFIG, SagaReconcileJob } from './jobs/saga-reconcile.j
 import type { SagaReconcileConfig } from './jobs/saga-reconcile.job';
 import { ListingLock } from './locks/listing.lock';
 import { CompensationService } from './services/compensation.service';
+import { DepositCancelService } from './services/deposit-cancel.service';
 import { DepositLifecycleService } from './services/deposit-lifecycle.service';
 import { DepositQueryService } from './services/deposit-query.service';
 import { DEPOSIT_SAGA_CONFIG, DepositSagaService } from './services/deposit-saga.service';
@@ -102,6 +103,7 @@ import { ViewingService } from './services/viewing.service';
     DepositSagaService,
     ListingSyncService,
     CompensationService,
+    DepositCancelService,
     DepositQueryService,
     DepositLifecycleService,
     SagaReconcileJob,

@@ -15,6 +15,7 @@ const TRANSITIONS: ReadonlyArray<readonly [DepositStatus | null, DepositStatus, 
   ['PENDING_PAYMENT', 'PAID', 'PAYOS'], // webhook hợp lệ trong 10 phút
   ['PENDING_PAYMENT', 'EXPIRED', 'SYSTEM'], // hết 10 phút, link đã hủy (BR-09)
   ['PENDING_PAYMENT', 'CANCELLED', 'SYSTEM'], // saga thất bại sau giữ chỗ (A1)
+  ['PENDING_PAYMENT', 'CANCELLED', 'TENANT'], // người thuê hủy khi chờ thanh toán (RE.DEPOSIT_SAGA v1.6)
   ['PAID', 'RELEASED', 'TENANT'], // đã nhận phòng (BR-13)
   ['PAID', 'RELEASED', 'SYSTEM'], // đủ 3 ngày, không có yêu cầu hoàn đang xử lý (BR-13)
   ['PAID', 'REFUND_REQUESTED', 'TENANT'], // trong 48 giờ (BR-12)
