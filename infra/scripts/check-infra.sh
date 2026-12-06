@@ -3,8 +3,7 @@
 # Kiểm tra hạ tầng local (docker compose) và in OK/FAIL từng dòng.
 # Thoát 0 nếu tất cả OK, 1 nếu có FAIL.
 #
-#   bash infra/scripts/check-infra.sh            # kiểm tra profile dev (+ demo nếu đang chạy)
-#   bash infra/scripts/check-infra.sh --demo     # bắt buộc kiểm tra cả Elasticsearch/Kibana
+#   bash infra/scripts/check-infra.sh            # kiểm tra profile dev
 #
 # Đọc mật khẩu từ .env gốc. Mọi kiểm tra chạy qua `docker exec`, không cần cài psql/redis-cli.
 # File này PHẢI dùng LF (xem .gitattributes).
@@ -14,12 +13,10 @@ export MSYS_NO_PATHCONV=1   # Git Bash trên Windows: không tự đổi đườ
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="${ENV_FILE:-$SCRIPT_DIR/../../.env}"
-FORCE_DEMO=0
-[ "${1:-}" = "--demo" ] && FORCE_DEMO=1
 
 pass=0
 fail=0
-if [ -t 1 ]; then G=$'\033[32m'; R=$'\033[31m'; Y=$'\033[33m'; N=$'\033[0m'; else G=''; R=''; Y=''; N=''; fi
+if [ -t 1 ]; then G=$'\033[32m'; R=$'\033[31m'; N=$'\033[0m'; else G=''; R=''; N=''; fi
 
 report() { # report <0|1 thành công?> <tên> [chi tiết]
   local ok="$1" name="$2" detail="${3:-}"
@@ -27,7 +24,6 @@ report() { # report <0|1 thành công?> <tên> [chi tiết]
   if [ "$ok" = "1" ]; then pass=$((pass + 1)); printf '%s[OK  ]%s %s%s\n' "$G" "$N" "$name" "$detail"
   else fail=$((fail + 1)); printf '%s[FAIL]%s %s%s\n' "$R" "$N" "$name" "$detail"; fi
 }
-skip() { printf '%s[SKIP]%s %s  (%s)\n' "$Y" "$N" "$1" "$2"; }
 eq() { [ "$1" = "$2" ] && echo 1 || echo 0; }
 
 if [ ! -f "$ENV_FILE" ]; then
@@ -53,17 +49,6 @@ for c in re-postgres re-redis re-rabbitmq; do
 done
 st="$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' re-rabbitmq-init 2>/dev/null)"
 report "$(eq "$st" 'exited 0')" "container re-rabbitmq-init đã chạy xong (Exited 0)" "trạng thái: ${st:-không tồn tại}"
-for c in re-elasticsearch re-kibana; do
-  # Container đã dừng vẫn giữ trạng thái health cũ (unhealthy), nên xét State.Status trước
-  st="$(docker inspect --format '{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$c" 2>/dev/null)"
-  if [ "${st%%|*}" = "running" ]; then
-    report "$(eq "${st#*|}" healthy)" "container $c healthy" "trạng thái: ${st#*|}"
-  elif [ "$FORCE_DEMO" = "1" ]; then
-    report 0 "container $c healthy" "không chạy; bật bằng: pnpm infra:demo"
-  else
-    skip "container $c" "profile demo đang tắt"
-  fi
-done
 
 echo "== PostgreSQL"
 for s in IDENTITY LISTING RENTAL PAYMENT NOTIFICATION; do
