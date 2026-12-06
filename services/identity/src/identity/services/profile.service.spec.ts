@@ -1,7 +1,8 @@
 import { Not, QueryFailedError } from 'typeorm';
 import { ProfileService } from './profile.service';
 import { IdentityError } from '../errors/identity.errors';
-import type { User } from '../entities/user.entity';
+import { User } from '../entities/user.entity';
+import { OutboxService } from '../../messaging/outbox.service';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const ROW = {
@@ -14,13 +15,20 @@ const ROW = {
   createdAt: new Date('2026-11-20T10:00:00.000Z'),
 } as User;
 
-function setup(opts: { affected?: number; row?: User | null } = {}) {
-  const users = {
+/** `users.manager.transaction(cb)` gọi `cb(tx)`; `tx` giả manager của transaction (queryRunner đang mở). */
+function setup(opts: { affected?: number; row?: User | null; outbox?: OutboxService } = {}) {
+  const tx = {
+    queryRunner: { isTransactionActive: true },
     update: jest.fn().mockResolvedValue({ affected: opts.affected ?? 1 }),
     findOneBy: jest.fn().mockResolvedValue('row' in opts ? opts.row : ROW),
+    query: jest.fn().mockResolvedValue([]),
   };
-  return { service: new ProfileService(users as never), users };
+  const manager = { transaction: jest.fn((cb: (m: typeof tx) => unknown) => cb(tx)) };
+  const users = { manager };
+  return { service: new ProfileService(users as never, opts.outbox), users: tx, manager };
 }
+
+const realOutbox = () => new OutboxService({ get: () => 'identity' } as never);
 
 const codeOf = (promise: Promise<unknown>) =>
   promise.then(
@@ -34,6 +42,7 @@ describe('ProfileService.update (route 15)', () => {
     const result = await service.update(ID, { fullName: 'Trần Thị Bình' });
 
     expect(users.update).toHaveBeenCalledWith(
+      User,
       { id: ID, status: Not('DELETED') },
       { fullName: 'Trần Thị Bình' },
     );
@@ -44,14 +53,18 @@ describe('ProfileService.update (route 15)', () => {
   it('phone: null xóa số', async () => {
     const { service, users } = setup({ row: { ...ROW, phone: null } as User });
     const result = await service.update(ID, { phone: null });
-    expect(users.update).toHaveBeenCalledWith({ id: ID, status: Not('DELETED') }, { phone: null });
+    expect(users.update).toHaveBeenCalledWith(
+      User,
+      { id: ID, status: Not('DELETED') },
+      { phone: null },
+    );
     expect(result.phone).toBeNull();
   });
 
   it('vắng mặt thì giữ nguyên: phone không nằm trong UPDATE khi chỉ sửa fullName', async () => {
     const { service, users } = setup();
     await service.update(ID, { fullName: 'An' });
-    expect(users.update.mock.calls[0][1]).not.toHaveProperty('phone');
+    expect(users.update.mock.calls[0][2]).not.toHaveProperty('phone');
   });
 
   it('body không có trường nào -> 400 VALIDATION_FAILED, không chạm DB', async () => {
@@ -91,10 +104,44 @@ describe('ProfileService.update (route 15)', () => {
   });
 });
 
+describe('ProfileService.update: event identity.profile-updated', () => {
+  it('đổi fullName -> ghi outbox bằng manager của transaction (không ném "phải gọi trong transaction")', async () => {
+    const { service, users, manager } = setup({ outbox: realOutbox() });
+    const result = await service.update(ID, { fullName: 'Trần Thị Bình' });
+
+    expect(result.fullName).toBe('Trần Thị Bình');
+    expect(manager.transaction).toHaveBeenCalledTimes(1);
+    const [sql, params] = users.query.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain('INSERT INTO outbox_events');
+    expect(params[1]).toBe('identity.profile-updated');
+    expect(JSON.parse(params[2] as string).payload).toEqual({
+      userId: ID,
+      fullName: 'Trần Thị Bình',
+      role: 'TENANT',
+    });
+  });
+
+  it('chỉ sửa phone -> không phát event', async () => {
+    const outbox = realOutbox();
+    const add = jest.spyOn(outbox, 'add');
+    const { service } = setup({ outbox });
+    await service.update(ID, { phone: '0912345678' });
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('ghi outbox lỗi -> ném lỗi ra ngoài transaction (UPDATE rollback cùng)', async () => {
+    const outbox = realOutbox();
+    const boom = new Error('outbox down');
+    jest.spyOn(outbox, 'add').mockRejectedValueOnce(boom);
+    const { service } = setup({ outbox });
+    await expect(service.update(ID, { fullName: 'An' })).rejects.toBe(boom);
+  });
+});
+
 describe('ProfileService.update: tài khoản DELETED (v2.9; test 34)', () => {
   it('UPDATE có điều kiện status <> DELETED; 0 dòng (đã xóa) → 401 như user không còn', async () => {
     const { service, users } = setup({ affected: 0 });
     expect(await codeOf(service.update(ID, { fullName: 'X' }))).toBe('AUTH_TOKEN_INVALID');
-    expect(users.update.mock.calls[0][0]).toEqual({ id: ID, status: Not('DELETED') });
+    expect(users.update.mock.calls[0][1]).toEqual({ id: ID, status: Not('DELETED') });
   });
 });
