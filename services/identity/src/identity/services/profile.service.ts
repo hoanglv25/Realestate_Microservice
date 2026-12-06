@@ -45,26 +45,35 @@ export class ProfileService {
       );
     }
 
-    let affected: number | undefined;
-    try {
-      // v2.9: tài khoản đã xóa mềm không sửa được (0 dòng → 401 như user không còn)
-      ({ affected } = await this.users.update({ id: userId, status: Not('DELETED') }, changes));
-    } catch (err) {
-      if (uniqueViolationConstraint(err) !== undefined) throw phoneTaken();
-      throw err;
-    }
-    const user = affected ? await this.users.findOneBy({ id: userId }) : null;
-    if (!user) {
-      // Token còn hạn nhưng user đã bị xóa (giống GET /me)
-      throw new AppException(ErrorCode.AUTH_TOKEN_INVALID, 'Token không hợp lệ', 401);
-    }
-    if (dto.fullName !== undefined && this.outbox && this.users.manager) {
-      await this.outbox.add(this.users.manager, 'identity.profile-updated', {
-        userId: user.id,
-        fullName: user.fullName,
-        role: user.role,
-      });
-    }
+    // UPDATE và ghi outbox chung một transaction: OutboxService.add từ chối manager ngoài transaction,
+    // và đổi tên phải cùng thành công hoặc cùng thất bại với event identity.profile-updated.
+    const user = await this.users.manager.transaction(async (manager) => {
+      let affected: number | undefined;
+      try {
+        // v2.9: tài khoản đã xóa mềm không sửa được (0 dòng → 401 như user không còn)
+        ({ affected } = await manager.update(
+          User,
+          { id: userId, status: Not('DELETED') },
+          changes,
+        ));
+      } catch (err) {
+        if (uniqueViolationConstraint(err) !== undefined) throw phoneTaken();
+        throw err;
+      }
+      const row = affected ? await manager.findOneBy(User, { id: userId }) : null;
+      if (!row) {
+        // Token còn hạn nhưng user đã bị xóa (giống GET /me)
+        throw new AppException(ErrorCode.AUTH_TOKEN_INVALID, 'Token không hợp lệ', 401);
+      }
+      if (dto.fullName !== undefined && this.outbox) {
+        await this.outbox.add(manager, 'identity.profile-updated', {
+          userId: row.id,
+          fullName: row.fullName,
+          role: row.role,
+        });
+      }
+      return row;
+    });
     return UserDto.from(user);
   }
 }
