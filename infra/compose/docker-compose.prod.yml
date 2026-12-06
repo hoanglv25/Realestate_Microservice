@@ -13,7 +13,6 @@
 #   - Postgres, Redis, RabbitMQ van chi bind 127.0.0.1 (file goc): KHONG lo ra internet,
 #     chi xem duoc qua SSH tunnel. Rieng giao dien quan tri RabbitMQ di qua Caddy
 #     (mq.realestate-home.store, basic auth); cong 15672 van khong mo ra ngoai.
-#   - Khong dung profile demo (ELK) tren may chu: ton them ~2 GB RAM.
 # Bien can them vao .env tren may chu: DOMAIN, CORS_ORIGINS, PAYOS_RETURN_URL,
 # PAYOS_CANCEL_URL, PASSWORD_RESET_URL, RABBITMQ_UI_USER, RABBITMQ_UI_PASSWORD_HASH.
 # =============================================================================

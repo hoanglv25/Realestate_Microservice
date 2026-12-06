@@ -10,12 +10,9 @@
 .PARAMETER EnvFile
   Duong dan .env (mac dinh: .env o goc repo).
 
-.PARAMETER Demo
-  Bat buoc kiem tra ca Elasticsearch/Kibana (neu khong, chi kiem tra khi chung dang chay).
 #>
 param(
-  [string]$EnvFile = (Join-Path $PSScriptRoot '..\..\.env'),
-  [switch]$Demo
+  [string]$EnvFile = (Join-Path $PSScriptRoot '..\..\.env')
 )
 
 $ErrorActionPreference = 'Continue'
@@ -28,11 +25,6 @@ function Write-Result {
   $line = "[$tag] $Name"
   if ($Detail) { $line += "  ($Detail)" }
   Write-Host $line -ForegroundColor $color
-}
-
-function Write-Skip {
-  param([string]$Name, [string]$Why)
-  Write-Host "[SKIP] $Name  ($Why)" -ForegroundColor Yellow
 }
 
 # Chay docker, tra ve @{ Out = stdout da trim; Code = exit code }. Bo qua stderr.
@@ -67,19 +59,6 @@ foreach ($c in 're-postgres', 're-redis', 're-rabbitmq') {
 # rabbitmq-init la tac vu mot lan: dung khi Exited (0)
 $r = Invoke-Docker @('inspect', '--format', '{{.State.Status}} {{.State.ExitCode}}', 're-rabbitmq-init')
 Write-Result ($r.Code -eq 0 -and $r.Out -eq 'exited 0') 'container re-rabbitmq-init da chay xong (Exited 0)' "trang thai: $($r.Out)"
-# Profile demo: chi kiem tra khi dang chay (hoac khi dung -Demo)
-foreach ($c in 're-elasticsearch', 're-kibana') {
-  # Container da dung van giu trang thai health cu (unhealthy), nen xet State.Status truoc
-  $r = Invoke-Docker @('inspect', '--format', '{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}', $c)
-  $parts = $r.Out -split '\|', 2
-  if ($r.Code -eq 0 -and $parts[0] -eq 'running') {
-    Write-Result ($parts[1] -eq 'healthy') "container $c healthy" "trang thai: $($parts[1])"
-  } elseif ($Demo) {
-    Write-Result $false "container $c healthy" 'khong chay; bat bang: pnpm infra:demo'
-  } else {
-    Write-Skip "container $c" 'profile demo dang tat'
-  }
-}
 
 # ---------------- 2. PostgreSQL ----------------
 Write-Host '== PostgreSQL'
