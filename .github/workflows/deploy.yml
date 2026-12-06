@@ -70,13 +70,17 @@ jobs:
           set -euo pipefail
           cd "$DIR"
           test -f .env || { echo "Thiếu $DIR/.env trên VPS"; exit 1; }
-          echo "$SHA" > .deployed-sha
           COMPOSE="docker compose --env-file .env -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.prod.yml --profile dev --profile apps"
+          # Build cache của Docker không tự dọn: để lâu sẽ đầy ổ và build lỗi "no space left on device".
+          # Giữ cache tối đa 4 GB và chừa ít nhất 6 GB trống trước khi build 6 image.
+          docker builder prune -f --max-used-space 4gb --min-free-space 6gb
+          df -h /
           $COMPOSE up -d --build --remove-orphans
           docker image prune -f
           # Chờ gateway khỏe (tối đa ~3 phút: service tự chạy migration khi khởi động)
           for i in $(seq 1 36); do
             if curl -fsS http://127.0.0.1:8080/health >/dev/null; then
+              echo "$SHA" > .deployed-sha # chỉ ghi khi deploy thành công
               echo "Deploy xong: main@${SHA:0:7}"
               $COMPOSE ps
               exit 0
