@@ -2,14 +2,12 @@
 # Ha tang local cho he thong thue nha.
 # Chay tu thu muc goc repo (de doc .env goc):
 #   docker compose --env-file .env -f infra/compose/docker-compose.yml --profile dev up -d
-#   docker compose --env-file .env -f infra/compose/docker-compose.yml --profile demo up -d
 #   docker compose --env-file .env -f infra/compose/docker-compose.yml --profile dev --profile apps up -d --build
 #
 # Profile:
 #   dev  : postgres, redis, rabbitmq (+ rabbitmq-init chay mot lan). Object storage la Cloudflare R2
 #          (dich vu ngoai, ADR-0016), email la SMTP that cau hinh o .env (C27); khong co container cho hai thu nay.
-#   demo : dev + elasticsearch + kibana (de do RAM; ELK day du o GD10)
-#   apps : cac service ung dung (identity, api-gateway). Luon chay KEM dev hoac demo.
+#   apps : cac service ung dung (identity, api-gateway). Luon chay KEM dev.
 #          Truoc khi up: pnpm keys:generate (secrets/jwt-*.pem) va migration cua tung service.
 #
 # Chon image: ghim phien ban cu the, khong dung "latest" de ket qua tai lap duoc.
@@ -28,7 +26,7 @@ services:
     <<: *restart
     image: imresamu/postgis:16-3.5@sha256:92031b614897082103c00729ea26e62f118ecb59b71e27b5c3ac3a8dc13bff23
     container_name: re-postgres
-    profiles: [dev, demo]
+    profiles: [dev]
     environment:
       POSTGRES_USER: ${POSTGRES_SUPERUSER:?thieu POSTGRES_SUPERUSER}
       POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?thieu POSTGRES_SUPERUSER_PASSWORD}
@@ -68,7 +66,7 @@ services:
     <<: *restart
     image: redis:7.4-alpine
     container_name: re-redis
-    profiles: [dev, demo]
+    profiles: [dev]
     command:
       [
         'redis-server',
@@ -95,7 +93,7 @@ services:
     <<: *restart
     image: rabbitmq:3.13-management
     container_name: re-rabbitmq
-    profiles: [dev, demo]
+    profiles: [dev]
     hostname: rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?thieu RABBITMQ_USER}
@@ -127,7 +125,7 @@ services:
   rabbitmq-init:
     image: docker.io/curlimages/curl:8.11.1
     container_name: re-rabbitmq-init
-    profiles: [dev, demo]
+    profiles: [dev]
     restart: 'no'
     depends_on:
       rabbitmq:
@@ -162,54 +160,6 @@ services:
   # Object storage: Cloudflare R2 (dich vu ngoai, API S3), KHONG chay container.
   # Bucket tao san tren dashboard R2;
   # listing, payment lay S3_* tu .env.
-
-  # Elasticsearch 8.15 single-node, heap 512m, tat security (CHI cho dev/demo local).
-  # Khong publish cong ra host: Kibana goi qua network noi bo.
-  elasticsearch:
-    <<: *restart
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.5
-    container_name: re-elasticsearch
-    profiles: [demo]
-    environment:
-      discovery.type: single-node
-      xpack.security.enabled: 'false'
-      ES_JAVA_OPTS: -Xms512m -Xmx512m
-    volumes:
-      - es_data:/usr/share/elasticsearch/data
-    healthcheck:
-      test:
-        [
-          'CMD-SHELL',
-          'curl -s http://localhost:9200/_cluster/health | grep -Eq ''"status":"(green|yellow)"''',
-        ]
-      interval: 15s
-      timeout: 10s
-      retries: 10
-      start_period: 40s
-    networks: [realestate-net]
-
-  # Kibana cung phien ban voi Elasticsearch (bat buoc cung major.minor).
-  kibana:
-    <<: *restart
-    image: docker.elastic.co/kibana/kibana:8.15.5
-    container_name: re-kibana
-    profiles: [demo]
-    environment:
-      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
-      NODE_OPTIONS: --max-old-space-size=512
-    ports:
-      - '127.0.0.1:${KIBANA_PORT:-5601}:5601'
-    depends_on:
-      elasticsearch:
-        condition: service_healthy
-    healthcheck:
-      test:
-        ['CMD-SHELL', 'curl -s http://localhost:5601/api/status | grep -q ''"level":"available"''']
-      interval: 15s
-      timeout: 10s
-      retries: 10
-      start_period: 60s
-    networks: [realestate-net]
 
   # ---------------------------------------------------------------------------
   # Profile apps: service ung dung, build tu Dockerfile cua tung service (context = goc repo).
@@ -515,7 +465,6 @@ volumes:
   postgres_data:
   redis_data:
   rabbitmq_data:
-  es_data:
 
 # Khoa JWT RS256 sinh bang `pnpm keys:generate` (khong commit, xem .gitignore).
 # Thieu file thi `up` profile apps bao loi thay vi tao thu muc rong nhu bind mount.
